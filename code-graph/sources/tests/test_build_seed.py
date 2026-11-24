@@ -78,15 +78,15 @@ class Callable(unittest.TestCase):
                 self.assertFalse(build_seed.is_callable(kind, ranged, sig))
 
 
-class ProjectPrefix(unittest.TestCase):
-    """A project indexed from a parent directory, as VS Code's src/tsconfig.json is."""
+class ProjectFolders(unittest.TestCase):
+    """Packages indexed from a parent directory, as VS Code's src/tsconfig.json is."""
 
     @staticmethod
     def documents(paths):
         from types import SimpleNamespace as NS
         docs, infos = [], {}
-        for path, module in paths:
-            symbol = f"scip-typescript npm vscode 1.146.0 {module}"
+        for path, module, *package in paths:
+            symbol = f"scip-typescript npm {package[0] if package else 'vscode'} 1.146.0 {module}"
             infos[symbol] = NS(kind=29)
             docs.append(NS(relative_path=path, occurrences=[NS(roles=build_seed.DEFINITION, symbol=symbol)]))
         return docs, infos
@@ -94,16 +94,26 @@ class ProjectPrefix(unittest.TestCase):
     def test_the_folder_is_the_document_path_minus_the_module_path(self):
         docs, infos = self.documents([("src/vs/base/common/event.ts", "vs/base/common/`event.ts`/"),
                                       ("src/bootstrap-cli.ts", "`bootstrap-cli.ts`/")])
-        self.assertEqual(build_seed.project_prefix(docs, infos), "src/")
+        self.assertEqual(build_seed.project_folders(docs, infos), {"scip-typescript npm vscode 1.146.0": "src/"})
 
     def test_a_project_at_the_root_has_none(self):
         docs, infos = self.documents([("src/router.ts", "src/`router.ts`/")])
-        self.assertEqual(build_seed.project_prefix(docs, infos), "")
+        self.assertEqual(build_seed.project_folders(docs, infos), {"scip-typescript npm vscode 1.146.0": ""})
 
-    def test_folders_that_disagree_are_refused(self):
+    def test_each_package_of_a_monorepo_has_its_own_folder(self):
+        docs, infos = self.documents([
+            ("packages/material-ui/src/Button/Button.js", "src/Button/`Button.js`/", "@material-ui/core"),
+            ("packages/material-ui-lab/src/Alert/Alert.js", "src/Alert/`Alert.js`/", "@material-ui/lab"),
+            ("docs/src/pages.js", "docs/src/`pages.js`/", "material-ui")])
+        self.assertEqual(build_seed.project_folders(docs, infos), {
+            "scip-typescript npm @material-ui/core 1.146.0": "packages/material-ui/",
+            "scip-typescript npm @material-ui/lab 1.146.0": "packages/material-ui-lab/",
+            "scip-typescript npm material-ui 1.146.0": ""})
+
+    def test_folders_that_disagree_within_a_package_are_refused(self):
         docs, infos = self.documents([("a/x.ts", "`x.ts`/"), ("b/c/y.ts", "`y.ts`/")])
         with self.assertRaises(ValueError):
-            build_seed.project_prefix(docs, infos)
+            build_seed.project_folders(docs, infos)
 
     def test_names_are_escaped_as_scip_spells_them(self):
         self.assertEqual(build_seed.escape_name("src"), "src")

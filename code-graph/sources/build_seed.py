@@ -159,16 +159,26 @@ def escape_name(name: str) -> str:
     return "`" + name.replace("`", "``") + "`"
 
 
-def project_prefix(documents, infos) -> str:
-    """The folder of the indexed project, relative to the repository, as
+def package_of(symbol: str) -> str:
+    """The `scheme manager package version` of a global SCIP symbol."""
+    parts = symbol.split(" ", 4)
+    if len(parts) != 5:
+        raise ValueError(f"not a global SCIP symbol: {symbol!r}")
+    return " ".join(parts[:4])
+
+
+def project_folders(documents, infos) -> dict[str, str]:
+    """The folder of each indexed package, relative to the repository, as
     namespace descriptors: `src/` when the tsconfig lives in `src/`.
 
-    scip-typescript writes a file's path in a symbol relative to the project
-    but a document's path relative to the directory it ran in, so a key would
-    otherwise not start with its file's path. The folder is read from each
-    module's definition: the document's path minus the module's own path.
+    scip-typescript writes a file's path in a symbol relative to its package,
+    the folder of the nearest package.json, but a document's path relative to
+    the directory it ran in, so a key would otherwise not start with its
+    file's path. A package's folder is read from each of its modules'
+    definitions: the document's path minus the module's own path. A monorepo
+    has one package per workspace, each with its own folder.
     """
-    prefixes = collections.Counter()
+    folders = collections.defaultdict(collections.Counter)
     for d in documents:
         for o in d.occurrences:
             info = infos.get(o.symbol)
@@ -177,11 +187,14 @@ def project_prefix(documents, infos) -> str:
             module = "/".join(name for name, suffix, _ in parse_descriptors(descriptors_of(o.symbol))
                               if suffix == "namespace")
             if d.relative_path == module or d.relative_path.endswith("/" + module):
-                prefixes[d.relative_path[:len(d.relative_path) - len(module)]] += 1
-    if len(prefixes) > 1:
-        raise ValueError(f"modules disagree on the project folder: {dict(prefixes)}")
-    folder = next(iter(prefixes), "")
-    return "".join(escape_name(part) + "/" for part in folder.strip("/").split("/") if part)
+                folders[package_of(o.symbol)][d.relative_path[:len(d.relative_path) - len(module)]] += 1
+    out = {}
+    for package, counts in folders.items():
+        if len(counts) > 1:
+            raise ValueError(f"modules of {package} disagree on its folder: {dict(counts)}")
+        folder = next(iter(counts))
+        out[package] = "".join(escape_name(part) + "/" for part in folder.strip("/").split("/") if part)
+    return out
 
 
 def signature(documentation: list[str]) -> str | None:
@@ -285,10 +298,10 @@ def build(index_path: str, checkout: str, revision: str, repository: str, slice_
     idx = read_index(index_path)
     extents = read_extents(checkout, [d.relative_path for d in idx.documents])
     infos = {s.symbol: s for d in idx.documents for s in d.symbols if not s.symbol.startswith("local ")}
-    prefix = project_prefix(idx.documents, infos)
+    folders = project_folders(idx.documents, infos)
 
     def key_of(symbol: str) -> str:
-        return prefix + descriptors_of(symbol)
+        return folders.get(package_of(symbol), "") + descriptors_of(symbol)
     sources: dict[str, list[str]] = {}
 
     def lines(path: str) -> list[str]:
