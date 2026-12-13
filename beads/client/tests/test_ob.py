@@ -2,7 +2,7 @@
 
 Run from beads/client:  python3 -m unittest discover -s tests -v
 The omnigraph and omnigraph-server binaries come from $OB_OMNIGRAPH and
-$OB_OMNIGRAPH_SERVER, else PATH (the cookbooks pin the 0.16.0 release). Most
+$OB_OMNIGRAPH_SERVER, else PATH (see .omnigraph-version at the repo root). Most
 tests use local graphs. ServedTests start a server for the cookbook behind the
 repository's local HTTPS gateway and drive ob through server targets;
 TransportTests put a scripted server behind the same gateway to see which

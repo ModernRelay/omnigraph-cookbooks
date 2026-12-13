@@ -54,8 +54,8 @@ that concurrent agents need. The seed is a fictional note-taking app,
   trees.
 - After a query or client change, run `python3 -m unittest discover -s tests`
   from `client/` (local graphs, and a served one behind the local HTTPS
-  gateway; it needs the 0.16.0 `omnigraph` and `omnigraph-server`, and
-  `openssl`) and `../scripts/check-cookbooks.py`, which also drives `ob` against
+  gateway, using the binaries in [local setup](../docs/local-setup.md))
+  and `../scripts/check-cookbooks.py`, which also drives `ob` against
   the served cookbook. `SeedTests` pins the ready and blocked sets in `seed.md`.
 
 ## Running it
@@ -258,7 +258,7 @@ With an embedding provider configured (see [cluster.yaml](cluster.yaml)),
 memory body exactly as written, as a query embeds its text. Vectors stored with
 Omnigraph 0.13 embedded a templated line instead; regenerate them with
 `omnigraph embed --reembed-all` and reload them, as the engine's
-[embedding guide](https://github.com/ModernRelay/omnigraph/blob/v0.16.0/docs/user/search/embeddings.md#offline-file-pipeline)
+[embedding guide](https://github.com/ModernRelay/omnigraph/blob/v0.18.1/docs/user/search/embeddings.md#offline-file-pipeline)
 describes. Set `OMNIGRAPH_EMBEDDINGS_MOCK=1` for deterministic test vectors.
 
 ## Compared with beads

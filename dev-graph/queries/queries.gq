@@ -74,8 +74,8 @@ query blocked()
 
 // blocked() covers only IssueBlocksIssue. The four queries below cover the other
 // reasons ready() excludes an issue, so nothing is left "neither ready nor
-// blocked". GQ match is conjunctive (no OR), so each blocking dimension is its
-// own query. blocked_on_upstream (further down) covers the sixth: WaitsForBlocker.
+// blocked". Each query follows a different edge. blocked_on_upstream (further
+// down) covers the sixth, WaitsForBlocker.
 
 query blocked_by_parent()
     @description("Non-terminal issues with a parent issue (incoming IssueParentChildIssue) — a child is blocked when its parent is")

@@ -5,7 +5,7 @@ links to the corresponding `CLAUDE.md`; edit the target once.
 
 ## Scope and sources
 
-These are ten self-contained Omnigraph **0.16.0** bundles: schemas, seed data,
+These are ten self-contained Omnigraph bundles: schemas, seed data,
 stored queries and applied policies. The only application code is the beads
 cookbook's `ob` client in `beads/client/`, with its own tests, and the local
 HTTPS gateway `scripts/local-tls-gateway.py`. The root [README](README.md)
@@ -75,8 +75,10 @@ before a schema change, a bulk load or a retry after an uncertain write.
   two together. Setup commands go in [docs/local-setup.md](docs/local-setup.md),
   and what a command means stays in the engine's skill and docs: link to it.
 - The checker's own options: `OMNIGRAPH_BIN` and `OMNIGRAPH_SERVER_BIN` choose
-  the binaries, CI pins the release in `.github/workflows/qualify.yml`, and a
-  failed run keeps its fixture and server logs.
+  the binaries. CI and the checker read [`.omnigraph-version`](.omnigraph-version).
+  When bumping it, update the README and tagged engine links, run `--site`,
+  then qualify all cookbooks with both release binaries. A failed journey
+  keeps its fixture and server logs.
 
 ## The website
 
@@ -176,8 +178,8 @@ Moving a cookbook to the template changes its README, its `CLAUDE.md` and its
   the nearest one. If it lacks a link the cookbook shows, leave that need or
   capability out. Leave `search.keywords` as they are.
 - **Roles.** Only company-brain, hardware-program, health-record and agent-ops
-  have an agent role that is kept to branches. For any other cookbook, read its
-  `policies/graph.policy.yaml` and say what it does: who can write `main` and
+  have an agent role that is kept to branches. For any other cookbook, read
+  the graph policy named in `cluster.yaml` and say who can write `main` and
   who can merge. Where nothing keeps an agent on a branch, say that review of
   its work is a practice there and not enforced. Do not add or change a role.
 - **Schema, queries and seed.** If a workflow needs a stored write the
@@ -430,7 +432,7 @@ graph fails to open. Only clear an exact lock after its owner and accepted
 I/O have stopped. Never automatically force-unlock or edit the ledger; never
 direct-apply while serving.
 
-The 0.16 CLI selects destinations with `--target` and source folders with
+The CLI selects destinations with `--target` and source folders with
 `--config`; it sends tokens only over HTTPS, which is why local setup puts the
 gateway in front of the server. Use `cluster plan/apply --target NAME --config
 DIR` for live schema, query, policy and provider changes. Review deletions:
@@ -445,9 +447,9 @@ branches. agent-ops also has `act-executor`, which records runs on `main` and
 cannot merge or delete branches. Static actor-to-token JSON remains supported. `omnigraph access
 --target NAME --graph ID --branch B` reports what a target's role may do. The
 bearer token selects the trusted actor; a query's `$actor` is merely application
-provenance. `config_manage` authorizes live deployment, and schema changes also
-need graph `schema_apply`. Do not expand roles or change a running cluster
-without task authorization.
+provenance. `config_manage` authorizes live deployment. Schema changes and
+graph deletions also need `read` and `schema_apply` on the affected graphs.
+Do not expand roles or change a running cluster without task authorization.
 
 Query the live graph to answer questions; seed files are load inputs. Discover
 stored names and parameters with `omnigraph queries list --target NAME --graph
@@ -470,12 +472,12 @@ Full-text calls (`bm25`, `fuzzy`, `match_text`, ...) need the property declared
 Never claim empty semantic results prove there are no matching facts without
 checking vector coverage: a ranked read answers a `ranking` object, and
 `exhaustive: false` means the search left vector partitions unsearched, so a
-nearer row may exist. Rows written on a branch are not covered by the graph's
-indexes, so a read over them scans; `index build --branch B` covers them and
-`optimize` covers only `main`. Both address the storage root directly and
-refuse a server target with `target_incompatible`, so a served cookbook builds
-a branch's indexes with its server stopped. They also check the applied graph
-policy: pass `--as` an actor granted `maintain` on that branch. No shipped role
-has that grant, so adding one is a policy change for the deployment to make.
-Direct maintenance keeps the admission lock when it finishes; clear that exact
-lock before the server starts again.
+nearer row may exist.
+
+Use `index status` to check coverage. A server can run `optimize` on `main`.
+For `index build --branch B` or a full-text rebuild, stop the server and use
+the cluster root directly. These operations require `maintain`, which no
+shipped role grants. Direct publication to a claimed `main` also requires
+`--claim` and `branch_claim`. Follow the engine's
+[maintenance guide](https://github.com/ModernRelay/omnigraph/blob/v0.18.1/docs/user/operations/maintenance.md)
+for actor selection and lock release before restarting.

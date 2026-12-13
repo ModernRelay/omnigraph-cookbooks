@@ -38,7 +38,7 @@ def ensure_certificates(directory: Path) -> tuple[Path, Path, Path]:
     openssl = ["openssl"]
     run = lambda *args: subprocess.run([*openssl, *args], check=True, capture_output=True)
     run("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
-        "-keyout", str(ca_key), "-out", str(ca), "-days", "365", "-subj", "/CN=OmniGraph cookbook local CA",
+        "-keyout", str(ca_key), "-out", str(ca), "-days", "365", "-subj", "/CN=Omnigraph cookbook local CA",
         "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign")
     csr = directory / "localhost.csr"
     run("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
