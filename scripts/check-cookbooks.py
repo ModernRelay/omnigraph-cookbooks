@@ -27,6 +27,7 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = (ROOT / ".omnigraph-version").read_text().strip()
 CLI = shutil.which(os.environ.get("OMNIGRAPH_BIN", "omnigraph"))
 SERVER = shutil.which(os.environ.get("OMNIGRAPH_SERVER_BIN", "omnigraph-server"))
 COOKBOOKS = {
@@ -762,7 +763,21 @@ def check_root_readme(sites):
         "docs/local-setup.md and each cookbook's AGENTS.md"
 
 
+def check_release_docs(selected):
+    """The README and setup instructions must point to the release CI installs."""
+    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION), f"invalid .omnigraph-version: {VERSION!r}"
+    assert f"Omnigraph **{VERSION}**" in (ROOT / "README.md").read_text(), \
+        f"README.md: expected Omnigraph **{VERSION}**"
+    setup = ROOT / "docs/local-setup.md"
+    release = f"[{VERSION} release](https://github.com/ModernRelay/omnigraph/releases/tag/v{VERSION})"
+    assert release in setup.read_text(), f"{setup}: expected {release}"
+    for guide in [setup, ROOT / "CLAUDE.md", *(ROOT / folder / "CLAUDE.md" for folder in selected)]:
+        for tag in re.findall(r"github\.com/ModernRelay/omnigraph/blob/(v[^/]+)/docs/", guide.read_text()):
+            assert tag == f"v{VERSION}", f"{guide}: engine docs link uses {tag}, expected v{VERSION}"
+
+
 def check_sites(selected):
+    check_release_docs(selected)
     sites = {folder: check_site(folder) for folder in selected}
     if len(selected) == len(COOKBOOKS):
         orders = [site["order"] for site in sites.values()]
@@ -782,10 +797,17 @@ def main():
     if site_only:
         return
     if not CLI or not SERVER:
-        raise SystemExit("Put 0.16.0 omnigraph and omnigraph-server on PATH or set OMNIGRAPH_BIN / OMNIGRAPH_SERVER_BIN")
-    workspace = Path(tempfile.mkdtemp(prefix="omnigraph-cookbooks-test-"))
+        raise SystemExit(f"Put {VERSION} omnigraph and omnigraph-server on PATH "
+                         "or set OMNIGRAPH_BIN / OMNIGRAPH_SERVER_BIN")
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("OMNIGRAPH_", "OG_", "AWS_", "AZURE_"))}
+    for binary, name in ((CLI, "omnigraph"), (SERVER, "omnigraph-server")):
+        result = subprocess.run([binary, "--version"], env=env, timeout=30,
+                                capture_output=True, text=True)
+        actual = (result.stderr if result.returncode else result.stdout).partition("\n")[0]
+        if result.returncode or actual != f"{name} {VERSION}":
+            raise SystemExit(f"{binary}: expected {name} {VERSION}, got {actual!r} (see docs/local-setup.md)")
+    workspace = Path(tempfile.mkdtemp(prefix="omnigraph-cookbooks-test-"))
     (workspace / "operator").mkdir()
     env.update(OMNIGRAPH_HOME=str(workspace / "operator"),
                **{token_variable(actor): token for actor, token in TOKENS.items()})
@@ -795,8 +817,6 @@ def main():
     spec.loader.exec_module(gateway)
     gateway.ensure_certificates(workspace / "tls")
     try:
-        version = run(env, "version").stdout
-        assert version.splitlines()[0] == "omnigraph 0.16.0", version
         for name in selected:
             graph, query = COOKBOOKS[name]
             qualify(name, graph, query, workspace, env)
@@ -805,7 +825,7 @@ def main():
         raise
     else:
         shutil.rmtree(workspace)
-        print(f"All {len(selected)} selected cookbooks passed against Omnigraph 0.16.0.")
+        print(f"All {len(selected)} selected cookbooks passed against Omnigraph {VERSION}.")
 
 
 if __name__ == "__main__":

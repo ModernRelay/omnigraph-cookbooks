@@ -193,7 +193,7 @@ and they fail without a provider. To enable them:
    for new chunks or `--mode merge` for updates. `omnigraph embed` never opens
    or mutates a graph. The offline and server providers must use the same model
    and vector dimension. See the engine's
-   [embedding guide](https://github.com/ModernRelay/omnigraph/blob/v0.16.0/docs/user/search/embeddings.md#offline-file-pipeline)
+   [embedding guide](https://github.com/ModernRelay/omnigraph/blob/v0.18.1/docs/user/search/embeddings.md#offline-file-pipeline)
    for the spec format.
 
 A ranked read answers a `ranking` object beside its rows, naming the search

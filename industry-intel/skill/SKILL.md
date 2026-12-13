@@ -17,10 +17,10 @@ ask only when it is unclear.
 ## Start with the environment
 
 Locate or clone `ModernRelay/omnigraph-cookbooks`, then read its local setup and
-the selected cookbook's guidance. Check `omnigraph version`; these instructions
-target CLI and server 0.16. Use matching release binaries. The filesystem
-setup needs no object store or Docker. Existing data follows
-the repository's [upgrade procedure][upgrading], never an automatic reset.
+the selected cookbook's guidance. Check `omnigraph --version` and
+`omnigraph-server --version` against the release in [local setup][local-setup].
+The filesystem setup needs no object store or Docker. For existing data,
+follow the [upgrade procedure][upgrading]. Never reset it automatically.
 
 The repository's [local setup][local-setup] covers initial apply, the writer lock,
 server identities, the local HTTPS gateway, CLI targets, readiness, and

@@ -61,7 +61,7 @@ To serve a cookbook the way a team or several agents would share it, follow
 
 ## Version
 
-The cookbooks are checked against Omnigraph **0.16.0** on every pull request.
+The cookbooks are checked against Omnigraph **0.18.1** on every pull request.
 For a graph made with an earlier release, see
 [upgrading](docs/local-setup.md#upgrading).
 

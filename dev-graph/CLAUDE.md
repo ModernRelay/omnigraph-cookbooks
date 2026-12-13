@@ -57,7 +57,7 @@ query.
 
 Other derived reads (alias → stored query): `blocked`, `blocked-parent`
 (`blocked_by_parent`), `blocked-epic`, `blocked-gate`, `blocked-wait`
-(one view per blocking dimension, because GQ has no `OR`), `stale`
+(one view per blocking dimension), `stale`
 (`stale_candidates`; threshold the date client-side), `epic-open`,
 `incident-cause` (`incident_root_cause`), `incident-blast`
 (`incident_components`), `unheld-invariants`, `gaps`
@@ -225,7 +225,7 @@ matching facts" without checking vector coverage.
 
    `omnigraph embed` transforms files; load preserves supplied vectors and does
    not generate them. See the
-   [embedding guide](https://github.com/ModernRelay/omnigraph/blob/v0.16.0/docs/user/search/embeddings.md#offline-file-pipeline).
+   [embedding guide](https://github.com/ModernRelay/omnigraph/blob/v0.18.1/docs/user/search/embeddings.md#offline-file-pipeline).
 3. `omnigraph alias sem-issue --params '{"q":"tenant isolation"}'`.
 
 ## What this does not do

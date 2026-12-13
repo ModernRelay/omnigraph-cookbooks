@@ -9,10 +9,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # The Omnigraph release every journey is qualified against.
-  OMNIGRAPH_VERSION: v0.16.0
-
 jobs:
   cookbooks:
     runs-on: ubuntu-24.04
@@ -28,7 +24,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="$OMNIGRAPH_VERSION"
+          version="v$(cat .omnigraph-version)"
           [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           asset=omnigraph-linux-x86_64
           archive=$(mktemp -d)
