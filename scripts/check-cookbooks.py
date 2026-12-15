@@ -266,7 +266,7 @@ def qualify(name, graph, stored_query, workspace, env):
                   + (", review journey" if name == "company-brain" else "")
                   + (", review gate" if name == "hardware-program" else "")
                   + (", intake review" if name == "health-record" else "")
-                  + (", run claims and revision review" if name == "agent-ops" else "")
+                  + (", run claims, trace loads and revision review" if name == "agent-ops" else "")
                   + (", pull request diff, cg client" if name == "code-graph" else ""), flush=True)
         finally:
             gateway.terminate()
@@ -451,10 +451,12 @@ def health_record_journey(env):
 
 
 def agent_ops_journey(env):
-    """An executor claims an occurrence on main, and a second claim is refused. The tuning
-    agent proposes a revision on its own branch and cannot run a run or merge; main keeps
-    the old instructions, and runs written on main meanwhile survive the merge that makes
-    the new revision the one agents run."""
+    """An executor claims an occurrence on main, and a second claim is refused. It loads the
+    run's trace, a main session and a subagent's with their spans, and a second load of the
+    same trace is refused. The tuning agent judges the run citing a span and proposes a
+    revision on its own branch, and cannot run a run or merge; main keeps the old
+    instructions, and runs written on main meanwhile survive the merge that makes the new
+    revision the one agents run."""
     def scope(actor):
         return ("--target", target(actor), "--graph", "agents")
 
@@ -482,8 +484,48 @@ def agent_ops_journey(env):
     due = {row["workflow"]: row["due_at"] for row in rows("due_workflows", params={"as_of": "2026-11-23T12:00:00.000Z"})}
     assert due["wf-triage-support"].startswith("2026-11-23T11:00"), due
 
+    # The run's trace: the router's session and the classifier it spawned, loaded as one batch.
+    main_t, sub_t = "trace-triage-support-2026-11-23T10", "trace-triage-support-2026-11-23T10-classifier"
+    span = lambda trace, i, kind, text, **extra: {"type": "TraceSpan", "data": {
+        "slug": f"{trace}:{i}", "span_index": i, "kind": kind, "text": text,
+        "timestamp": f"2026-11-23T10:00:0{i}.000Z", **extra}}
+    batch = [
+        {"type": "Trace", "data": {"slug": main_t, "source": "langsmith", "session_id": "ls-10f0"}},
+        {"type": "Trace", "data": {"slug": sub_t, "source": "langsmith", "session_id": "ls-10f0-c",
+                                   "agent_type": "classifier"}},
+        span(main_t, 0, "tool_call", '{"emails":["T-5541"]}', name="classify", cost_usd=0.02),
+        span(main_t, 1, "tool_result", "T-5541: billing", name="classify"),
+        span(main_t, 2, "tool_call", '{"ticket":"T-5541","team":"platform"}', name="route_ticket"),
+        span(main_t, 3, "tool_result", "upstream timeout", name="route_ticket", is_error=True),
+        span(sub_t, 0, "assistant", '[{"ticket":"T-5541","team":"billing"}]', cost_usd=0.008),
+        {"edge": "TraceOfRun", "from": main_t, "to": claim["slug"]},
+        {"edge": "TraceOfRun", "from": sub_t, "to": claim["slug"]},
+        *({"edge": "TraceSpanOf", "from": f"{main_t}:{i}", "to": main_t} for i in range(4)),
+        {"edge": "TraceSpanOf", "from": f"{sub_t}:0", "to": sub_t},
+        {"edge": "ToolResultFor", "from": f"{main_t}:1", "to": f"{main_t}:0"},
+        {"edge": "ToolResultFor", "from": f"{main_t}:3", "to": f"{main_t}:2"},
+        {"edge": "TraceSpawnedBy", "from": sub_t, "to": main_t},
+        {"edge": "SpawnedBySpan", "from": sub_t, "to": f"{main_t}:0"},
+    ]
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as fh:
+        fh.write("".join(json.dumps(row) + "\n" for row in batch))
+    run(env, "load", *scope(executor), "--data", fh.name, "--mode", "append", "--json")
+    refused_by_card(run(env, "load", *scope(executor), "--data", fh.name, "--mode", "append", "--json", ok=False))
+    os.unlink(fh.name)
+    sessions = {row["trace"]: row for row in rows("run_traces", params={"run": claim["slug"]})}
+    assert {t: (row["spans"], round(row["cost_usd"], 3)) for t, row in sessions.items()} == {
+        main_t: (4, 0.02), sub_t: (1, 0.008)}, sessions
+    assert [(row["trace"], row["call"]) for row in rows("run_trace_tree", params={"run": claim["slug"]})] == [
+        (sub_t, f"{main_t}:0")]
+
     run(env, "branch", "create", "tune-wf-review-pr-r3", *scope(agent), "--json")
     branch = ("--branch", "tune-wf-review-pr-r3")
+    judged = f"{claim['slug']}/crit-triage-routes-owner"
+    mutate(agent, "record_evaluation", {
+        "slug": judged, "run": claim["slug"], "criterion": "crit-triage-routes-owner", "agent": "agent-judge",
+        "verdict": "fail", "rationale": "T-5541 went to platform; the classifier said billing.", "method": "model",
+        "now": "2026-11-23T11:00:00.000Z"}, *branch)
+    mutate(agent, "cite_span", {"evaluation": judged, "span": f"{main_t}:2"}, *branch)
     mutate(agent, "propose_revision", {
         "slug": "wf-review-pr-r3", "workflow": "wf-review-pr", "previous": "wf-review-pr-r2", "agent": "agent-tuner",
         "number": 3, "instructions": "Revision 2, and no point about a name the linter accepts.",
@@ -508,6 +550,9 @@ def agent_ops_journey(env):
     assert rows("workflows_with_several_active_revisions") == [] and rows("workflows_without_active_revision") == []
     assert rows("last_covered", params={"workflow": "wf-triage-support"})[0]["covered_through"].startswith(
         "2026-11-23T10:00"), "the merge lost a run written on main"
+    cited = {row["span"] for row in rows("failure_spans", params={"workflow": "wf-triage-support"})
+             if row["evaluation"] == judged}
+    assert cited == {f"{main_t}:2"}, cited
 
 
 def code_graph_journey(env):

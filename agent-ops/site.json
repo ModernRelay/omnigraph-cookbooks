@@ -2,9 +2,9 @@
   "order": 11,
   "name": "Agent operations",
   "category": "Engineering",
-  "blurb": "A control plane for production agents: each run with its prompt revision, trace, outputs and judgments, so you can see whether a prompt change helped.",
-  "about": "A control plane for the agents you run in production, where every prompt change is judged by the runs that follow it. It holds what each workflow runs and when, and every run with the revision of the instructions it used, its trace in Claude Code or LangSmith, what it did and how it was judged, so a scorecard compares revisions on their own runs. A judging agent scores runs and a tuning agent proposes new instructions from the failures; a person reviews each proposal on a branch before agents run it.",
-  "sample": "Harbor Labs, an invented engineering team with four agents and six workflows",
+  "blurb": "Trace analysis for multi-agent systems: spans, subagents and judgments tied to the prompt revision that ran them, so each fix comes from evidence.",
+  "about": "Trace analysis for a multi-agent system, where every span is tied to the prompt revision that produced it, so you can see why agents fail and whether a change fixed it. It holds each run with the instructions it used and every agent session it left, subagents included, as messages, tool calls and results you can query across runs. A judging agent cites the spans behind each verdict, a tuning agent proposes new instructions from them, and a person reviews each proposal on a branch before agents run it.",
+  "sample": "Harbor Labs, an invented engineering team with four agents, six workflows and 39 traced sessions",
   "questions": [
     {
       "q": "Did the last change to its instructions make a workflow better?",
@@ -18,24 +18,21 @@
       "query": "criterion_failures"
     },
     {
-      "q": "What has each revision of each workflow cost to run?",
-      "query": "revision_cost"
+      "q": "Which tools fail most, and under which instructions?",
+      "query": "tool_failures"
     },
     {
-      "q": "Which workflows are due to run?",
-      "query": "due_workflows",
-      "params": {
-        "as_of": "2026-11-23T12:00:00Z"
-      }
+      "q": "What does each kind of agent cost, subagents included?",
+      "query": "agent_type_cost"
     },
     {
-      "q": "Which finished runs has nobody judged yet?",
-      "query": "runs_to_judge"
+      "q": "Which agent sessions keep retrying a tool that fails?",
+      "query": "failing_sessions"
     }
   ],
   "search": {
-    "title": "Agent memory graph: workflows, runs, traces, prompts",
-    "heading": "Agent workflows, runs and prompts that improve, in one record",
+    "title": "Multi-agent trace analysis: spans, evals, prompt changes",
+    "heading": "Improve a multi-agent system from its traces, change by change",
     "keywords": [
       "agent memory",
       "ai agent memory"

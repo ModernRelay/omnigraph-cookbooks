@@ -18,15 +18,17 @@ query recent_runs($workflow: String) @description("Runs of one workflow, newest 
     limit 50
 }
 
-query run_traces($run: String) @description("The agent sessions of a run: where each trace is, its model, tokens, cost and tool calls.") {
+query run_traces($run: String) @description("The agent sessions of a run, subagents' too: where each trace is, its kind of agent, and its spans, tokens and cost.") {
     match {
         $r: Run { slug: $run }
         $t: Trace
         $t traceOfRun $r
+        $s: TraceSpan
+        $s traceSpanOf $t
     }
-    return { $t.slug as trace, $t.source as source, $t.session_id as session_id, $t.url as url, $t.model as model,
-             $t.input_tokens as input_tokens, $t.output_tokens as output_tokens, $t.cost_usd as cost_usd,
-             $t.tool_calls as tool_calls }
+    return { $t.slug as trace, $t.source as source, $t.agent_type as agent_type, $t.url as url,
+             count($s) as spans, sum($s.tokens_in) as tokens_in, sum($s.tokens_out) as tokens_out,
+             sum($s.cost_usd) as cost_usd }
     order { trace asc }
 }
 

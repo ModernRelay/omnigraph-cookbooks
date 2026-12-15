@@ -1,0 +1,133 @@
+// Trace analysis: what agents did inside their runs. A run's sessions are its
+// Traces, a subagent's included; their events are TraceSpans. Every total
+// here is read off the spans, and every workflow is reached through the
+// revision its run used, so a read compares revisions on their own runs.
+
+query trace_spans($trace: String) @description("One agent session in order: each message, tool call and result, with errors and exit codes. What a judge reads before it records a verdict.") {
+    match {
+        $t: Trace { slug: $trace }
+        $s: TraceSpan
+        $s traceSpanOf $t
+    }
+    return { $s.slug as span, $s.span_index as span_index, $s.kind as kind, $s.name as name,
+             $s.is_error as is_error, $s.exit_code as exit_code, $s.text as text }
+    order { span_index asc }
+    limit 500
+}
+
+query run_trace_tree($run: String) @description("How a multi-agent run unfolded: each subagent session, the session that started it and the tool call that did.") {
+    match {
+        $r: Run { slug: $run }
+        $c: Trace
+        $c traceOfRun $r
+        $p: Trace
+        $c traceSpawnedBy $p
+        $call: TraceSpan
+        $c spawnedBySpan $call
+    }
+    return { $c.slug as trace, $c.agent_type as agent_type, $p.slug as spawned_by, $call.slug as call,
+             $call.name as tool }
+    order { trace asc }
+}
+
+query tool_failures() @description("Which tools fail most, by workflow and revision: tool calls whose result was an error, and in how many runs.") {
+    match {
+        $w: Workflow
+        $v: Revision
+        $v revisionOf $w
+        $r: Run
+        $r runUsedRevision $v
+        $t: Trace
+        $t traceOfRun $r
+        $res: TraceSpan
+        $res traceSpanOf $t
+        $res.is_error = true
+        $call: TraceSpan
+        $res toolResultFor $call
+    }
+    return { $w.slug as workflow, $v.number as revision, $call.name as tool, count($res) as failures,
+             count(distinct $r) as runs }
+    order { failures desc, workflow asc, tool asc }
+}
+
+query tool_usage($workflow: String) @description("The tools one workflow's agents call, by revision: how a change of instructions changed what agents do.") {
+    match {
+        $w: Workflow { slug: $workflow }
+        $v: Revision
+        $v revisionOf $w
+        $r: Run
+        $r runUsedRevision $v
+        $t: Trace
+        $t traceOfRun $r
+        $s: TraceSpan
+        $s traceSpanOf $t
+        $s.kind = "tool_call"
+    }
+    return { $v.number as revision, $s.name as tool, count($s) as calls, count(distinct $r) as runs }
+    order { revision asc, calls desc }
+}
+
+query tool_latency($workflow: String) @description("How long each tool takes in one workflow's runs, by revision: the average and longest call the harness timed.") {
+    match {
+        $w: Workflow { slug: $workflow }
+        $v: Revision
+        $v revisionOf $w
+        $r: Run
+        $r runUsedRevision $v
+        $t: Trace
+        $t traceOfRun $r
+        $res: TraceSpan
+        $res traceSpanOf $t
+        $res.duration_ms is not null
+        $call: TraceSpan
+        $res toolResultFor $call
+    }
+    return { $v.number as revision, $call.name as tool, count($res) as calls, avg($res.duration_ms) as avg_ms,
+             max($res.duration_ms) as max_ms }
+    order { revision asc, avg_ms desc }
+}
+
+query agent_type_cost() @description("What each kind of agent costs, by workflow: the run's main sessions beside each subagent type, in sessions, tokens and dollars.") {
+    match {
+        $w: Workflow
+        $v: Revision
+        $v revisionOf $w
+        $r: Run
+        $r runUsedRevision $v
+        $t: Trace
+        $t traceOfRun $r
+        $s: TraceSpan
+        $s traceSpanOf $t
+    }
+    return { $w.slug as workflow, $t.agent_type as agent_type, count(distinct $t) as sessions,
+             sum($s.tokens_in) as tokens_in, sum($s.tokens_out) as tokens_out, sum($s.cost_usd) as cost_usd }
+    order { cost_usd desc }
+}
+
+query failing_sessions() @description("Agent sessions with two or more failed tool calls: an agent retrying what does not work. Newest first, with the run each belongs to.") {
+    match {
+        $t: Trace
+        count { $s traceSpanOf $t  $s.is_error = true } > 1
+        $r: Run
+        $t traceOfRun $r
+        $e: TraceSpan
+        $e traceSpanOf $t
+        $e.is_error = true
+    }
+    return { $r.slug as run, $t.slug as trace, $t.agent_type as agent_type, count($e) as failures,
+             min($e.timestamp) as first_failure }
+    order { first_failure desc }
+}
+
+query span_search($q: String) @description("Find where agents met something, such as an error message or a file, across every session: matching spans, best first, with their run.") {
+    match {
+        $s: TraceSpan
+        $t: Trace
+        $s traceSpanOf $t
+        $r: Run
+        $t traceOfRun $r
+    }
+    return { $r.slug as run, $s.slug as span, $s.kind as kind, $s.name as name, $s.text as text }
+    order { bm25($s.text, $q) }
+    limit 20
+}

@@ -1,5 +1,5 @@
-// agent-ops — the workflows a team's agents run, every run of them, and the
-// prompt revisions that come out of judging those runs
+// agent-ops — the workflows a team's agents run, every run of them with the
+// traces it left, and the prompt revisions that come out of analysing them
 //
 // A Workflow is a job: what it is for and what it delivers. How it is done
 // is its instructions, and those live on a Revision. Exactly one revision of
@@ -9,31 +9,33 @@
 //
 // The loop the record supports:
 //   a Trigger makes a workflow due → an agent starts a Run of its active
-//   Revision → the run leaves Traces and Outputs → a judging agent records
-//   an Evaluation of the run against each Criterion → a tuning agent reads
-//   the failures and proposes a new Revision, citing them, on a branch → a
-//   person activates or rejects it and merges → later runs show whether it
-//   helped.
+//   Revision → the run leaves Traces, one per agent session, made of
+//   TraceSpans, and Outputs → a judging agent reads the spans and records an
+//   Evaluation of the run against each Criterion, citing the spans it rests
+//   on → a tuning agent reads the failures and the spans behind them and
+//   proposes a new Revision, citing them, on a branch → a person activates or
+//   rejects it and merges → later runs show whether it helped.
 //
-// The tracing tool stays the authority for spans and tool calls. A Trace
-// here is one agent session: where to find it, and the few totals that are
-// compared across runs.
+// A multi-agent run is a tree of traces: a subagent's session is a Trace of
+// the same run, linked to the session that started it and to the tool call
+// that did. Tokens, cost, tool calls and errors are read off the spans, so a
+// trace keeps no totals that could disagree with them.
 //
 // The reference seed (seed.jsonl / seed.md) is an invented engineering team,
 // "Harbor Labs". Every name, link and figure is made up.
 //
-// 10 node classes:
+// 11 node classes:
 //   Who and how   — Agent, Skill
 //   The job       — Workflow, Revision, Trigger, Criterion
-//   What happened — Run, Trace, Output, Evaluation
+//   What happened — Run, Trace, TraceSpan, Output, Evaluation
 //
 // Records are written once. Each kind of record has one required edge left
 // unkeyed on purpose: inserting a slug that already exists adds a second such
 // edge, which breaks its @card(1..1), and the whole write is refused. So a
 // run started for an occurrence that already has one, a revision proposed
-// under a number that exists, or an evaluation recorded twice changes
-// nothing. Agent, Skill, Workflow, Trigger and Criterion have no such edge:
-// an insert on an existing slug replaces them.
+// under a number that exists, a trace or span loaded twice or an evaluation
+// recorded twice changes nothing. Agent, Skill, Workflow, Trigger and
+// Criterion have no such edge: an insert on an existing slug replaces them.
 
 // ── Who and how ───────────────────────────────────────────────────
 
@@ -152,20 +154,49 @@ edge RunRetryOf: Run -> Run @card(0..1) @description("A retry, pointing to the a
     @key(@src, @dst)
 }
 
-node Trace @description("One agent session of a run, as the harness or tracing tool recorded it. The full transcript stays there or in the blob; the totals here are what runs are compared on.") {
+node Trace @description("One agent session of a run, as the harness or tracing tool recorded it: the run's main session or a subagent's. Its events are TraceSpans; tokens, cost and tool calls are read off them.") {
     slug: String @key
-    source: enum(claude-code, codex, cursor, langsmith, langfuse, braintrust, other) @index
+    source: enum(claude-code, codex, cursor, antigravity, langsmith, langfuse, braintrust, other) @index
     session_id: String @index
+    agent_type: String? @index @description("The kind of agent the harness ran this session as, such as a subagent type. Absent for a run's main session.")
     url: String?
-    model: String?
-    input_tokens: I64?
-    output_tokens: I64?
-    cost_usd: F64?
-    tool_calls: I32?
+    started_at: DateTime? @index
     transcript: Blob? @description("The session's files, redacted of secrets, when the team keeps them in the record.")
 }
 
-edge TraceOfRun: Trace -> Run @card(1..1) @description("Unkeyed: a trace is written once.")
+edge TraceOfRun: Trace -> Run @card(1..1) @description("Unkeyed: a trace is written once. Every session of a run, a subagent's too, belongs to the run.")
+
+edge TraceSpawnedBy: Trace -> Trace @card(0..1) @description("A subagent's session -> the session whose agent started it.") {
+    @key(@src, @dst)
+}
+
+edge SpawnedBySpan: Trace -> TraceSpan @card(0..1) @description("A subagent's session -> the tool call that started it, in the session it is spawned by.") {
+    @key(@src, @dst)
+}
+
+node TraceSpan @description("One event of an agent session, in order: a user or assistant message, a thinking block, a tool call, a tool result, a system notice or a compaction. Copied from the trace, never edited; a span the harness reports nothing for is left out, not estimated.") {
+    slug: String @key @description("<trace>:<span_index>")
+    span_index: I32 @index @description("Position in the session, from 0.")
+    kind: enum(user, assistant, thinking, tool_call, tool_result, system, compaction, other) @index
+    name: String? @index @description("tool_call and tool_result: the tool, such as Bash or route_ticket. system and other: the harness's event type.")
+    text: String @index @description("The event as recorded: the message, the call's arguments as JSON, the tool's output.")
+    source_ref: String? @description("The harness's own id for the event, such as a tool call id.")
+    is_error: Bool? @index @description("tool_result: the harness marked it an error, or the command it ran failed.")
+    exit_code: I32? @description("tool_result: the exit status the output reports, when it reports one.")
+    duration_ms: I64? @description("tool_result: how long the call took, as the harness reports it.")
+    model: String? @index @description("assistant, thinking and tool_call: the model that produced it.")
+    tokens_in: I64? @description("The first span of each model response: its input tokens, cached and uncached together.")
+    tokens_out: I64? @description("The same span: the response's output tokens.")
+    tokens_cache_read: I64? @description("The part of tokens_in read from the prompt cache.")
+    cost_usd: F64? @description("The same span: what the response cost, as the harness or tracing tool reports it.")
+    timestamp: DateTime @index
+}
+
+edge TraceSpanOf: TraceSpan -> Trace @card(1..1) @description("Unkeyed: a span is written once, with its trace.")
+
+edge ToolResultFor: TraceSpan -> TraceSpan @card(0..1) @description("A tool_result span -> the tool_call it answers, earlier in the same session.") {
+    @key(@src, @dst)
+}
 
 node Output @description("Something a run did outside the record: a review comment, a pull request, a message, an issue. It is how the record knows an action was taken, so it is not taken twice.") {
     slug: String @key
@@ -181,7 +212,7 @@ node Evaluation @description("A judgment of one run against one criterion, by a 
     slug: String @key
     verdict: enum(pass, fail, partial) @index
     score: F64? @description("Optional, from 0 to 1.")
-    rationale: String @description("What in the trace or output the verdict rests on.")
+    rationale: String @description("What in the trace or output the verdict rests on. Cite the spans with EvaluationCitesSpan.")
     method: enum(human, model, rule) @index
     evaluated_at: DateTime @index
 }
@@ -193,5 +224,9 @@ edge EvaluationAgainst: Evaluation -> Criterion @card(1..1) {
 }
 
 edge EvaluatedBy: Evaluation -> Agent @card(0..1) @description("The agent that judged the run. Absent means a person did.") {
+    @key(@src, @dst)
+}
+
+edge EvaluationCitesSpan: Evaluation -> TraceSpan @description("A span the verdict rests on: the message, call or result that shows it. A tuning agent reads these instead of whole sessions.") {
     @key(@src, @dst)
 }

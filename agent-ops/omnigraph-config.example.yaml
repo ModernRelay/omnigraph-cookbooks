@@ -32,11 +32,22 @@ aliases:
   outcomes:          {target: local-reader, graph: agents, query: workflow_scorecard}
   agent-runs:        {target: local-reader, graph: agents, query: agent_runs}           # --params '{"agent":"agent-runner"}'
 
+  # ── Trace analysis ──────────────────────────────────────────────
+  spans:             {target: local-reader, graph: agents, query: trace_spans}          # --params '{"trace":"trace-reproduce-issue-issue-89-reproducer"}'
+  tree:              {target: local-reader, graph: agents, query: run_trace_tree}       # --params '{"run":"wf-judge-runs@2026-11-21"}'
+  tool-failures:     {target: local-reader, graph: agents, query: tool_failures}
+  tool-usage:        {target: local-reader, graph: agents, query: tool_usage}           # --params '{"workflow":"wf-review-pr"}'
+  tool-latency:      {target: local-reader, graph: agents, query: tool_latency}         # --params '{"workflow":"wf-reproduce-issue"}'
+  agent-cost:        {target: local-reader, graph: agents, query: agent_type_cost}
+  retry-loops:       {target: local-reader, graph: agents, query: failing_sessions}
+  search:            {target: local-reader, graph: agents, query: span_search}          # --params '{"q":"cached build"}'
+
   # ── Judging and revisions ───────────────────────────────────────
   to-judge:          {target: local-reader, graph: agents, query: runs_to_judge}
   judgments:         {target: local-reader, graph: agents, query: run_evaluations}      # --params '{"run":"wf-review-pr@pr-404"}'
   failing:           {target: local-reader, graph: agents, query: criterion_failures}
   to-answer:         {target: local-reader, graph: agents, query: failures_to_answer}   # --params '{"workflow":"wf-review-pr"}'
+  failure-spans:     {target: local-reader, graph: agents, query: failure_spans}        # --params '{"workflow":"wf-triage-support"}'
   scorecard:         {target: local-reader, graph: agents, query: revision_scorecard}   # --params '{"workflow":"wf-review-pr"}'
   cost:              {target: local-reader, graph: agents, query: revision_cost}
   history:           {target: local-reader, graph: agents, query: revision_history}     # --params '{"workflow":"wf-review-pr"}'

@@ -1,4 +1,4 @@
-// Stored writes. Records (Run, Trace, Output, Evaluation, Revision) are
+// Stored writes. Records (Run, Trace, TraceSpan, Output, Evaluation, Revision) are
 // written once: each insert carries an unkeyed required edge, so a slug that
 // exists is refused with nothing changed. Updates re-check the state they
 // move from.
@@ -90,14 +90,12 @@ query record_loaded_skill($run: String, $skill: String) @description("A run load
     insert RunLoadedSkill { from: $run, to: $skill }
 }
 
-query attach_trace($slug: String, $run: String, $source: String, $session_id: String, $url: String?,
-                   $model: String?, $input_tokens: I64?, $output_tokens: I64?, $cost_usd: F64?,
-                   $tool_calls: I32?)
-    @description("Link one agent session to its run, with its totals.")
-    @instruction("source is claude-code, codex, cursor, langsmith, langfuse, braintrust or other. Copy the totals from the trace; leave out what it does not report.") {
-    insert Trace { slug: $slug, source: $source, session_id: $session_id, url: $url, model: $model,
-                   input_tokens: $input_tokens, output_tokens: $output_tokens, cost_usd: $cost_usd,
-                   tool_calls: $tool_calls }
+query attach_trace($slug: String, $run: String, $source: String, $session_id: String, $agent_type: String?,
+                   $url: String?, $started_at: DateTime?)
+    @description("Link one agent session to its run, without its spans.")
+    @instruction("source is claude-code, codex, cursor, antigravity, langsmith, langfuse, braintrust or other. agent_type is the subagent kind, absent for the main session. A session's spans and spawn links load as one batch with it instead; use this only when the spans stay in the tracing tool.") {
+    insert Trace { slug: $slug, source: $source, session_id: $session_id, agent_type: $agent_type, url: $url,
+                   started_at: $started_at }
     insert TraceOfRun { from: $slug, to: $run }
 }
 
@@ -113,7 +111,7 @@ query record_output($slug: String, $run: String, $kind: String, $title: String, 
 query record_evaluation($slug: String, $run: String, $criterion: String, $agent: String, $verdict: String,
                         $score: F64?, $rationale: String, $method: String, $now: DateTime)
     @description("An agent judges one run against one criterion.")
-    @instruction("Name it <run>/<criterion>. method is model for a judgment, rule for a check that code decides. verdict is pass, fail or partial; rationale quotes what in the trace or output it rests on.") {
+    @instruction("Name it <run>/<criterion>. method is model for a judgment, rule for a check that code decides. verdict is pass, fail or partial; rationale quotes what in the trace or output it rests on, and cite_span links each span it quotes.") {
     insert Evaluation { slug: $slug, verdict: $verdict, score: $score, rationale: $rationale, method: $method,
                         evaluated_at: $now }
     insert EvaluationOf { from: $slug, to: $run }
@@ -141,6 +139,10 @@ query propose_revision($slug: String, $workflow: String, $previous: String, $age
     insert RevisionOf { from: $slug, to: $workflow }
     insert RevisionRevises { from: $slug, to: $previous }
     insert RevisionProposedBy { from: $slug, to: $agent }
+}
+
+query cite_span($evaluation: String, $span: String) @description("A judgment rests on a span: the message, call or result that shows it.") {
+    insert EvaluationCitesSpan { from: $evaluation, to: $span }
 }
 
 query cite_evaluation($revision: String, $evaluation: String) @description("A revision answers a judgment.") {

@@ -6,23 +6,25 @@ this file covers only what is specific to this cookbook.
 
 ## What This Is
 
-The workflows a team's agents run, every run of them, and the revisions of
-their instructions. A `Workflow` holds what a job is for; its instructions
-live on a `Revision`, exactly one of which is active. A `Run` records the
-revision it ran, its agent and trigger; its `Trace`s say where each agent
-session is recorded; its `Output`s are what it did in other tools; and
-`Evaluation`s judge it against the workflow's `Criterion`s. Whether a change of
-instructions helped, what a revision costs and what is due are stored reads,
-never stored fields. Schema, seed, queries and policies; no application code
-and no connectors. The seed is an invented team, "Harbor Labs"; every name,
-link and figure is made up.
+The workflows a team's agents run, every run of them with the traces it left,
+and the revisions of their instructions. A `Workflow` holds what a job is for;
+its instructions live on a `Revision`, exactly one of which is active. A `Run`
+records the revision it ran, its agent and trigger. Its `Trace`s are its agent
+sessions, a subagent's included, each made of `TraceSpan`s: the messages, tool
+calls and results the harness recorded. Its `Output`s are what it did in other
+tools, and `Evaluation`s judge it against the workflow's `Criterion`s, citing
+the spans they rest on. Whether a change of instructions helped, which tools
+fail, what a revision or a kind of agent costs and what is due are stored
+reads, never stored fields. Schema, seed, queries and policies; no
+application code and no connectors. The seed is an invented team, "Harbor
+Labs"; every name, link and figure is made up.
 
 ## Key Files
 
-- `schema.pg` — 10 node types, 18 edge types.
-- `queries/dispatch.gq`, `queries/runs.gq`, `queries/improvement.gq` — 31
-  stored reads.
-- `queries/mutations.gq` — 22 stored writes; updates re-check the state they
+- `schema.pg` — 11 node types, 23 edge types.
+- `queries/dispatch.gq`, `queries/runs.gq`, `queries/improvement.gq`,
+  `queries/traces.gq` — 40 stored reads; `traces.gq` holds the trace analysis.
+- `queries/mutations.gq` — 23 stored writes; updates re-check the state they
   move from.
 - `seed.jsonl` / `seed.md` — reference seed. Keep them in sync.
 - `policies/graph.policy.yaml` — reader, writer, admin, `act-executor` and
@@ -42,10 +44,11 @@ link and figure is made up.
 - A run reaches its workflow through its revision. Do not add a run-to-workflow
   edge: the two could then disagree.
 - Records are written once. `RunUsedRevision`, `RevisionOf`, `TraceOfRun`,
-  `OutputOfRun` and `EvaluationOf` are unkeyed `@card(1..1)` on purpose: a
-  write on a slug that exists adds a second such edge and is refused with
-  nothing changed. Do not add a `@key` to them. `Agent`, `Skill`, `Workflow`,
-  `Trigger` and `Criterion` are replaced by an insert on their slug.
+  `TraceSpanOf`, `OutputOfRun` and `EvaluationOf` are unkeyed `@card(1..1)` on
+  purpose: a write on a slug that exists adds a second such edge and is refused
+  with nothing changed. Do not add a `@key` to them. `Agent`, `Skill`,
+  `Workflow`, `Trigger` and `Criterion` are replaced by an insert on their
+  slug.
 - Name a run `<workflow>@<occurrence>`: the due time for a schedule, the pull
   request and head commit or the issue for an event. The name is the claim, so
   a second start of the same occurrence is refused. A retry is a new slug
@@ -54,9 +57,19 @@ link and figure is made up.
 - `next_due_at` is the one stored derived value: a query cannot expand an
   RFC 5545 rule, so `start_run` stores the next occurrence the executor works
   out. A run that is refused moves nothing.
-- Totals on a `Trace` are copied from the trace, never estimated. Leave out
-  what the trace does not report. Spans and tool calls stay in the tracing
-  tool.
+- Spans are copied from the trace, never estimated or edited. Leave out what
+  the harness does not report. Tokens and cost go on the first span of each
+  model response; a `Trace` keeps no totals, and reads sum them from spans.
+- Load each session as one batch: its `Trace`, its `TraceOfRun`, every
+  `TraceSpan` with its `TraceSpanOf`, each result's `ToolResultFor` and, for a
+  subagent, `TraceSpawnedBy` and `SpawnedBySpan`. Load the session that spawns
+  before the sessions it spawned. Name a span `<trace>:<span_index>`.
+- A subagent's session is a `Trace` of the same run with its `agent_type`, such
+  as `reproducer`. Do not make it a run of its own.
+- Redact secrets from a trace before it is loaded: its text is copied into the
+  record, and every reader can read it.
+- A judgment cites the spans it rests on with `cite_span`. Cite the span that
+  shows the failure, not the whole session.
 - An outside action is recorded as an `Output` with its link as soon as it is
   taken. Before acting on a link, read `output_at`.
 - `act-executor` writes runs, traces and outputs on `main` and nothing else.
@@ -80,9 +93,9 @@ returns on the fresh seed:
 ```bash
 omnigraph query revision_scorecard --target local-reader --graph agents --params '{"workflow":"wf-review-pr"}'
 omnigraph query criterion_failures --target local-reader --graph agents
-omnigraph query revision_cost --target local-reader --graph agents
-omnigraph query due_workflows --target local-reader --graph agents --params '{"as_of":"2026-11-23T12:00:00Z"}'
-omnigraph query runs_to_judge --target local-reader --graph agents
+omnigraph query tool_failures --target local-reader --graph agents
+omnigraph query agent_type_cost --target local-reader --graph agents
+omnigraph query failing_sessions --target local-reader --graph agents
 ```
 
 Merge the `aliases:` of [`omnigraph-config.example.yaml`](omnigraph-config.example.yaml)
@@ -117,10 +130,6 @@ While it works and when it ends:
 omnigraph mutate record_output --target local-executor --graph agents --params '{
   "slug":"out-triage-support-2026-11-23T10-1","run":"wf-triage-support@2026-11-23T10","kind":"other",
   "title":"Routed 2 emails","url":"https://help.harbor.example/views/triage-2026-11-23T10","now":"2026-11-23T10:02:00Z"}'
-omnigraph mutate attach_trace --target local-executor --graph agents --params '{
-  "slug":"trace-triage-support-2026-11-23T10","run":"wf-triage-support@2026-11-23T10","source":"langsmith",
-  "session_id":"ls-10f0","url":"https://smith.langchain.example/harbor/runs/ls-10f0","model":"claude-haiku-5-5",
-  "input_tokens":13800,"output_tokens":800,"cost_usd":0.028,"tool_calls":4}'
 omnigraph mutate record_loaded_skill --target local-executor --graph agents --params '{"run":"wf-triage-support@2026-11-23T10","skill":"skill-support-routing"}'
 omnigraph mutate finish_run --target local-executor --graph agents --params '{
   "slug":"wf-triage-support@2026-11-23T10","status":"succeeded","summary":"Routed 2 emails.",
@@ -131,21 +140,55 @@ An event trigger is the same with the event's occurrence in the slug and no
 `next_due_at`. Before commenting on a pull request, `output_at` with its link
 says whether a run already did.
 
+### Load the run's traces
+
+When the run ends, the executor's importer turns each session into one batch,
+the main session first and then each subagent's, and loads it on `main`. A
+session of the triage run above and the classifier it spawned:
+
+```jsonl
+{"type":"Trace","data":{"slug":"trace-triage-support-2026-11-23T10","source":"langsmith","session_id":"ls-10f0","started_at":"2026-11-23T10:00:00Z"}}
+{"edge":"TraceOfRun","from":"trace-triage-support-2026-11-23T10","to":"wf-triage-support@2026-11-23T10"}
+{"type":"TraceSpan","data":{"slug":"trace-triage-support-2026-11-23T10:0","span_index":0,"kind":"tool_call","name":"classify","text":"{\"emails\":[\"T-5541\"]}","model":"claude-haiku-5-5","tokens_in":9000,"tokens_out":500,"cost_usd":0.02,"timestamp":"2026-11-23T10:00:04Z"}}
+{"edge":"TraceSpanOf","from":"trace-triage-support-2026-11-23T10:0","to":"trace-triage-support-2026-11-23T10"}
+{"type":"TraceSpan","data":{"slug":"trace-triage-support-2026-11-23T10:1","span_index":1,"kind":"tool_result","name":"classify","text":"T-5541: billing","duration_ms":3000,"timestamp":"2026-11-23T10:00:07Z"}}
+{"edge":"TraceSpanOf","from":"trace-triage-support-2026-11-23T10:1","to":"trace-triage-support-2026-11-23T10"}
+{"edge":"ToolResultFor","from":"trace-triage-support-2026-11-23T10:1","to":"trace-triage-support-2026-11-23T10:0"}
+{"type":"Trace","data":{"slug":"trace-triage-support-2026-11-23T10-classifier","source":"langsmith","session_id":"ls-10f0-c","agent_type":"classifier"}}
+{"edge":"TraceOfRun","from":"trace-triage-support-2026-11-23T10-classifier","to":"wf-triage-support@2026-11-23T10"}
+{"edge":"TraceSpawnedBy","from":"trace-triage-support-2026-11-23T10-classifier","to":"trace-triage-support-2026-11-23T10"}
+{"edge":"SpawnedBySpan","from":"trace-triage-support-2026-11-23T10-classifier","to":"trace-triage-support-2026-11-23T10:0"}
+```
+
+```bash
+omnigraph load --target local-executor --graph agents --data trace-triage-support-2026-11-23T10.jsonl --mode append
+omnigraph query run_traces --target local-executor --graph agents --params '{"run":"wf-triage-support@2026-11-23T10"}'
+omnigraph query run_trace_tree --target local-executor --graph agents --params '{"run":"wf-triage-support@2026-11-23T10"}'
+```
+
+A second load of the same session is refused and changes nothing. Where the
+spans stay in the tracing tool, `attach_trace` links the session alone; the
+trace reads then have nothing to read for it.
+
 ### Judge runs, on a branch
 
 ```bash
 omnigraph branch create judge-2026-11-23 --target local-agent --graph agents
 omnigraph query runs_to_judge --target local-agent --graph agents
 omnigraph query run_traces --target local-agent --graph agents --params '{"run":"wf-review-pr@pr-414"}'
+omnigraph query trace_spans --target local-agent --graph agents --params '{"trace":"trace-review-pr-pr-414"}'
 omnigraph query run_outputs --target local-agent --graph agents --params '{"run":"wf-review-pr@pr-414"}'
 omnigraph mutate record_evaluation --target local-agent --graph agents --branch judge-2026-11-23 --params '{
   "slug":"wf-review-pr@pr-414/crit-review-cites-lines","run":"wf-review-pr@pr-414",
   "criterion":"crit-review-cites-lines","agent":"agent-judge","verdict":"pass",
-  "rationale":"All four findings are given as path:line.","method":"model","now":"2026-11-23T06:05:00Z"}'
+  "rationale":"Both findings are given as path:line.","method":"model","now":"2026-11-23T06:05:00Z"}'
+omnigraph mutate cite_span --target local-agent --graph agents --branch judge-2026-11-23 --params '{
+  "evaluation":"wf-review-pr@pr-414/crit-review-cites-lines","span":"trace-review-pr-pr-414:8"}'
 ```
 
-The judge opens the trace at its `url` to read the session; the record holds
-only where it is. A person checks a sample and merges:
+A run of several sessions is judged on all of them: `run_traces` lists them,
+and a subagent's failure counts against the run. A person checks a sample and
+merges:
 
 ```bash
 omnigraph branch diff judge-2026-11-23 --target local-writer --graph agents
@@ -159,13 +202,31 @@ omnigraph mutate record_human_evaluation --target local-writer --graph agents --
   "slug":"wf-triage-support@2026-11-23T09/crit-triage-routes-owner","run":"wf-triage-support@2026-11-23T09",
   "criterion":"crit-triage-routes-owner","verdict":"pass","rationale":"All three went to their owners.",
   "now":"2026-11-23T11:00:00Z"}'
+omnigraph mutate cite_span --target local-writer --graph agents --params '{
+  "evaluation":"wf-triage-support@2026-11-23T09/crit-triage-routes-owner","span":"trace-triage-support-2026-11-23T09-classifier:1"}'
 ```
+
+### Find failure patterns
+
+```bash
+omnigraph query tool_failures --target local-agent --graph agents
+omnigraph query failing_sessions --target local-agent --graph agents
+omnigraph query tool_latency --target local-agent --graph agents --params '{"workflow":"wf-reproduce-issue"}'
+omnigraph query span_search --target local-agent --graph agents --params '{"q":"cached build"}'
+```
+
+A tool that fails under one revision and not the one before is a lead for the
+tuning agent; a session in `failing_sessions` is an agent retrying what does
+not work. Read the spans with `trace_spans` before concluding anything, and
+judge from them: these reads find where to look, the judgments say what went
+wrong.
 
 ### Propose a revision, on a branch
 
 ```bash
 omnigraph query criterion_failures --target local-agent --graph agents
 omnigraph query failures_to_answer --target local-agent --graph agents --params '{"workflow":"wf-review-pr"}'
+omnigraph query failure_spans --target local-agent --graph agents --params '{"workflow":"wf-review-pr"}'
 omnigraph query revision_history --target local-agent --graph agents --params '{"workflow":"wf-review-pr"}'
 omnigraph query active_revision --target local-agent --graph agents --params '{"workflow":"wf-review-pr"}'
 omnigraph branch create tune-wf-review-pr-r3 --target local-agent --graph agents
@@ -177,10 +238,11 @@ omnigraph mutate cite_evaluation --target local-agent --graph agents --branch tu
   "revision":"wf-review-pr-r3","evaluation":"wf-review-pr@pr-412/crit-review-no-style-nits"}'
 ```
 
-Propose only from failures that repeat, at most one revision per workflow at a
-time, and never what `revision_history` shows a person rejected. A revision
-that answers a failure under a retired revision answers nothing: the active
-instructions already changed.
+The cited spans are what the new instructions answer: quote them in the
+rationale. Propose only from failures that repeat, at most one revision per
+workflow at a time, and never what `revision_history` shows a person rejected.
+A revision that answers a failure under a retired revision answers nothing: the
+active instructions already changed.
 
 ### Decide a revision
 
@@ -212,13 +274,16 @@ Run one of the two. The next run of the workflow uses the new active revision.
 
 ```bash
 omnigraph query revision_scorecard --target local-reader --graph agents --params '{"workflow":"wf-review-pr"}'
+omnigraph query tool_usage --target local-reader --graph agents --params '{"workflow":"wf-review-pr"}'
 omnigraph query revision_cost --target local-reader --graph agents
+omnigraph query agent_type_cost --target local-reader --graph agents
 ```
 
-Compare a revision with the one before it on the runs each ran, not on totals
-across the workflow. A few runs decide little; say how many. To go back,
-propose a revision that copies the earlier instructions, so the history shows
-the step back.
+`tool_usage` shows whether the new instructions changed what agents do, and
+`agent_type_cost` which kind of agent the money goes to. Compare a revision
+with the one before it on the runs each ran, not on totals across the workflow.
+A few runs decide little; say how many. To go back, propose a revision that
+copies the earlier instructions, so the history shows the step back.
 
 ### Close stuck runs and check the record
 
@@ -299,9 +364,10 @@ server, as in [live updates](../docs/local-setup.md#live-updates).
   what happened.
 - It does not expand recurrence rules. The executor works out the next
   occurrence and passes it to `start_run`.
-- It is not a tracing tool. It keeps one row per agent session with a link and
-  totals; spans, tool calls and replay stay in Claude Code, LangSmith,
-  Langfuse or Braintrust.
+- It is not a trace collector or viewer. It has no ingestion endpoint and no
+  replay: spans arrive by `omnigraph load`, from an importer of your own, and
+  the tracing tool stays where a person watches a session live.
+- It does not redact. A trace's text is copied into the record as loaded.
 - It does not judge runs or write prompts. Agents and people do, through the
   stored writes.
 - The claim on an occurrence is the refused second write on `main`, checked
