@@ -1299,12 +1299,35 @@ BD_STATUS = {"open": "open", "in_progress": "in_progress", "hooked": "in_progres
              "deferred": "deferred", "closed": "closed", "pinned": "open"}
 
 
-def bd_to_rows(path: Path) -> tuple[list[dict], dict]:
-    nodes, edges, skipped = [], [], {}
+def import_slug(prefix: str, *parts) -> str:
+    """A stable id for an imported record that has no key of its own in ob, so
+    that importing the same export again updates it instead of adding a copy."""
+    import hashlib
+
+    digest = hashlib.sha256(json.dumps(parts).encode()).digest()
+    return f"{prefix}-" + "".join(ID_ALPHABET[b % len(ID_ALPHABET)] for b in digest[:10])
+
+
+def bd_to_rows(path: Path) -> tuple[list[dict], list[list[dict]], dict, dict]:
+    """A bd export as ob rows: issue and memory nodes plus the links between
+    issues, then each comment together with its CommentOn edge (the edge is
+    1..1, so a comment loads only in the same commit as it). The two counts
+    are the links and the record types that ob does not model."""
+    nodes, edges, comments, skipped, skipped_records = [], [], [], {}, {}
+    seen_comments: set[str] = set()
     for line in path.read_text().splitlines():
         if not line.strip():
             continue
         bead = json.loads(line)
+        # `bd export` types each line; an export without `_type` holds issues only.
+        record = bead.get("_type") or "issue"
+        if record == "memory" and bead.get("key"):
+            nodes.append({"type": "Memory", "data": {"slug": bead["key"], "body": bead.get("value") or "",
+                                                     "updated_at": iso(now())}})
+            continue
+        if record != "issue":
+            skipped_records[record] = skipped_records.get(record, 0) + 1
+            continue
         kind = bead.get("issue_type") or "task"
         labels = list(bead.get("labels") or [])
         if kind not in KINDS:
@@ -1340,13 +1363,28 @@ def bd_to_rows(path: Path) -> tuple[list[dict], dict]:
                 skipped[dtype] = skipped.get(dtype, 0) + 1
                 continue
             edges.append({"edge": edge, "from": bead["id"], "to": target})
-    return nodes + edges, skipped
+        for comment in bead.get("comments") or []:
+            key = comment.get("id")
+            slug = import_slug("c", bead["id"], *([key] if key is not None else
+                                                  [comment.get("created_at"), comment.get("author"),
+                                                   comment.get("text")]))
+            if slug in seen_comments:
+                continue
+            seen_comments.add(slug)
+            data = {"slug": slug, "body": comment.get("text") or "",
+                    "created_at": comment.get("created_at") or created}
+            if comment.get("author"):
+                data["author"] = comment["author"]
+            comments.append([{"type": "Comment", "data": data},
+                             {"edge": "CommentOn", "from": slug, "to": bead["id"]}])
+    return nodes + edges, comments, skipped, skipped_records
 
 
 def cmd_import(args, out: Out, g: Graph, cfg: dict):
-    rows, skipped = bd_to_rows(Path(args.file))
+    rows, comments, skipped, skipped_records = bd_to_rows(Path(args.file))
     nodes = [r for r in rows if "type" in r]
     edges = [r for r in rows if "edge" in r]
+    issues = sum(1 for n in nodes if n["type"] == "Issue")
     parent = {e["from"]: e["to"] for e in edges if e["edge"] == "ChildOf"}
 
     def ancestors(slug: str) -> set[str]:
@@ -1369,15 +1407,16 @@ def cmd_import(args, out: Out, g: Graph, cfg: dict):
     # One commit per chunk. A load is bounded (8,192 entities and 32 MiB of
     # Arrow per type); a nullable Vector(1536) still costs ~6 KiB per row, so
     # start at 2,000 rows and halve a chunk the engine refuses as too large.
+    # A chunk never splits a group: a comment and its edge share a commit.
     commits = 0
 
-    def load_chunks(rows: list[dict], size: int):
+    def load_chunks(groups: list[list[dict]], size: int):
         nonlocal commits
         i = 0
-        while i < len(rows):
-            chunk = rows[i:i + size]
+        while i < len(groups):
+            chunk = groups[i:i + size]
             try:
-                g.load(chunk, "merge")
+                g.load([row for group in chunk for row in group], "merge")
             except ObError as exc:
                 if "resource limit" not in str(exc) or size == 1:
                     raise
@@ -1386,15 +1425,20 @@ def cmd_import(args, out: Out, g: Graph, cfg: dict):
             commits += 1
             i += len(chunk)
 
-    load_chunks(nodes, 2000)
-    load_chunks(edges, 8000)
+    load_chunks([[n] for n in nodes], 2000)
+    load_chunks([[e] for e in edges], 8000)
+    load_chunks(comments, 4000)
     # Compact and index the bulk load now, as Omnigraph advises after a large
     # load; reads are correct without it, but scan what the indexes miss.
     if g.store:
         g.maintain(["optimize"])
-    out.emit({"issues": len(nodes), "links": len(edges), "skipped_links": skipped, "commits": commits},
-             f"imported {len(nodes)} issues and {len(edges)} links in {commits} commit(s)"
-             + (f"; skipped {skipped}" if skipped else ""))
+    memories = len(nodes) - issues
+    out.emit({"issues": issues, "links": len(edges), "comments": len(comments), "memories": memories,
+              "skipped_links": skipped, "skipped_records": skipped_records, "commits": commits},
+             f"imported {issues} issues, {len(edges)} links, {len(comments)} comments and {memories} memories"
+             f" in {commits} commit(s)"
+             + (f"; skipped {skipped}" if skipped else "")
+             + (f"; skipped records {skipped_records}" if skipped_records else ""))
 
 
 def cmd_export(args, out: Out, g: Graph, cfg: dict):
