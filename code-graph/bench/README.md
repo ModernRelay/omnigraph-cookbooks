@@ -223,7 +223,7 @@ Results come from two windows, and each arm is compared with the no-graph arm
 that ran in its own window: the first, `results/agent.json`, on 2026-11-16,
 holds no graph and the five tools; the second, `results/agent-window2.json`,
 on 2026-11-23, holds no graph and Omnigraph, on the current converter and
-OmniGraph 0.16.0. Claude Code's own starting context grew between them, from
+Omnigraph 0.16.0. Claude Code's own starting context grew between them, from
 36.2k to 45.3k tokens, so the windows' no-graph arms differ. Medians per
 session; input tokens include every cached read:
 
@@ -335,7 +335,7 @@ one question with 44,328 answers, so 23 are scored.
 
 codegraph and Graphify ran in the first window, on 2026-11-18 on a dev box,
 `results/agent-scale.json`. Omnigraph ran in the third, on 2026-11-24 on a
-Mac with OmniGraph 0.16.0, on the graph with static members and `Calls`
+Mac with Omnigraph 0.16.0, on the graph with static members and `Calls`
 edges, `results/agent-scale-window3.json`. Each arm is compared with the
 no-graph arm of its own window. The windows differ in more than the day: in
 the third, Claude Code started each session with 45k tokens of context

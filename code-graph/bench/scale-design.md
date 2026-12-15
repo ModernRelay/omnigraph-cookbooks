@@ -5,7 +5,7 @@ the benchmark; [README.md](README.md#agent-cost-at-scale) has the results.
 Measurements up to the pilot were taken on
 2026-11-17 on one Mac (18 cores, 48 GiB) with the 0.14.0 `omnigraph` CLI; the
 full run was on a dev box, and the third window, which the scores report for
-Omnigraph, on the Mac with OmniGraph 0.16.0. `scale.py` builds the repository, graph, reference and questions;
+Omnigraph, on the Mac with Omnigraph 0.16.0. `scale.py` builds the repository, graph, reference and questions;
 `agent.py --suite vscode` sets up the arms and runs and scores the sessions.
 
 ## Why
@@ -299,7 +299,7 @@ convert 140 s, load 77 s), codegraph 10.1 min (606 s), Graphify 12.4 min
 ### The third window
 
 Run on 2026-11-24 from 02:14 to 03:38 UTC on the Mac, two sessions at a
-time, with OmniGraph 0.16.0 and Claude Code 2.1.325. The build converted both
+time, with Omnigraph 0.16.0 and Claude Code 2.1.325. The build converted both
 releases again with static members and `Calls` edges and loaded each with
 `optimize`; 1.146.0 has 823,401 definitions, 1,919,016 `References` edges and
 426,469 `Calls` edges. No graph and Omnigraph ran the same 24 questions five
