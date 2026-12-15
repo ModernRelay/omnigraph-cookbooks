@@ -151,7 +151,7 @@ reader, not from a phrase another cookbook uses:
 
 | Ask | hardware-program | agent-ops |
 |---|---|---|
-| Who arrives, and what do they use today? | A systems engineer with requirements in DOORS or Jama and tests in a spreadsheet | An engineer running a multi-agent system in production, with prompts in code and traces in LangSmith or Langfuse |
+| Who arrives, and what do they use today? | A systems engineer with requirements in DOORS or Jama and tests in a spreadsheet | An engineer running agents in production, with prompts in code and traces in LangSmith or Langfuse |
 | What do they call this kind of thing? | A system of record for the program | Agent observability, or trace analysis with evaluations |
 | What job are they trying to get done? | Know what a change breaks before the design review | Find why agents fail and know whether a prompt change fixed it |
 | What would they use instead? | Flow Engineering, or links kept by hand | LangSmith, Langfuse or Braintrust |

@@ -2,8 +2,8 @@
   "order": 11,
   "name": "Agent operations",
   "category": "Engineering",
-  "blurb": "Trace analysis for multi-agent systems: spans, subagents and judgments tied to the prompt revision that ran them, so each fix comes from evidence.",
-  "about": "Trace analysis for a multi-agent system, where every span is tied to the prompt revision that produced it, so you can see why agents fail and whether a change fixed it. It holds each run with the instructions it used and every agent session it left, subagents included, as messages, tool calls and results you can query across runs. A judging agent cites the spans behind each verdict, a tuning agent proposes new instructions from them, and a person reviews each proposal on a branch before agents run it.",
+  "blurb": "Trace analysis for production agents: every span, subagents included, tied to the prompt revision that ran it, so each fix comes from evidence.",
+  "about": "Trace analysis for the agents you run in production, where every span is tied to the prompt revision that produced it, so you can see why agents fail and whether a change fixed it. It holds each run with the instructions it used and every agent session it left, subagents included, as messages, tool calls and results you can query across runs. A judging agent cites the spans behind each verdict, a tuning agent proposes new instructions from them, and a person reviews each proposal on a branch before agents run it.",
   "sample": "Harbor Labs, an invented engineering team with four agents, six workflows and 39 traced sessions",
   "questions": [
     {
@@ -31,8 +31,8 @@
     }
   ],
   "search": {
-    "title": "Multi-agent trace analysis: spans, evals, prompt changes",
-    "heading": "Improve a multi-agent system from its traces, change by change",
+    "title": "Agent trace analysis: spans, evals and prompt changes",
+    "heading": "Improve your agents from their traces, change by change",
     "keywords": [
       "agent memory",
       "ai agent memory"

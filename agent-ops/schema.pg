@@ -16,7 +16,7 @@
 //   proposes a new Revision, citing them, on a branch → a person activates or
 //   rejects it and merges → later runs show whether it helped.
 //
-// A multi-agent run is a tree of traces: a subagent's session is a Trace of
+// A run with subagents is a tree of traces: a subagent's session is a Trace of
 // the same run, linked to the session that started it and to the tool call
 // that did. Tokens, cost, tool calls and errors are read off the spans, so a
 // trace keeps no totals that could disagree with them.

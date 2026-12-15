@@ -23,7 +23,7 @@ Labs"; every name, link and figure is made up.
 
 - `schema.pg` — 11 node types, 23 edge types.
 - `queries/dispatch.gq`, `queries/runs.gq`, `queries/improvement.gq`,
-  `queries/traces.gq` — 40 stored reads; `traces.gq` holds the trace analysis.
+  `queries/traces.gq` — 41 stored reads; `traces.gq` holds the trace analysis.
 - `queries/mutations.gq` — 23 stored writes; updates re-check the state they
   move from.
 - `seed.jsonl` / `seed.md` — reference seed. Keep them in sync.
@@ -211,15 +211,17 @@ omnigraph mutate cite_span --target local-writer --graph agents --params '{
 ```bash
 omnigraph query tool_failures --target local-agent --graph agents
 omnigraph query failing_sessions --target local-agent --graph agents
+omnigraph query failures_by_agent_type --target local-agent --graph agents
 omnigraph query tool_latency --target local-agent --graph agents --params '{"workflow":"wf-reproduce-issue"}'
 omnigraph query span_search --target local-agent --graph agents --params '{"q":"cached build"}'
 ```
 
 A tool that fails under one revision and not the one before is a lead for the
 tuning agent; a session in `failing_sessions` is an agent retrying what does
-not work. Read the spans with `trace_spans` before concluding anything, and
-judge from them: these reads find where to look, the judgments say what went
-wrong.
+not work; `failures_by_agent_type` says whether the failures a judge found sit
+in a run's main session or in a kind of subagent, from the spans it cited. Read
+the spans with `trace_spans` before concluding anything, and judge from them:
+these reads find where to look, the judgments say what went wrong.
 
 ### Propose a revision, on a branch
 

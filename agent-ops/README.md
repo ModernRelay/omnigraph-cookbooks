@@ -1,23 +1,23 @@
-# Agent operations: improving a multi-agent system from its traces
+# Agent operations: improving agents from their traces
 
-Trace analysis for a multi-agent system, where every span is tied to the prompt revision that produced it, so you can see why agents fail and whether a change fixed it. It holds each run with the instructions it used and every agent session it left, subagents included, as messages, tool calls and results you can query across runs. A judging agent cites the spans behind each verdict, a tuning agent proposes new instructions from them, and a person reviews each proposal on a branch before agents run it.
+Trace analysis for the agents you run in production, where every span is tied to the prompt revision that produced it, so you can see why agents fail and whether a change fixed it. It holds each run with the instructions it used and every agent session it left, subagents included, as messages, tool calls and results you can query across runs. A judging agent cites the spans behind each verdict, a tuning agent proposes new instructions from them, and a person reviews each proposal on a branch before agents run it.
 
 Most teams keep traces in a tracing tool, prompts in code and judgments in a
-spreadsheet or an annotation queue. Working out why a subagent keeps failing,
-and whether the last prompt change stopped it, means reading sessions one at a
-time and joining the rest by hand. This cookbook sets Omnigraph up as the one
+spreadsheet or an annotation queue. Working out why an agent keeps failing, and
+whether the last prompt change stopped it, means reading sessions one at a time
+and joining the rest by hand. This cookbook sets Omnigraph up as the one
 place where agents read what to run and write down what happened, down to the
 tool call.
 
 - **Traces you can query.** Every message, tool call and result of every
   session is a span, so "which tool fails most under the new instructions" is
   one read across all runs, not an afternoon in a trace viewer.
-- **The multi-agent tree.** A subagent's session is linked to the session and
-  the tool call that started it, so cost and failures are read per kind of
-  agent as well as per run.
 - **Fixes from evidence.** Judgments cite the spans they rest on, a tuning
   agent proposes new instructions from those spans, and nothing reaches the
   agents until a person merges it.
+- **Subagents included.** A subagent's session is linked to the session and
+  the tool call that started it, so failures and cost are read per kind of
+  agent as well as per run.
 
 > If you are an agent: the commands, roles and workflows are in
 > [AGENTS.md](AGENTS.md). Read that file before running anything.
@@ -108,7 +108,7 @@ instructions agents run.
 | Capture | Load traces | Loads each agent session of a run, subagents included, with its spans and the calls that spawned them, from Claude Code, Codex or LangSmith | `run_traces`, `run_trace_tree`, `runs_without_trace` |
 | Capture | Human feedback | A person judges a run against a criterion and points at the span, as in an annotation queue | `record_human_evaluation`, `cite_span` |
 | Maintain | Judge runs | Reads each finished run's spans and records a verdict for every criterion, citing the spans it rests on | `runs_to_judge`, `trace_spans`, `record_evaluation`, `cite_span` |
-| Maintain | Find failure patterns | Reads which tools fail, which sessions retry a failing call, which calls are slow, and where an error message appears | `tool_failures`, `failing_sessions`, `tool_latency`, `span_search` |
+| Maintain | Find failure patterns | Reads which tools fail, which sessions retry a failing call, which kind of agent the failed judgments point at, and where an error message appears | `tool_failures`, `failing_sessions`, `failures_by_agent_type`, `span_search` |
 | Maintain | Propose a revision | Reads the spans behind the failures no revision answers and what was rejected before, and proposes new instructions citing them | `failure_spans`, `failures_to_answer`, `revision_history`, `propose_revision` |
 | Maintain | Check a change | Compares revisions on their own runs: verdicts, the tools agents called, and cost per kind of agent | `revision_scorecard`, `tool_usage`, `revision_cost`, `agent_type_cost` |
 | Maintain | Close stuck runs | Finds runs whose agent stopped without closing them and marks them unknown | `stuck_runs`, `finish_run` |

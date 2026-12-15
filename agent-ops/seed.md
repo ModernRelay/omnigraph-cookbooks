@@ -93,6 +93,7 @@ With the parameters the `CLAUDE.md` examples use:
 | `run_trace_tree` (`wf-judge-runs@2026-11-21`) | 4 run-judge sessions, each started by an `Agent` call of the judge's session |
 | `tool_usage` (`wf-review-pr`) | 4 rows: r1 `Bash` 19 calls and `Read` 6 over 6 runs; r2 `Bash` 15 and `Read` 5 over 5 runs |
 | `tool_latency` (`wf-reproduce-issue`) | 2 rows: `Agent` 4 calls, 57.8 s on average and 76 s at most; `Bash` 22 calls, 6.7 s on average and 41 s at most |
+| `failures_by_agent_type` | 6 rows: review r1 5 judgments on main sessions, review r2 1; reproduction r1 1 on a reproducer and 1 on its main session; triage r1 1 on a classifier and 1 on its main session (the 08:00 judgment cites both) |
 | `span_search` (`cached build`) | 13 spans, issue 89's cached build first |
 | `failure_spans` (`wf-triage-support`) | 2: the classifier's labels and the `route_ticket` call that sent T-5521 to platform |
 | `revision_cost` | Seven rows. Review r1: 6 runs, $2.38. Review r2: 5 runs, $2.57. Reproduction r1: 4 runs, $2.89. Judging: 2 runs, $3.16. Tuning: 2 runs, $3.09. Weekly report: 2 runs, $0.42. Triage: 4 runs, $0.152 |

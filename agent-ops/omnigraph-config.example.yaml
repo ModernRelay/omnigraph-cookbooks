@@ -40,6 +40,7 @@ aliases:
   tool-latency:      {target: local-reader, graph: agents, query: tool_latency}         # --params '{"workflow":"wf-reproduce-issue"}'
   agent-cost:        {target: local-reader, graph: agents, query: agent_type_cost}
   retry-loops:       {target: local-reader, graph: agents, query: failing_sessions}
+  failing-agents:    {target: local-reader, graph: agents, query: failures_by_agent_type}
   search:            {target: local-reader, graph: agents, query: span_search}          # --params '{"q":"cached build"}'
 
   # ── Judging and revisions ───────────────────────────────────────

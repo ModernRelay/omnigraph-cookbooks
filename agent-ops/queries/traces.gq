@@ -15,7 +15,7 @@ query trace_spans($trace: String) @description("One agent session in order: each
     limit 500
 }
 
-query run_trace_tree($run: String) @description("How a multi-agent run unfolded: each subagent session, the session that started it and the tool call that did.") {
+query run_trace_tree($run: String) @description("How a run with subagents unfolded: each subagent session, the session that started it and the tool call that did.") {
     match {
         $r: Run { slug: $run }
         $c: Trace
@@ -130,4 +130,24 @@ query span_search($q: String) @description("Find where agents met something, suc
     return { $r.slug as run, $s.slug as span, $s.kind as kind, $s.name as name, $s.text as text }
     order { bm25($s.text, $q) }
     limit 20
+}
+
+query failures_by_agent_type() @description("Which kind of agent each failed or partial judgment points at: the session holding the spans a judge cited, by workflow and revision. A run's main session has no agent type.") {
+    match {
+        $w: Workflow
+        $v: Revision
+        $v revisionOf $w
+        $r: Run
+        $r runUsedRevision $v
+        $e: Evaluation
+        $e evaluationOf $r
+        $e.verdict = "fail" or $e.verdict = "partial"
+        $s: TraceSpan
+        $e evaluationCitesSpan $s
+        $t: Trace
+        $s traceSpanOf $t
+    }
+    return { $w.slug as workflow, $v.number as revision, $t.agent_type as agent_type,
+             count(distinct $e) as failures }
+    order { failures desc, workflow asc }
 }
