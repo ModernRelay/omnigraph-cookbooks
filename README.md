@@ -16,6 +16,7 @@ workflows agents run and sample data to try them on.
 | [Venture firm](vc-os/) | A venture firm's deals, portfolio, people and investment theses, with every signal tied to the beliefs it supports or contradicts. | Which active theses has new evidence contradicted? |
 | [Second brain](second-brain/) | One person's people, projects, notes, tasks, habits and reading, with where each piece came from. | What do I still owe this person? |
 | [Personal health record](health-record/) | One person's lab results, readings, targets, hypotheses, medication and vaccine doses, with "off target", "overdue" and "incomplete" worked out on every read. | Which results are outside my own targets? |
+| [Code graph](code-graph/) | A repository's definitions and the references between them, resolved by the TypeScript compiler, with one graph state per commit for reviewing pull requests. | Who calls this function? |
 | [Agent operations](agent-ops/) | A control plane for production agents: each run with its prompt revision, trace, outputs and judgments, so you can see whether a prompt change helped. | Did the last change to its instructions make a workflow better? |
 
 Each cookbook's README is the page for its use case: the data model, how
