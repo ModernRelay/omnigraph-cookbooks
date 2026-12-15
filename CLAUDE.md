@@ -5,7 +5,7 @@ links to the corresponding `CLAUDE.md`; edit the target once.
 
 ## Scope and sources
 
-These are ten self-contained OmniGraph **0.15.0** bundles: schemas, seed data,
+These are eleven self-contained Omnigraph bundles: schemas, seed data,
 stored queries and applied policies. The only application code is the beads
 cookbook's `ob` client in `beads/client/`, the code-graph cookbook's `cg`
 client in `code-graph/client/` and its seed tools in `code-graph/sources/`,
@@ -27,6 +27,7 @@ and worked queries.
 | `company-brain` | `company` |
 | `hardware-program` | `program` |
 | `health-record` | `health` |
+| `agent-ops` | `agents` |
 | `code-graph` | `code` |
 
 The graph ID is the key in `cluster.yaml`, not the folder name. Configurations
@@ -78,8 +79,10 @@ before a schema change, a bulk load or a retry after an uncertain write.
   two together. Setup commands go in [docs/local-setup.md](docs/local-setup.md),
   and what a command means stays in the engine's skill and docs: link to it.
 - The checker's own options: `OMNIGRAPH_BIN` and `OMNIGRAPH_SERVER_BIN` choose
-  the binaries, CI pins the release in `.github/workflows/qualify.yml`, and a
-  failed run keeps its fixture and server logs.
+  the binaries. CI and the checker read [`.omnigraph-version`](.omnigraph-version).
+  When bumping it, update the README and tagged engine links, run `--site`,
+  then qualify all cookbooks with both release binaries. A failed journey
+  keeps its fixture and server logs.
 
 ## The website
 
@@ -91,10 +94,10 @@ lives in its `site.json`:
 | Field | Shown as |
 |---|---|
 | `order` | its place in the directory |
-| `name`, `category`, `blurb` | the card and the page header; `category` is one of Company, Engineering, Hardware, Research, Investing, Personal |
+| `name`, `category`, `blurb` | the card and the page header; `category` is one of Company, Engineering, Hardware, Research, Investing, Personal. The `blurb` is also the page's meta description, so it is 160 characters at most |
 | `about` | optional, 600 characters at most: the "What it is" paragraph under the header. Two to four sentences on what the graph is, who it is for and what it takes the place of |
 | `sample` | what the seed data depicts, beside its counts |
-| `questions` | "Questions it answers": each `q` names a stored **read** query in `queries/*.gq`, with the `params` to run it with where it takes any |
+| `questions` | "Questions it answers": each `q` names a stored **read** query in `queries/*.gq`, with the `params` to run it with where it takes any. The query's `@description` is the caption under the question: one or two plain sentences on what it returns and when to use it, with no notes for developers |
 | `search` | the page's `<title>` (60 characters at most, leading with the phrase people search), an optional `heading` (70 at most: the second line of the page's H1, in the searcher's words) and the keywords its structured data carries |
 | `use_case`, `needs`, `capabilities` | not shown yet. The use case the cookbook serves, the needs it meets and the capabilities it uses, by their slugs in ModernRelay's mr-ops graph. Each need and capability names, in `shown_in`, the heading of the README that shows it. Leave all three out where mr-ops has no use case for the cookbook |
 
@@ -108,10 +111,10 @@ title and first paragraph.
 
 ## Writing a cookbook README
 
-A cookbook README is the landing page of OmniGraph for one use case. It tells
-an engineer in that field what they get: a living source of truth for the
-people and agents doing the work, and the agent workflows that run around it.
-It is not a manual. Commands, roles and step-by-step workflows go in the
+A cookbook README is the landing page of Omnigraph for one use case. It tells
+a person in that field what it does for their work: the record their people
+and agents share, and the agent workflows that run around it. It is not a
+manual. Commands, roles and step-by-step workflows go in the
 cookbook's own `AGENTS.md`.
 
 [hardware-program/README.md](hardware-program/README.md) and
@@ -141,6 +144,34 @@ README.
   terms the cookbook's own schema and seed use. Say in your report which
   pages you read, or that you read none.
 
+### Positioning
+
+Work out the page's position before you write a sentence of it. Start from the
+reader, not from a phrase another cookbook uses:
+
+| Ask | hardware-program | agent-ops |
+|---|---|---|
+| Who arrives, and what do they use today? | A systems engineer with requirements in DOORS or Jama and tests in a spreadsheet | An engineer running agents in production, with prompts in code and traces in LangSmith |
+| What do they call this kind of thing? | A system of record for the program | A control plane for agents, or a prompt registry with evaluations |
+| What job are they trying to get done? | Know what a change breaks before the design review | Know whether a prompt change made an agent better |
+| What would they use instead? | Flow Engineering, or links kept by hand | LangSmith, Langfuse or Braintrust |
+| What does this do for that job that the alternative does not? | One record from requirement to test, with every change reviewed on a branch | Each prompt revision tied to the runs, traces and judgments after it, and each new one reviewed on a branch |
+
+The opening sentence names the category and then gives the difference for the
+reader's job: "A living system of record for a hardware program, so you know
+what a design change breaks before the design review." The category is the
+name people already know this kind of thing by and search for: a system of
+record, a company brain, a second brain, a personal health record, a CRM, a
+work queue. It tells a reader at once what they are looking at. Use
+"living" where staying current is the point.
+
+The difference is what makes it this cookbook. It has to be something the
+schema and queries do, said in the reader's words. Without it, the cookbooks
+read alike: they sit side by side in one directory, and a sentence every card
+could carry tells the reader nothing about this one.
+
+Put the five answers in your report, one line each.
+
 ### What a README change does not do
 
 Moving a cookbook to the template changes its README, its `CLAUDE.md` and its
@@ -150,9 +181,9 @@ Moving a cookbook to the template changes its README, its `CLAUDE.md` and its
   leave `use_case`, `needs` and `capabilities` out of `site.json`. Do not pick
   the nearest one. If it lacks a link the cookbook shows, leave that need or
   capability out. Leave `search.keywords` as they are.
-- **Roles.** Only company-brain, hardware-program, health-record and code-graph have an
-  agent role that is kept to branches. For any other cookbook, read its
-  `policies/graph.policy.yaml` and say what it does: who can write `main` and
+- **Roles.** Only company-brain, hardware-program, health-record, agent-ops
+  and code-graph have an agent role that is kept to branches. For any other
+  cookbook, read the graph policy named in `cluster.yaml` and say who can write `main` and
   who can merge. Where nothing keeps an agent on a branch, say that review of
   its work is a practice there and not enforced. Do not add or change a role.
 - **Schema, queries and seed.** If a workflow needs a stored write the
@@ -171,7 +202,7 @@ Moving a cookbook to the template changes its README, its `CLAUDE.md` and its
 ### Working out the workflows
 
 Do not start from the stored queries and ask what could be done with them.
-Start from the work. A workflow around a living record is a loop with five
+Start from the work. A workflow around the record is a loop with five
 parts: what starts it, what the agent reads, what it does, where a person
 decides, and how the record shows it happened. Ask these questions about the
 use case, and each answer is a workflow:
@@ -207,12 +238,12 @@ writes. Then be exact about review:
 ````markdown
 # <Use case>: <what it covers>
 
-Build a living <what the use case keeps>, and the agent workflows around it.
-<What it keeps linked, in the field's words.> <Why it stays current.> <What
-agents do, and that a person reviews it.>
+<The category the reader knows, and what sets this one apart for their job,
+from "Positioning".> <What it keeps linked, in the
+field's words.> <What agents do, and that a person reviews it.>
 
 <The problem in two sentences: where the data lives today and what goes wrong.>
-This cookbook sets OmniGraph up as <the one place it is held>.
+This cookbook sets Omnigraph up as <the one place it is held>.
 
 - **<Benefit>.** <One sentence.>
 - **<Benefit>.** <One sentence.>
@@ -324,8 +355,8 @@ page to a question. Write each section so it serves all three.
 
 | Section | Write | The check holds you to |
 |---|---|---|
-| Title and intro | The opening sentence as in the template, where X is what the use case keeps: a system of record for a hardware program, a company brain. Then the problem and three benefits | That opening; the first paragraph equal to `about` in `site.json`; a link to `AGENTS.md` |
-| The data model | The ontology of this use case, drawn, then the type table and the few modelling choices that matter. Say what OmniGraph provides, such as object storage, only where this use case has its own reason for it | Every backticked type exists in `schema.pg` |
+| Title and intro | The opening sentence from "Positioning": the category the reader knows, and what sets this one apart for their job. Then the problem and three benefits | The first paragraph equal to `about` in `site.json`; a link to `AGENTS.md` |
+| The data model | The ontology of this use case, drawn, then the type table and the few modelling choices that matter. Say what Omnigraph provides, such as object storage, only where this use case has its own reason for it | Every backticked type exists in `schema.pg` |
 | Branching and merging | What a branch is used for in this use case, by people or by agents. In some, engineers branch for change requests; in others only agents do | Not empty |
 | Agents and workflows | The workflows by name and kind (capture, maintain, act), worked out as in "Working out the workflows", each with the stored queries behind it, reads and writes alike. Then what an agent may not do, and what the record does not hold back | Names stored queries, and only ones the cookbook has |
 | Data sources | The tools a team brings data in from, by product name, and the types each feeds | Every backticked type exists in `schema.pg` |
@@ -340,7 +371,7 @@ are the lists the check uses; change them together.
 
 ### How to write it
 
-- Use the field's vocabulary first and OmniGraph's second. Say "design
+- Use the field's vocabulary first and Omnigraph's second. Say "design
   review", "baseline" and "impact analysis" before "schema", "stored query" or
   "MCP".
 - Write short sentences that say who does what and when. Prefer "an engineer
@@ -408,12 +439,13 @@ are the lists the check uses; change them together.
 
 Use [local setup](docs/local-setup.md) for fresh roots. Fresh
 `cluster apply --target . --config .` creates the ledger; no separate import is
-needed. Direct apply retains exclusive admission after exit; a server releases
-it on a clean shutdown. Only clear an exact lock after its owner and accepted
+needed. A converged direct apply on local storage releases its admission lock;
+a server releases it on a clean shutdown, and keeps it when killed or when its
+graph fails to open. Only clear an exact lock after its owner and accepted
 I/O have stopped. Never automatically force-unlock or edit the ledger; never
 direct-apply while serving.
 
-The 0.15 CLI selects destinations with `--target` and source folders with
+The CLI selects destinations with `--target` and source folders with
 `--config`; it sends tokens only over HTTPS, which is why local setup puts the
 gateway in front of the server. Use `cluster plan/apply --target NAME --config
 DIR` for live schema, query, policy and provider changes. Review deletions:
@@ -422,15 +454,16 @@ need only `main` live. Adoption, missing-root recreation and out-of-band schema
 changes are refused.
 
 All bundles include `act-admin`, `act-writer`, `act-reader` role policies.
-company-brain, hardware-program, health-record and code-graph add `act-agent`
+company-brain, hardware-program, health-record, agent-ops and code-graph add `act-agent`
 (company-brain also named agents; in code-graph it is the pull-request
 indexer), which write only on unprotected branches and cannot merge or delete
-branches. Static actor-to-token JSON remains supported. `omnigraph access
+branches. agent-ops also has `act-executor`, which records runs on `main` and
+cannot merge or delete branches. Static actor-to-token JSON remains supported. `omnigraph access
 --target NAME --graph ID --branch B` reports what a target's role may do. The
 bearer token selects the trusted actor; a query's `$actor` is merely application
-provenance. `config_manage` authorizes live deployment, and schema changes also
-need graph `schema_apply`. Do not expand roles or change a running cluster
-without task authorization.
+provenance. `config_manage` authorizes live deployment. Schema changes and
+graph deletions also need `read` and `schema_apply` on the affected graphs.
+Do not expand roles or change a running cluster without task authorization.
 
 Query the live graph to answer questions; seed files are load inputs. Discover
 stored names and parameters with `omnigraph queries list --target NAME --graph
@@ -453,8 +486,12 @@ Full-text calls (`bm25`, `fuzzy`, `match_text`, ...) need the property declared
 Never claim empty semantic results prove there are no matching facts without
 checking vector coverage: a ranked read answers a `ranking` object, and
 `exhaustive: false` means the search left vector partitions unsearched, so a
-nearer row may exist. Rows written on a branch are not covered by the graph's
-indexes, so a read over them scans; `index build --branch B` covers them and
-`optimize` covers only `main`. Both address the storage root directly and
-refuse a server target with `target_incompatible`, so a served cookbook builds
-a branch's indexes with its server stopped.
+nearer row may exist.
+
+Use `index status` to check coverage. A server can run `optimize` on `main`.
+For `index build --branch B` or a full-text rebuild, stop the server and use
+the cluster root directly. These operations require `maintain`, which no
+shipped role grants. Direct publication to a claimed `main` also requires
+`--claim` and `branch_claim`. Follow the engine's
+[maintenance guide](https://github.com/ModernRelay/omnigraph/blob/v0.18.1/docs/user/operations/maintenance.md)
+for actor selection and lock release before restarting.

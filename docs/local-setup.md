@@ -17,12 +17,17 @@ belongs to the engine, in the **omnigraph** skill that ships in the CLI:
 
 ## Before you start
 
-- The 0.15.0 `omnigraph` and `omnigraph-server` on your PATH, from the
-  [engine release](https://github.com/ModernRelay/omnigraph/releases/tag/v0.15.0).
-  `omnigraph version` reports the release. The
-  [install guide](https://www.omnigraph.dev/docs/getting-started/install.md#release-channels)
+- Install `omnigraph` and `omnigraph-server` from the
+  [0.18.1 release](https://github.com/ModernRelay/omnigraph/releases/tag/v0.18.1).
+  Check both on your PATH with `omnigraph --version` and
+  `omnigraph-server --version`. The
+  [install guide](https://github.com/ModernRelay/omnigraph/blob/v0.18.1/docs/user/install.md#release-channels)
   shows how to pin a version.
-- Python 3 and `openssl`, for the gateway.
+- Install Python 3.9+ and `openssl` for the local gateway. The beads client
+  and full cookbook checker need Python 3.10+.
+
+Start with a fresh checkout. If you served this cookbook with an earlier
+release, read [Upgrading](#upgrading) before applying anything.
 
 The commands use `industry-intel` and its Graph ID, `spike`. For another
 cookbook, take the folder and Graph ID from "Run it" in its README.
@@ -39,24 +44,26 @@ omnigraph cluster apply --target "$COOKBOOK" --config "$COOKBOOK" --as act-admin
 
 `--config` names the folder holding `cluster.yaml`, and `--target` names the
 storage root, here the same folder. A fresh apply creates the graph and its
-stored queries and prints an **Admission lock** ID. The apply keeps that lock
-after it exits. Wait for it to finish, make sure nothing else writes to the
-folder, then clear that exact lock once and start the server:
+stored queries. It takes the folder's admission lock and, once the apply has
+converged, releases it, so the server can start next. If
+`omnigraph cluster status --target "$COOKBOOK" --json` still reports a
+`lock_id`, the apply did not finish cleanly: read the engine's cluster
+reference before clearing it. Then start the server:
 
 ```bash
-omnigraph cluster force-unlock '<LOCK_ID_FROM_APPLY>' --target "$COOKBOOK"
-export OMNIGRAPH_SERVER_BEARER_TOKENS_JSON='{"act-admin":"local-admin-token","act-writer":"local-writer-token","act-reader":"local-reader-token","act-agent":"local-agent-token"}'
+export OMNIGRAPH_SERVER_BEARER_TOKENS_JSON='{"act-admin":"local-admin-token","act-writer":"local-writer-token","act-reader":"local-reader-token","act-agent":"local-agent-token","act-executor":"local-executor-token"}'
 omnigraph-server --cluster "$COOKBOOK" --bind 127.0.0.1:8080
 ```
 
 
-Leave the server running. The tokens are for this loopback demo. Each one is
-an actor in the cookbook's `policies/graph.policy.yaml`, which decides what it
-may do; `act-agent` exists only in the cookbooks that define an agent role.
+Leave the server running. The tokens are for this loopback demo. Each selects
+an actor. The graph policy named in `cluster.yaml` decides what that actor
+may do. Only cookbooks with an agent role grant access to `act-agent`, and
+only agent-ops grants access to `act-executor`.
 
-Ctrl-C releases the server's lock, so the next start needs no unlock. A server
-that was killed keeps it: follow the engine's
-[ownership-transfer rules](https://github.com/ModernRelay/omnigraph/blob/v0.15.0/docs/user/deployment.md#writer-topology)
+A clean shutdown with Ctrl-C releases the server's lock. If a lock remains,
+follow the engine's
+[ownership-transfer rules](https://github.com/ModernRelay/omnigraph/blob/v0.18.1/docs/user/deployment.md#writer-topology)
 before clearing it.
 
 ## 2. Reach the server over HTTPS
@@ -114,12 +121,18 @@ targets:
     endpoint: https://localhost:8443
     auth: {provider: token, source: {env: OG_LOCAL_AGENT_TOKEN}}
     transport: {tls: {ca: {mode: append, file: local-tls/ca.pem}}}
+  local-executor:
+    kind: server
+    endpoint: https://localhost:8443
+    auth: {provider: token, source: {env: OG_LOCAL_EXECUTOR_TOKEN}}
+    transport: {tls: {ca: {mode: append, file: local-tls/ca.pem}}}
 defaults:
   target: local
   output: table
 EOF
 export OG_LOCAL_ADMIN_TOKEN=local-admin-token OG_LOCAL_WRITER_TOKEN=local-writer-token
 export OG_LOCAL_READER_TOKEN=local-reader-token OG_LOCAL_AGENT_TOKEN=local-agent-token
+export OG_LOCAL_EXECUTOR_TOKEN=local-executor-token
 omnigraph config validate
 ```
 
@@ -129,9 +142,10 @@ its target, or uses `local`, the default.
 
 ## 4. Load and query
 
-With `COOKBOOK` set as in step 1:
+Set `COOKBOOK` in this terminal too. From the repository root, run
 
 ```bash
+export COOKBOOK=$PWD/industry-intel
 curl -fsS --cacert "$OMNIGRAPH_HOME/local-tls/ca.pem" https://localhost:8443/readyz
 # Append once to the new empty graph. Keep the exact commit receipt.
 omnigraph load --target local --graph spike --data "$COOKBOOK/seed.jsonl" --mode append --json
@@ -157,9 +171,9 @@ Keep the server running. Edit the cookbook's schema, stored queries, policies
 or provider settings, then validate, preview and apply through the server:
 
 ```bash
-omnigraph cluster validate --config .
-omnigraph cluster plan --target local --config . --json
-omnigraph cluster apply --target local --config . --json
+omnigraph cluster validate --config "$COOKBOOK"
+omnigraph cluster plan --target local --config "$COOKBOOK" --json
+omnigraph cluster apply --target local --config "$COOKBOOK" --json
 ```
 
 
@@ -181,10 +195,15 @@ Server process settings and static tokens still need a restart.
 
 ## Upgrading
 
-Upgrade the CLI, the server and client integrations together. What a release
-changes, and what it can refuse in a bundle the release before accepted, is in
-the engine's
-[release notes](https://github.com/ModernRelay/omnigraph/releases) and
-[upgrade guide](https://github.com/ModernRelay/omnigraph/blob/main/docs/user/operations/upgrade.md).
-The release these cookbooks are checked against is the one pinned in
-[`.github/workflows/qualify.yml`](../.github/workflows/qualify.yml).
+**Clusters created with 0.17 or earlier require a fresh root.** Omnigraph
+0.18 serves clusters with a v5 ledger. If you only want the demo, use a new
+checkout and load its seed once. Leave your old cluster intact.
+
+To keep your data, stop writers, verify a backup and export the schema and
+each branch you need with the old binary. Follow the
+[cluster cutover guide](https://github.com/ModernRelay/omnigraph/blob/v0.18.1/docs/user/operations/upgrade.md#cluster-cutover)
+to load your exports into a separate cluster. Skip the sample seed. Verify
+the data before switching clients. Imported branches start fresh history.
+
+Upgrade the CLI, server and client integrations together. The checker and CI
+use the same [release pin](../.omnigraph-version).

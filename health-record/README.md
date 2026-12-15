@@ -1,17 +1,16 @@
-# Personal health record: results, targets and vaccinations
+# Personal health record: your results against your own targets
 
-Build a living personal health record, and the agent workflows around it. It
-keeps lab results, device readings, targets, hypotheses, what you take and the
-vaccine doses you were given linked to the documents they came from. Whether a
-result is off target, a retest is overdue or a vaccine series is incomplete is
-worked out from the current data each time you ask. Agents read your reports
-and tell you what is due, on branches you review before anything reaches the
-record.
+A personal health record that holds your results, readings and vaccinations
+against your own targets, so you see what is off target, overdue or unfinished
+each time you ask. Each result, reading, medication and vaccine dose links to
+the document it came from and to the target or series it belongs to. Agents
+read your reports and tell you what is due, on branches you review before
+anything reaches the record.
 
 Most people's health data sits in lab PDFs, a patient portal, a wearable's app
 and a paper vaccination card. Nobody connects a result to the target it was
 meant to reach, or a dose to the series it belongs to. This cookbook sets
-OmniGraph up as the one place those links are held, on your own machine.
+Omnigraph up as the one place those links are held, on your own machine.
 
 - **One record.** You and your agents read the same current picture: every
   result, with the document and the printed line it came from.
@@ -147,7 +146,7 @@ Every workflow has the same parts:
 - **It does not diagnose.** An agent records what a document or you state. It
   may propose a hypothesis for your review; it does not set a condition or a
   verdict.
-- **Bring your own agent.** It connects through OmniGraph's MCP server from
+- **Bring your own agent.** It connects through Omnigraph's MCP server from
   Claude Code, Codex, Cursor or another MCP client.
 
 ## Data sources
@@ -213,7 +212,7 @@ Paste this prompt into a coding agent such as Claude Code or Codex:
 Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the personal health record cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/health-record
 ```
 
-The agent installs OmniGraph if needed, creates the graph, loads Noa Brandt
+The agent installs Omnigraph if needed, creates the graph, loads Noa Brandt
 and runs the questions above.
 
 To do it by hand, follow the shared [local setup](../docs/local-setup.md)

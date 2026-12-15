@@ -1,7 +1,7 @@
 """Tests for cg that need no server: the diff review, display names, name
 resolution and the omnigraph command lines cg builds.
 
-The fixtures are real `omnigraph branch diff --json` output from OmniGraph
+The fixtures are real `omnigraph branch diff --json` output from Omnigraph
 0.15.0: hono PR #5267 against its base, and the base loaded back over the PR.
 To capture them again: init a graph with schema.pg, load seed.jsonl onto main,
 load examples/pr-5267.jsonl onto branch pr-5267, load seed.jsonl onto branch
@@ -285,7 +285,8 @@ class Commands(unittest.TestCase):
             calls, patch = self.fake_cli()
             with patch:
                 cg_cli.Graph("./code.omni", "code").load(big, "main", "main")
-            self.assertIn(f"write_max_bytes={cg_cli.WRITE_MAX_BYTES + 1}", calls[-1])
+            for setting in ("load_source_max_bytes", "write_max_bytes"):
+                self.assertIn(f"{setting}={cg_cli.WRITE_MAX_BYTES + 1}", calls[-1])
             # A server load request is capped and takes no settings: refused before any call.
             calls, patch = self.fake_cli()
             with patch, self.assertRaises(cg_cli.CgError) as caught:
