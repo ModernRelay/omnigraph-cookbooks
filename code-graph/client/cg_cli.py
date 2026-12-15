@@ -42,9 +42,10 @@ FIELD_WORDS = {"digest": "code", "path": "file", "callable": "callability"}
 LIMITS = {"symbols_named": 1000, "symbols_named_in": 1000, "file_symbols": 2000, "members": 2000,
           "callers": 2000, "callees": 2000, "referrers": 2000, "transitive_callers": 5000, "impact": 5000,
           "unreferenced_callables": 2000}
-# What one load may stage before `write_max_bytes` refuses it. A local load of
-# a larger file raises the setting to the file's size; a server's load request
-# is capped at the same size and takes no settings.
+# The largest file one load reads and stages before `load_source_max_bytes` or
+# `write_max_bytes` refuses it. A local load of a larger file raises both to the
+# file's size; a server's load request is capped at the same size and takes no
+# settings.
 WRITE_MAX_BYTES = 32 * 1024 * 1024
 # Session settings a read runs with. impact and transitive_callers walk two
 # edge types, and the engine admits such a walk against every selected edge
@@ -143,7 +144,7 @@ class Graph:
                               f"{WRITE_MAX_BYTES // 2**20} MiB. Load it into a local graph, or index a "
                               "slice of the repository (--slice).", EXIT_USAGE)
             # A raised limit holds the load's largest type in memory as one batch.
-            argv += ["--set", f"write_max_bytes={size}"]
+            argv += ["--set", f"load_source_max_bytes={size}", "--set", f"write_max_bytes={size}"]
         if branch != base and branch not in self.branches():
             argv += ["--from", base]
         return self.run(argv, write=True)

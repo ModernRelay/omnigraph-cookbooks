@@ -243,8 +243,9 @@ may be cut, and `cg` says so (`"cut": true` in JSON). `--path` filters a name
 inside the query, so a name with more definitions than the limit is still
 found in its directory.
 
-A revision file over 32 MiB loads into a local graph with `write_max_bytes`
-raised to its size, which holds its largest type in memory as one batch; a
+A revision file over 32 MiB loads into a local graph with
+`load_source_max_bytes` and `write_max_bytes` raised to its size, which holds
+its largest type in memory as one batch; a
 server's load request is capped at 32 MiB, so `cg` refuses such a file for a
 server target before sending anything. `impact` and `transitive_callers` walk
 two edge types, which
@@ -288,7 +289,7 @@ and run `omnigraph optimize` after each load onto `main`, as `cg load` does.
 `append` and `merge` stage at most 8,192 rows per type in one load; `overwrite`
 does not have that limit, and a 10,000-symbol graph loaded in one commit. A
 file larger than about 32 MiB needs a different transport; see the engine's
-[load limits](https://github.com/ModernRelay/omnigraph/blob/v0.15.0/docs/user/mutations/index.md#limits-and-conflicts).
+[load limits](https://github.com/ModernRelay/omnigraph/blob/v0.18.1/docs/user/mutations/index.md#limits-and-conflicts).
 
 SCIP indexers exist for Java, Kotlin, Scala, Rust, C, C++, Ruby, Python and C#.
 The converter relies on the enclosing ranges an indexer emits to find each
@@ -398,14 +399,9 @@ from the reads' actual output.
   requires a finite bound on a multi-hop traversal. The longest chain of references and
   implementations to a callable in hono's `src/` is 14; a deeper chain is
   cut at sixteen.
-- **On 0.15, `impact` from a hub can exceed any memory limit.** On VS Code a
-  hub such as `ILogService` asks for more than `query_memory_bytes` allows, 2
-  or 8 GiB, within half a second on an optimized graph, because each traversal
-  step holds every batch of its edge probe until the step ends. OmniGraph
-  0.16.0 streams the probe instead
-  ([ModernRelay/omnigraph#1460](https://github.com/ModernRelay/omnigraph/pull/1460));
-  this repository still pins 0.15.0. Targets away from the hubs answer in well
-  under a second.
+- **`impact` from a hub stops at its limit.** On VS Code, `impact` from the
+  `ILogService` interface returns its 5,000 definitions, marked as cut, in 16
+  seconds on 0.18.1. Targets away from the hubs answer in well under a second.
 - **Members of union types are not indexed.** scip-typescript gives no symbol
   to a property of an object type inside a union, so turning a type into a
   union looks like removing its properties.

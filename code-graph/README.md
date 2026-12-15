@@ -12,7 +12,7 @@ Coding agents and review tools usually find a function's callers by searching
 for its name. That misses calls through an interface, finds unrelated
 functions that share the name, and says nothing about what a pull request
 changed in the call graph, which a reviewer then works out from the diff by
-hand. This cookbook sets OmniGraph up as the one place a repository's resolved
+hand. This cookbook sets Omnigraph up as the one place a repository's resolved
 references are held, for every commit.
 
 - **Precise references.** Find references and find implementations come from
@@ -119,7 +119,7 @@ Every workflow has the same parts:
   through the agent's own tools, such as the GitHub CLI, and nothing here
   reviews it first. The record notes each posted review on the pull request's
   branch, so a rerun of CI does not post it twice.
-- **Bring your own agent.** It reads the graph through OmniGraph's CLI or MCP
+- **Bring your own agent.** It reads the graph through Omnigraph's CLI or MCP
   server from Claude Code, Codex, Cursor or another MCP client. The `cg` client
   in `client/` wraps the reads, the indexing and the review in one command
   each.
@@ -187,7 +187,7 @@ Paste this prompt into a coding agent such as Claude Code or Codex:
 Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the code graph cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/code-graph
 ```
 
-The agent installs OmniGraph if needed, creates the graph, loads hono's router
+The agent installs Omnigraph if needed, creates the graph, loads hono's router
 and runs the questions above.
 
 To do it by hand, follow the shared [local setup](../docs/local-setup.md)
