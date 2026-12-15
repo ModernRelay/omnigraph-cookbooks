@@ -1,16 +1,16 @@
-# Industry intelligence: signals, patterns and insights
+# Industry intelligence: when the evidence turns
 
-Build a living record of an industry's signals and patterns, and the agent
-workflows around it. It keeps each signal, the pattern it supports or
-contradicts, the products and companies it concerns and the source it came
-from linked, so a new signal shows which beliefs it weakens. Agents file
-evidence and flag what is stale or contested, on branches for an analyst to
-review.
+A living market intelligence record for one industry, where each signal is
+filed for or against the beliefs it bears on, so you know when the evidence
+turns. Each signal is linked to the products, companies and source it concerns,
+so a belief is weighed on both sides and a contradiction shows up the day it is
+filed. Agents file what comes in and flag what is stale or contested, on
+branches an analyst reviews.
 
 Market intelligence usually lives in a feed reader, a folder of clippings and
 the analyst's memory. The links between a claim, its source and the belief it
 bears on are never written down, so a thesis keeps standing after the evidence
-turns. This cookbook sets OmniGraph up as the one place those links are held.
+turns. This cookbook sets Omnigraph up as the one place those links are held.
 
 - **Evidence on both sides.** A signal can support a pattern or contradict it,
   so a belief is never judged by its supporters alone.
@@ -122,7 +122,7 @@ Every workflow has the same parts:
   the agent has to keep track of that itself.
 - **Some work has no stored write.** There is no stored query to retire a
   stale pattern, drop a signal or change one. Those edits are left to a person.
-- **Bring your own agent.** It connects through OmniGraph's MCP server from
+- **Bring your own agent.** It connects through Omnigraph's MCP server from
   Claude Code, Codex, Cursor or another MCP client.
   [`skill/SKILL.md`](skill/SKILL.md) is a skill for setting up a graph for a
   new market.
@@ -185,7 +185,7 @@ Paste this prompt into a coding agent such as Claude Code or Codex:
 Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the industry intel cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/industry-intel
 ```
 
-The agent installs OmniGraph if needed, creates the graph, loads the sample
+The agent installs Omnigraph if needed, creates the graph, loads the sample
 data and runs the questions above.
 
 To do it by hand, follow the shared [local setup](../docs/local-setup.md)

@@ -27,6 +27,7 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = (ROOT / ".omnigraph-version").read_text().strip()
 CLI = shutil.which(os.environ.get("OMNIGRAPH_BIN", "omnigraph"))
 SERVER = shutil.which(os.environ.get("OMNIGRAPH_SERVER_BIN", "omnigraph-server"))
 COOKBOOKS = {
@@ -39,11 +40,13 @@ COOKBOOKS = {
     "company-brain": ("company", "current_decisions"),
     "hardware-program": ("program", "budget_rollup"),
     "health-record": ("health", "latest_results"),
+    "agent-ops": ("agents", "workflows"),
     "code-graph": ("code", "most_referenced"),
 }
 # Cookbooks whose policy lets act-agent write only on unprotected branches.
-BRANCH_ONLY_AGENTS = {"company-brain", "hardware-program", "health-record", "code-graph"}
-ACTORS = ("act-admin", "act-writer", "act-reader", "act-agent")
+BRANCH_ONLY_AGENTS = {"company-brain", "hardware-program", "health-record", "agent-ops", "code-graph"}
+# act-executor has a role only in agent-ops; elsewhere its token authorizes nothing.
+ACTORS = ("act-admin", "act-writer", "act-reader", "act-agent", "act-executor")
 TOKENS = {actor: f"cookbook-test-{actor}" for actor in ACTORS}
 GATEWAY = ROOT / "scripts" / "local-tls-gateway.py"
 HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -138,12 +141,10 @@ def qualify(name, graph, stored_query, workspace, env):
     applied = run(env, "cluster", "apply", "--target", str(bundle), "--config", str(bundle),
                   "--as", "act-admin", "--json")
     assert applied["status"] == "complete" and applied["result"]["converged"]
+    # A converged direct apply on local storage releases its admission lock,
+    # so the server starts with no unlock, as docs/local-setup.md says.
     status = run(env, "cluster", "status", "--target", str(bundle), "--json")
-    lock = status["lock_id"]
-    assert lock
-    # This harness created the exclusive local root. The direct child exited;
-    # no external object store or other owner can have accepted work here.
-    run(env, "cluster", "force-unlock", lock, "--target", str(bundle), "--json")
+    assert status["lock_id"] is None, status
 
     port, gateway_port = free_port(), free_port()
     url = f"http://127.0.0.1:{port}"
@@ -253,6 +254,8 @@ def qualify(name, graph, stored_query, workspace, env):
                 hardware_program_journey(env)
             if name == "health-record":
                 health_record_journey(env)
+            if name == "agent-ops":
+                agent_ops_journey(env)
             if name == "code-graph":
                 code_graph_journey(env)
             assert process.poll() is None
@@ -263,6 +266,7 @@ def qualify(name, graph, stored_query, workspace, env):
                   + (", review journey" if name == "company-brain" else "")
                   + (", review gate" if name == "hardware-program" else "")
                   + (", intake review" if name == "health-record" else "")
+                  + (", run claims and revision review" if name == "agent-ops" else "")
                   + (", pull request diff, cg client" if name == "code-graph" else ""), flush=True)
         finally:
             gateway.terminate()
@@ -446,6 +450,66 @@ def health_record_journey(env):
     assert [row["i.vaccine"] for row in doses] == ["Hepatitis B"] * 3, doses
 
 
+def agent_ops_journey(env):
+    """An executor claims an occurrence on main, and a second claim is refused. The tuning
+    agent proposes a revision on its own branch and cannot run a run or merge; main keeps
+    the old instructions, and runs written on main meanwhile survive the merge that makes
+    the new revision the one agents run."""
+    def scope(actor):
+        return ("--target", target(actor), "--graph", "agents")
+
+    def mutate(actor, query, params, *extra, ok=True):
+        return run(env, "mutate", query, *scope(actor), *extra, "--params", json.dumps(params), "--json", ok=ok)
+
+    def rows(query, *extra, params=None):
+        return run(env, "query", query, *scope("act-reader"), "--params", json.dumps(params or {}),
+                   *extra, "--json")["rows"]
+
+    def refused_by_card(result):
+        assert "@card violation" in result.stdout + result.stderr, (result.stdout, result.stderr)
+
+    verdicts = {(row["revision"], row["verdict"]): row["judgments"]
+                for row in rows("revision_scorecard", params={"workflow": "wf-review-pr"})}
+    assert verdicts == {(1, "fail"): 5, (1, "pass"): 7, (2, "fail"): 1, (2, "pass"): 7}, verdicts
+
+    executor, agent, writer = "act-executor", "act-agent", "act-writer"
+    claim = {"slug": "wf-triage-support@2026-11-23T10", "revision": "wf-triage-support-r1", "agent": "agent-desk",
+             "trigger": "trg-support-hourly", "now": "2026-11-23T10:00:00.000Z",
+             "next_due_at": "2026-11-23T11:00:00.000Z"}
+    refused(mutate(agent, "start_run", claim, ok=False))
+    mutate(executor, "start_run", claim)
+    refused_by_card(mutate(executor, "start_run", {**claim, "next_due_at": "2026-11-23T12:00:00.000Z"}, ok=False))
+    due = {row["workflow"]: row["due_at"] for row in rows("due_workflows", params={"as_of": "2026-11-23T12:00:00.000Z"})}
+    assert due["wf-triage-support"].startswith("2026-11-23T11:00"), due
+
+    run(env, "branch", "create", "tune-wf-review-pr-r3", *scope(agent), "--json")
+    branch = ("--branch", "tune-wf-review-pr-r3")
+    mutate(agent, "propose_revision", {
+        "slug": "wf-review-pr-r3", "workflow": "wf-review-pr", "previous": "wf-review-pr-r2", "agent": "agent-tuner",
+        "number": 3, "instructions": "Revision 2, and no point about a name the linter accepts.",
+        "rationale": "Pull request 412.", "now": "2026-11-24T07:10:00.000Z"}, *branch)
+    mutate(agent, "cite_evaluation", {"revision": "wf-review-pr-r3",
+                                      "evaluation": "wf-review-pr@pr-412/crit-review-no-style-nits"}, *branch)
+    assert [row["revision"] for row in rows("proposed_revisions", *branch)] == ["wf-review-pr-r3"]
+    assert rows("proposed_revisions") == []
+    refused(run(env, "branch", "merge", "tune-wf-review-pr-r3", "--into", "main", *scope(agent), "--json", ok=False))
+    refused(run(env, "branch", "merge", "tune-wf-review-pr-r3", "--into", "main", *scope(executor), "--json", ok=False))
+
+    # main moves on while the proposal waits.
+    mutate(executor, "finish_run", {"slug": claim["slug"], "status": "succeeded", "summary": "Routed 2 emails.",
+                                    "now": "2026-11-23T10:02:00.000Z", "covered_from": "2026-11-23T09:00:00.000Z",
+                                    "covered_through": "2026-11-23T10:00:00.000Z"})
+    mutate(writer, "activate_revision", {"revision": "wf-review-pr-r3", "previous": "wf-review-pr-r2",
+                                         "note": "Agreed.", "now": "2026-11-24T09:00:00.000Z"}, *branch)
+    assert rows("active_revision", params={"workflow": "wf-review-pr"})[0]["number"] == 2, "main moved before the merge"
+    run(env, "branch", "merge", "tune-wf-review-pr-r3", "--into", "main", *scope(writer), "--json")
+    run(env, "branch", "delete", "tune-wf-review-pr-r3", *scope(writer), "--yes", "--json")
+    assert rows("active_revision", params={"workflow": "wf-review-pr"})[0]["number"] == 3
+    assert rows("workflows_with_several_active_revisions") == [] and rows("workflows_without_active_revision") == []
+    assert rows("last_covered", params={"workflow": "wf-triage-support"})[0]["covered_through"].startswith(
+        "2026-11-23T10:00"), "the merge lost a run written on main"
+
+
 def code_graph_journey(env):
     """The indexer loads a pull request's revision onto its own branch, the
     branch diff is exactly what the PR changed, the reads see the new code
@@ -553,22 +617,35 @@ SITE_CATEGORIES = {"Company", "Engineering", "Hardware", "Research", "Investing"
 SITE_TITLE_MAX = 60  # a search result shows about this much; the site appends " | Omnigraph"
 SITE_HEADING_MAX = 70  # the second line of the page's H1
 SITE_ABOUT_MAX = 600  # two to four sentences: what the graph is, who it is for, what it takes the place of
+SITE_BLURB_MAX = 160  # the page's meta description; search results cut one past about this
+STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 QUERY_START = re.compile(r"^query\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", re.M)
 WRITES = re.compile(r"\b(insert|update|delete)\b")
 
 
-def stored_queries(folder):
-    """Each stored query in the cookbook's queries/*.gq, by name: whether it writes."""
+def query_sources(folder):
+    """Each stored query in the cookbook's queries/*.gq, by name: its text from
+    its parameters to the next query, with strings emptied and comments removed."""
     found = {}
     for path in sorted((ROOT / folder / "queries").glob("*.gq")):
         source = path.read_text()
         starts = list(QUERY_START.finditer(source))
         for i, match in enumerate(starts):
             body = source[match.end():starts[i + 1].start() if i + 1 < len(starts) else len(source)]
-            body = re.sub(r'"(?:[^"\\]|\\.)*"', "", body)
-            body = re.sub(r"//.*", "", body)
-            found[match.group(1)] = bool(WRITES.search(body))
+            found[match.group(1)] = re.sub(r"//.*", "", STRING.sub('""', body))
     return found
+
+
+def stored_queries(folder):
+    """Each stored query in the cookbook's queries/*.gq, by name: whether it writes."""
+    return {name: bool(WRITES.search(body)) for name, body in query_sources(folder).items()}
+
+
+def described_queries(folder):
+    """The stored queries that carry a @description before their body: the
+    caption omnigraph.dev shows under a featured question."""
+    return {name for name, body in query_sources(folder).items()
+            if "@description(" in body.split("{", 1)[0]}
 
 
 def check_site(folder):
@@ -582,13 +659,16 @@ def check_site(folder):
         assert isinstance(site.get(key), kind) and site[key] != "", f"{where}: {key} must be a non-empty {kind.__name__}"
     assert site["category"] in SITE_CATEGORIES, \
         f"{where}: category {site['category']!r} is not one of {', '.join(sorted(SITE_CATEGORIES))}"
+    assert len(site["blurb"]) <= SITE_BLURB_MAX, f"{where}: blurb must be at most {SITE_BLURB_MAX} characters"
     queries = stored_queries(folder)
+    described = described_queries(folder)
     assert site["questions"], f"{where}: name at least one question"
     for question in site["questions"]:
         assert isinstance(question.get("q"), str) and question["q"], f"{where}: every question needs its text in q"
         name = question.get("query")
         assert name in queries, f"{where}: question {question['q']!r} names {name!r}, which queries/*.gq does not define"
         assert not queries[name], f"{where}: question {question['q']!r} names {name!r}, which writes; name a read"
+        assert name in described, f"{where}: question {question['q']!r} names {name!r}, which has no @description to show under it"
     search = site["search"]
     title, keywords = search.get("title"), search.get("keywords")
     assert isinstance(title, str) and 0 < len(title) <= SITE_TITLE_MAX, \
@@ -605,8 +685,9 @@ def check_site(folder):
     return site
 
 
-# The sections of a cookbook README. It reads as the landing page of OmniGraph for one
-# use case: a living source of truth and the agent workflows around it. It makes sense
+# The sections of a cookbook README. It reads as the landing page of Omnigraph for one
+# use case: the record its people and agents share and the agent workflows around it,
+# opened from the cookbook's own positioning. It makes sense
 # without the sample data, which has its own section, and omnigraph.dev draws its
 # use-case page from the same sections (see "Writing a cookbook README" in AGENTS.md).
 # Commands belong in the cookbook's AGENTS.md.
@@ -691,15 +772,13 @@ def check_readme(folder, site, queries):
         f"found {', '.join(sections) or 'none'}"
     for title, section in sections.items():
         assert "".join(section["text"]).strip(), f"{where}: ## {title} is empty"
-    # The intro: the living thing the use case builds and the agent workflows around it, in the
-    # words site.json's about carries, and where an agent finds the commands.
+    # The intro: in the words site.json's about carries, and where an agent finds the commands.
+    # Its opening comes from the cookbook's positioning ("Positioning" in AGENTS.md), so no
+    # fixed wording is checked.
     intro = "\n".join(lead).strip()
     first = " ".join(intro.split("\n\n")[0].split())
     assert first and first == site.get("about"), \
         f"{where}: its first paragraph and about in site.json must be the same text"
-    opening = first.split(". ")[0]
-    assert opening.startswith("Build a living ") and "agent workflows around it" in opening, \
-        f"{where}: the intro opens 'Build a living <what the use case keeps> ..., and the agent workflows around it.'"
     assert "(AGENTS.md)" in intro, f"{where}: the intro must point agents at AGENTS.md"
     # The questions table is site.json's questions: the same ones, word for word, in the same
     # order, each with its stored read.
@@ -789,7 +868,21 @@ def check_root_readme(sites):
         "docs/local-setup.md and each cookbook's AGENTS.md"
 
 
+def check_release_docs(selected):
+    """The README and setup instructions must point to the release CI installs."""
+    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION), f"invalid .omnigraph-version: {VERSION!r}"
+    assert f"Omnigraph **{VERSION}**" in (ROOT / "README.md").read_text(), \
+        f"README.md: expected Omnigraph **{VERSION}**"
+    setup = ROOT / "docs/local-setup.md"
+    release = f"[{VERSION} release](https://github.com/ModernRelay/omnigraph/releases/tag/v{VERSION})"
+    assert release in setup.read_text(), f"{setup}: expected {release}"
+    for guide in [setup, ROOT / "CLAUDE.md", *(ROOT / folder / "CLAUDE.md" for folder in selected)]:
+        for tag in re.findall(r"github\.com/ModernRelay/omnigraph/blob/(v[^/]+)/docs/", guide.read_text()):
+            assert tag == f"v{VERSION}", f"{guide}: engine docs link uses {tag}, expected v{VERSION}"
+
+
 def check_sites(selected):
+    check_release_docs(selected)
     sites = {folder: check_site(folder) for folder in selected}
     if len(selected) == len(COOKBOOKS):
         orders = [site["order"] for site in sites.values()]
@@ -809,10 +902,17 @@ def main():
     if site_only:
         return
     if not CLI or not SERVER:
-        raise SystemExit("Put 0.15.0 omnigraph and omnigraph-server on PATH or set OMNIGRAPH_BIN / OMNIGRAPH_SERVER_BIN")
-    workspace = Path(tempfile.mkdtemp(prefix="omnigraph-cookbooks-test-"))
+        raise SystemExit(f"Put {VERSION} omnigraph and omnigraph-server on PATH "
+                         "or set OMNIGRAPH_BIN / OMNIGRAPH_SERVER_BIN")
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("OMNIGRAPH_", "OG_", "AWS_", "AZURE_"))}
+    for binary, name in ((CLI, "omnigraph"), (SERVER, "omnigraph-server")):
+        result = subprocess.run([binary, "--version"], env=env, timeout=30,
+                                capture_output=True, text=True)
+        actual = (result.stderr if result.returncode else result.stdout).partition("\n")[0]
+        if result.returncode or actual != f"{name} {VERSION}":
+            raise SystemExit(f"{binary}: expected {name} {VERSION}, got {actual!r} (see docs/local-setup.md)")
+    workspace = Path(tempfile.mkdtemp(prefix="omnigraph-cookbooks-test-"))
     (workspace / "operator").mkdir()
     env.update(OMNIGRAPH_HOME=str(workspace / "operator"),
                **{token_variable(actor): token for actor, token in TOKENS.items()})
@@ -822,8 +922,6 @@ def main():
     spec.loader.exec_module(gateway)
     gateway.ensure_certificates(workspace / "tls")
     try:
-        version = run(env, "version").stdout
-        assert version.splitlines()[0] == "omnigraph 0.15.0", version
         for name in selected:
             graph, query = COOKBOOKS[name]
             qualify(name, graph, query, workspace, env)
@@ -832,7 +930,7 @@ def main():
         raise
     else:
         shutil.rmtree(workspace)
-        print(f"All {len(selected)} selected cookbooks passed against OmniGraph 0.15.0.")
+        print(f"All {len(selected)} selected cookbooks passed against Omnigraph {VERSION}.")
 
 
 if __name__ == "__main__":
