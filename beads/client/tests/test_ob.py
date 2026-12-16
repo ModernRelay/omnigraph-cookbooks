@@ -512,6 +512,34 @@ class InterchangeTests(ObCase):
                          [("bd-a1", "parent-child"), ("bd-b2", "blocks")])
         self.assertEqual(self.ob("import", str(bd))["issues"], 4)  # re-import converges
 
+    def test_bd_import_carries_comments_and_memories(self):
+        # The shape `bd export --include-memories` writes: typed lines, each
+        # bead's comments nested in it, memories as key and value.
+        bd = Path(self.tmp) / "issues.jsonl"
+        bd.write_text("\n".join(json.dumps(x) for x in [
+            {"_type": "issue", "id": "bd-a1", "title": "discussed", "status": "open", "priority": 1,
+             "created_at": "2026-01-01T00:00:00Z", "comment_count": 2,
+             "comments": [{"id": "9abbb9aa-8842-50f2-8e28-fd1ea753a3a6", "issue_id": "bd-a1", "author": "bob",
+                           "text": "second", "created_at": "2026-01-03T00:00:00Z"},
+                          {"id": 7, "issue_id": "bd-a1", "author": "carol", "text": "first",
+                           "created_at": "2026-01-02T00:00:00Z"}]},
+            {"id": "bd-b2", "title": "untyped line", "status": "open", "priority": 2,
+             "created_at": "2026-01-01T00:00:00Z", "comments": []},
+            {"_type": "memory", "key": "run-tests", "value": "Always run the tests before closing"},
+            {"_type": "wisp", "id": "w-1"},
+        ]) + "\n")
+        report = self.ob("import", str(bd))
+        self.assertEqual((report["issues"], report["comments"], report["memories"], report["skipped_records"]),
+                         (2, 2, 1, {"wisp": 1}))
+        self.assertEqual([(c["author"], c["body"]) for c in self.ob("show", "bd-a1")["comments"]],
+                         [("carol", "first"), ("bob", "second")])
+        self.assertEqual(self.ob("show", "bd-b2")["comments"], [])
+        self.assertEqual([(m["slug"], m["body"]) for m in self.ob("memories")],
+                         [("run-tests", "Always run the tests before closing")])
+        self.ob("import", str(bd))  # re-import converges: no second copy of a comment or memory
+        self.assertEqual(len(self.ob("show", "bd-a1")["comments"]), 2)
+        self.assertEqual(len(self.ob("memories")), 1)
+
     def test_export_pages_past_query_limits(self):
         self.import_beads([{"id": f"e-{i:04d}", "title": f"issue {i}",
                             "dependencies": [{"depends_on_id": f"e-{i - 1:04d}", "type": "blocks"}] if i else []}

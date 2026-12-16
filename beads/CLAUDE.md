@@ -308,6 +308,9 @@ python3 tests/compare_bd.py --issues 2000 --agents 8      # needs bd
   with history.
 - beads' molecules, gates, wisps, agent mail and the `conditional-blocks` and
   `waits-for` link types are orchestration features and are not modelled.
-  `ob import` maps unknown issue types to `task` with a `bd-type:` label.
+  `ob import` maps unknown issue types to `task` with a `bd-type:` label,
+  carries each issue's comments and the memories of `bd export
+  --include-memories`, and counts any other record type in
+  `skipped_records`. `ob export` writes issues and their links only.
 - There is no stored write to create an issue; `ob create` and `ob import` load
   JSONL.
