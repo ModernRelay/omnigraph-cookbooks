@@ -55,6 +55,11 @@ edge ImplementedBy: Symbol -> Symbol @description("The target implements or over
 // The one type the converter does not write. An overwrite load replaces only
 // the types in its file, so a review recorded on a pull request's branch stays
 // there when a later push is loaded over it, and merges with the branch.
+//
+// `sha` names its Revision by value, not by an edge. A branch holds one
+// Revision, its latest push, so an older review's Revision is read at the graph
+// commit that indexed it. An edge would stop the next push from loading: an
+// overwrite may not delete a Revision that a kept edge still names.
 node ReviewComment @description("A call-graph review posted to a pull request for one indexed revision: the comment that `cg diff --markdown` wrote. One per revision, so a rerun does not post it twice.") {
     sha: String @key                 // the revision the review describes
     pull_request: String             // the pull request's URL
