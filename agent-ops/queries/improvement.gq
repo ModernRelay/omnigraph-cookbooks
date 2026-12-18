@@ -71,6 +71,27 @@ query failures_to_answer($workflow: String) @description("Failed or partial judg
     order { criterion asc, run asc }
 }
 
+query failure_spans($workflow: String) @description("The spans behind each failed or partial judgment of a workflow's active revision: the exact message, call or result a judge cited. What a tuning agent reads instead of whole sessions.") {
+    match {
+        $w: Workflow { slug: $workflow }
+        $v: Revision
+        $v revisionOf $w
+        $v.status = "active"
+        $r: Run
+        $r runUsedRevision $v
+        $e: Evaluation
+        $e evaluationOf $r
+        $e.verdict = "fail" or $e.verdict = "partial"
+        $c: Criterion
+        $e evaluationAgainst $c
+        $s: TraceSpan
+        $e evaluationCitesSpan $s
+    }
+    return { $e.slug as evaluation, $c.slug as criterion, $s.slug as span, $s.kind as kind, $s.name as name,
+             $s.text as text }
+    order { criterion asc, span asc }
+}
+
 query revision_scorecard($workflow: String) @description("Judgments of one workflow's runs, by revision and verdict: did a change of instructions help?") {
     match {
         $w: Workflow { slug: $workflow }
@@ -86,7 +107,7 @@ query revision_scorecard($workflow: String) @description("Judgments of one workf
     order { revision asc, verdict asc }
 }
 
-query revision_cost() @description("What each revision of each workflow has cost: runs, tokens and dollars from their traces.") {
+query revision_cost() @description("What each revision of each workflow has cost: runs, tokens and dollars, summed over every agent session of its runs, subagents included.") {
     match {
         $w: Workflow
         $v: Revision
@@ -95,10 +116,12 @@ query revision_cost() @description("What each revision of each workflow has cost
         $r runUsedRevision $v
         $t: Trace
         $t traceOfRun $r
+        $s: TraceSpan
+        $s traceSpanOf $t
     }
     return { $w.slug as workflow, $v.number as revision, count(distinct $r) as runs,
-             sum($t.input_tokens) as input_tokens, sum($t.output_tokens) as output_tokens,
-             sum($t.cost_usd) as cost_usd }
+             sum($s.tokens_in) as input_tokens, sum($s.tokens_out) as output_tokens,
+             sum($s.cost_usd) as cost_usd }
     order { workflow asc, revision asc }
 }
 

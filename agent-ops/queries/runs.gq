@@ -18,15 +18,17 @@ query recent_runs($workflow: String) @description("Runs of one workflow, newest 
     limit 50
 }
 
-query run_traces($run: String) @description("The agent sessions of a run: where each trace is, its model, tokens, cost and tool calls.") {
+query run_traces($run: String) @description("The agent sessions of a run, subagents' too: where each trace is, its kind of agent, and its spans, tokens and cost.") {
     match {
         $r: Run { slug: $run }
         $t: Trace
         $t traceOfRun $r
+        $s: TraceSpan
+        $s traceSpanOf $t
     }
-    return { $t.slug as trace, $t.source as source, $t.session_id as session_id, $t.url as url, $t.model as model,
-             $t.input_tokens as input_tokens, $t.output_tokens as output_tokens, $t.cost_usd as cost_usd,
-             $t.tool_calls as tool_calls }
+    return { $t.slug as trace, $t.source as source, $t.agent_type as agent_type, $t.url as url,
+             count($s) as spans, sum($s.tokens_in) as tokens_in, sum($s.tokens_out) as tokens_out,
+             sum($s.cost_usd) as cost_usd }
     order { trace asc }
 }
 
@@ -38,26 +40,6 @@ query run_outputs($run: String) @description("What a run did outside the record.
     }
     return { $o.slug as output, $o.kind as kind, $o.title as title, $o.url as url, $o.created_at as created_at }
     order { created_at asc }
-}
-
-query output_at($url: String) @description("Whether a run already acted on a link, such as a pull request it commented on, and which run.") {
-    match {
-        $o: Output { url: $url }
-        $r: Run
-        $o outputOfRun $r
-    }
-    return { $o.slug as output, $o.kind as kind, $o.title as title, $r.slug as run, $o.created_at as created_at }
-    order { created_at desc }
-}
-
-query run_skills($run: String) @description("The skills a run loaded, as its trace showed.") {
-    match {
-        $r: Run { slug: $run }
-        $s: Skill
-        $r runLoadedSkill $s
-    }
-    return { $s.slug as skill, $s.name as name }
-    order { skill asc }
 }
 
 query failed_runs($since: DateTime) @description("Runs started since a time that failed or ended unknown, with the error and the agent, e.g. since 2026-11-16T00:00:00Z.") {
@@ -77,22 +59,6 @@ query failed_runs($since: DateTime) @description("Runs started since a time that
     order { started_at desc }
 }
 
-query stuck_runs($before: DateTime) @description("Runs still marked running that started before a time: an agent that stopped without closing its run.") {
-    match {
-        $r: Run
-        $r.status = "running"
-        $r.started_at < $before
-        $v: Revision
-        $r runUsedRevision $v
-        $w: Workflow
-        $v revisionOf $w
-        $a: Agent
-        $r runExecutedBy $a
-    }
-    return { $w.slug as workflow, $r.slug as run, $a.slug as agent, $r.started_at as started_at }
-    order { started_at asc }
-}
-
 query runs_without_trace() @description("Finished runs with no trace: nothing to judge them by.") {
     match {
         $r: Run
@@ -105,19 +71,6 @@ query runs_without_trace() @description("Finished runs with no trace: nothing to
     }
     return { $w.slug as workflow, $r.slug as run, $r.status as status, $r.started_at as started_at }
     order { started_at asc }
-}
-
-query last_covered($workflow: String) @description("How far a workflow over a stream has read: the end of the latest window a succeeded run covered. Its next run starts there.") {
-    match {
-        $w: Workflow { slug: $workflow }
-        $v: Revision
-        $v revisionOf $w
-        $r: Run
-        $r runUsedRevision $v
-        $r.status = "succeeded"
-        $r.covered_through is not null
-    }
-    return { max($r.covered_through) as covered_through, count($r) as runs }
 }
 
 query workflow_scorecard() @description("Runs of every workflow by outcome.") {

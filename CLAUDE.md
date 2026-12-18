@@ -151,11 +151,11 @@ reader, not from a phrase another cookbook uses:
 
 | Ask | hardware-program | agent-ops |
 |---|---|---|
-| Who arrives, and what do they use today? | A systems engineer with requirements in DOORS or Jama and tests in a spreadsheet | An engineer running agents in production, with prompts in code and traces in LangSmith |
-| What do they call this kind of thing? | A system of record for the program | A control plane for agents, or a prompt registry with evaluations |
-| What job are they trying to get done? | Know what a change breaks before the design review | Know whether a prompt change made an agent better |
+| Who arrives, and what do they use today? | A systems engineer with requirements in DOORS or Jama and tests in a spreadsheet | An engineer running agents in production, with prompts in code and traces in LangSmith or Langfuse |
+| What do they call this kind of thing? | A system of record for the program | Agent observability, or trace analysis with evaluations |
+| What job are they trying to get done? | Know what a change breaks before the design review | Find why agents fail and know whether a prompt change fixed it |
 | What would they use instead? | Flow Engineering, or links kept by hand | LangSmith, Langfuse or Braintrust |
-| What does this do for that job that the alternative does not? | One record from requirement to test, with every change reviewed on a branch | Each prompt revision tied to the runs, traces and judgments after it, and each new one reviewed on a branch |
+| What does this do for that job that the alternative does not? | One record from requirement to test, with every change reviewed on a branch | Every span of every session, subagents included, queryable across runs and tied to the revision that produced it; each new revision proposed from cited spans and reviewed on a branch |
 
 The opening sentence names the category and then gives the difference for the
 reader's job: "A living system of record for a hardware program, so you know
