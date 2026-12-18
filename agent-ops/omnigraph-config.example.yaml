@@ -9,26 +9,19 @@
 # `omnigraph query proposed_revisions --target local-reader --graph agents --branch <branch>`.
 aliases:
 
-  # ── What to run ─────────────────────────────────────────────────
+  # ── Workflows ───────────────────────────────────────────────────
   workflows:         {target: local-reader, graph: agents, query: workflows}
-  due:               {target: local-reader, graph: agents, query: due_workflows}        # --params '{"as_of":"2026-11-23T12:00:00Z"}'
-  triggers:          {target: local-reader, graph: agents, query: workflow_triggers}    # --params '{"workflow":"wf-review-pr"}'
   instructions:      {target: local-reader, graph: agents, query: active_revision}      # --params '{"workflow":"wf-review-pr"}'
   skills:            {target: local-reader, graph: agents, query: workflow_skills}      # --params '{"workflow":"wf-review-pr"}'
   criteria:          {target: local-reader, graph: agents, query: workflow_criteria}    # --params '{"workflow":"wf-review-pr"}'
-  agent-skills:      {target: local-reader, graph: agents, query: agent_skills}         # --params '{"agent":"agent-runner"}'
   skill-users:       {target: local-reader, graph: agents, query: skill_users}          # --params '{"skill":"skill-github"}'
 
   # ── Runs ────────────────────────────────────────────────────────
   runs:              {target: local-reader, graph: agents, query: recent_runs}          # --params '{"workflow":"wf-review-pr"}'
   traces:            {target: local-reader, graph: agents, query: run_traces}           # --params '{"run":"wf-review-pr@pr-404"}'
   outputs:           {target: local-reader, graph: agents, query: run_outputs}          # --params '{"run":"wf-review-pr@pr-404"}'
-  acted-on:          {target: local-reader, graph: agents, query: output_at}            # --params '{"url":"https://github.example/harbor/ledger/pull/412"}'
-  run-skills:        {target: local-reader, graph: agents, query: run_skills}           # --params '{"run":"wf-review-pr@pr-404"}'
   failed:            {target: local-reader, graph: agents, query: failed_runs}          # --params '{"since":"2026-11-16T00:00:00Z"}'
-  stuck:             {target: local-reader, graph: agents, query: stuck_runs}           # --params '{"before":"2026-11-23T00:00:00Z"}'
   no-trace:          {target: local-reader, graph: agents, query: runs_without_trace}
-  covered:           {target: local-reader, graph: agents, query: last_covered}         # --params '{"workflow":"wf-triage-support"}'
   outcomes:          {target: local-reader, graph: agents, query: workflow_scorecard}
   agent-runs:        {target: local-reader, graph: agents, query: agent_runs}           # --params '{"agent":"agent-runner"}'
 

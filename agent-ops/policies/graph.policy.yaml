@@ -2,9 +2,10 @@
 #
 # Two kinds of agent, kept apart because their writes are of two kinds.
 #
-# act-executor runs workflows. Its writes are operational state: starting a
-# run claims an occurrence, and the next dispatcher must see that claim on
-# main at once, so it writes main. It cannot merge or delete branches.
+# act-executor runs workflows. Its writes are what happened: runs, their
+# traces and outputs. They are facts, not proposals, so it writes main, and
+# a branch open for review merges them in. It cannot merge or delete
+# branches.
 #
 # act-agent judges runs and proposes revisions. What it writes is a judgment
 # or a change to how agents work, so it writes only on unprotected branches

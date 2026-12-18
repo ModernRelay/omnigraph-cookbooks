@@ -6,8 +6,8 @@ Most teams keep traces in a tracing tool, prompts in code and judgments in a
 spreadsheet or an annotation queue. Working out why an agent keeps failing, and
 whether the last prompt change stopped it, means reading sessions one at a time
 and joining the rest by hand. This cookbook sets Omnigraph up as the one
-place where agents read what to run and write down what happened, down to the
-tool call.
+place that holds the instructions agents run and what they did with them, down
+to the tool call.
 
 - **Traces you can query.** Every message, tool call and result of every
   session is a span, so "which tool fails most under the new instructions" is
@@ -30,15 +30,10 @@ graph LR
   Revision -- written from --> Revision
   Revision -- proposed by --> Agent
   Revision -- cites --> Evaluation
-  Trigger -- starts --> Workflow
   Workflow -- judged by --> Criterion
   Workflow -- uses --> Skill
-  Agent -- holds --> Skill
   Run -- ran --> Revision
   Run -- executed by --> Agent
-  Run -- triggered by --> Trigger
-  Run -- loaded --> Skill
-  Run -- retry of --> Run
   Trace -- session of --> Run
   Trace -- spawned by --> Trace
   Trace -- started by call --> TraceSpan
@@ -54,7 +49,7 @@ graph LR
 | Area | Types | Holds |
 |---|---|---|
 | Who and how | `Agent`, `Skill` | The agents that run, judge and tune work, and the procedures they load |
-| The job | `Workflow`, `Revision`, `Trigger`, `Criterion` | What a job is for, its instructions over time, what makes it due and what a good run does |
+| The job | `Workflow`, `Revision`, `Criterion` | What a job is for, its instructions over time and what a good run does |
 | What happened | `Run`, `Trace`, `TraceSpan`, `Output`, `Evaluation` | Each attempt, every agent session it left and each event in it, what it did in other tools and how it was judged |
 
 - **The goal is the workflow; the prompt is the revision.** A `Workflow` holds
@@ -72,10 +67,9 @@ graph LR
 - **A judgment points at its evidence.** An `Evaluation` cites the spans its
   verdict rests on. A tuning agent reads those spans across failures instead
   of whole sessions.
-- **Records are written once.** Starting a run for an occurrence that already
-  has one, loading a trace twice, proposing a revision number that exists or
-  judging a run twice against the same criterion is refused and changes
-  nothing.
+- **Records are written once.** Recording a run twice, loading a trace twice,
+  proposing a revision number that exists or judging a run twice against the
+  same criterion is refused and changes nothing, so an importer can retry.
 
 ## Branching and merging
 
@@ -90,9 +84,9 @@ and agents run it once a person merges.
 - **Judgments wait for review.** The judging agent writes evaluations and
   their cited spans on a branch, so a person can check a batch before it
   counts.
-- **Runs and traces go straight to `main`.** Starting a run claims an
-  occurrence, and the next dispatcher has to see that claim at once. The
-  executor role writes runs, traces and outputs on `main`; it cannot merge.
+- **Runs and traces go straight to `main`.** They are what happened, not
+  proposals, so there is nothing to review. The executor role writes runs,
+  traces and outputs on `main`; it cannot merge.
 - **`main` keeps moving while a proposal waits.** Runs and traces land on
   `main` the whole time a branch is open. The merge is three-way, so it brings
   in the new revision without losing the runs recorded since.
@@ -104,28 +98,26 @@ instructions agents run.
 
 | Kind | Workflow | What it does | Stored queries |
 |---|---|---|---|
-| Capture | Record a run | The executor claims an occurrence, then records its result, the window it read and what it did in other tools | `start_run`, `finish_run`, `record_output` |
+| Capture | Record a run | The executor records the revision it ran, its result and what it did in other tools | `active_revision`, `start_run`, `finish_run`, `record_output` |
 | Capture | Load traces | Loads each agent session of a run, subagents included, with its spans and the calls that spawned them, from Claude Code, Codex or LangSmith | `run_traces`, `run_trace_tree`, `runs_without_trace` |
 | Capture | Human feedback | A person judges a run against a criterion and points at the span, as in an annotation queue | `record_human_evaluation`, `cite_span` |
 | Maintain | Judge runs | Reads each finished run's spans and records a verdict for every criterion, citing the spans it rests on | `runs_to_judge`, `trace_spans`, `record_evaluation`, `cite_span` |
 | Maintain | Find failure patterns | Reads which tools fail, which sessions retry a failing call, which kind of agent the failed judgments point at, and where an error message appears | `tool_failures`, `failing_sessions`, `failures_by_agent_type`, `span_search` |
 | Maintain | Propose a revision | Reads the spans behind the failures no revision answers and what was rejected before, and proposes new instructions citing them | `failure_spans`, `failures_to_answer`, `revision_history`, `propose_revision` |
 | Maintain | Check a change | Compares revisions on their own runs: verdicts, the tools agents called, and cost per kind of agent | `revision_scorecard`, `tool_usage`, `revision_cost`, `agent_type_cost` |
-| Maintain | Close stuck runs | Finds runs whose agent stopped without closing them and marks them unknown | `stuck_runs`, `finish_run` |
-| Act | Dispatch due work | Picks the workflows a schedule makes due, loads their instructions and skills, and runs them | `due_workflows`, `active_revision`, `workflow_skills`, `start_run` |
 | Act | Review queue | Tells the owner which proposed revisions wait for a decision, with their evidence | `proposed_revisions`, `revision_evidence`, `revision_instructions` |
-| Act | Failure alert | Posts the runs that failed and the sessions stuck retrying a tool since the last alert | `failed_runs`, `failing_sessions`, `record_output` |
+| Act | Failure alert | Posts the runs that failed and the sessions stuck retrying a tool since the last alert | `recent_runs`, `failed_runs`, `failing_sessions`, `record_output` |
 | Act | Weekly report | Posts verdicts by revision, tool failures and cost per kind of agent to the team's channel | `workflow_scorecard`, `tool_failures`, `agent_type_cost`, `record_output` |
 
 Every workflow follows the same loop:
 
-1. A trigger makes it due, an event arrives, or a person asks.
-2. The agent reads the active revision, the skills it names and its criteria.
-3. It claims the occurrence with `start_run`, does the work and records each
-   action outside the record as an `Output` as soon as it is taken.
-4. It closes the run, and its sessions load as traces: one batch per session,
+1. Whatever starts the agent, a schedule, an event or a person, it reads the
+   active revision, the skills it names and its criteria.
+2. It records the run with `start_run`, does the work and records each action
+   outside the record as an `Output` as soon as it is taken.
+3. It closes the run, and its sessions load as traces: one batch per session,
    with its spans and the call that spawned it.
-5. Judging and tuning agents read the spans, write to a branch, and a person
+4. Judging and tuning agents read the spans, write to a branch, and a person
    merges.
 
 - **An agent cannot change what agents run.** The tuning and judging agent
@@ -133,11 +125,10 @@ Every workflow follows the same loop:
   person's step on the branch before the merge.
 - **The record does not hold back what a run does outside it.** A review
   comment, a message or a pull request is sent by the agent's own tools, and
-  the policy cannot stop it. Keep those workflows to commenting and notifying.
-  An `Output` with the link shows the action was taken, and `output_at` finds
-  it before the same thing is done twice.
-- **The executor's reach is a practice.** The executor role writes `main` so
-  that its claims count at once. Nothing in the policy limits it to runs and
+  the policy cannot stop it. Keep those workflows to commenting and notifying,
+  and record each as an `Output` with its link, so a judge can see it.
+- **The executor's reach is a practice.** The executor role writes `main`.
+  Nothing in the policy limits it to runs and
   traces; every commit records its actor, and a workflow or revision change by
   the executor is a defect to look for.
 - **Bring your own agent.** Claude Code, Codex or a LangGraph service connects
@@ -156,11 +147,12 @@ events to query.
 | Tracing and evaluation tools | LangSmith, Langfuse, Braintrust, Arize Phoenix | `Trace`, `TraceSpan`, `Evaluation` |
 | OpenTelemetry GenAI traces | Agent and tool spans from an OpenTelemetry collector | `TraceSpan` |
 | Agent frameworks | LangGraph, OpenAI Agents SDK, Claude Agent SDK | `Run`, `Trace`, `TraceSpan` |
-| Code hosting | GitHub, GitLab | `Trigger`, `Output` |
-| Chat and help desks | Slack, Zendesk, Intercom | `Trigger`, `Output` |
+| Code hosting | GitHub, GitLab | `Output` |
+| Chat and help desks | Slack, Zendesk, Intercom | `Output` |
 | Skill libraries | Agent Skills folders in a repository | `Skill` |
 
-The cookbook has no connectors. An importer of your own maps a harness's
+The cookbook has no connectors and no scheduler: start agents however you
+already do, and have them read their instructions here. An importer of your own maps a harness's
 session files or a tracing tool's export to spans and loads each session as one
 batch on `main`; `attach_trace` links a session without its spans when they
 stay in the tracing tool. Redact secrets before a trace is loaded: its text is

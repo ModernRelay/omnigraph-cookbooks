@@ -8,8 +8,8 @@
 // instructions helped is a read over runs, never a number someone keeps.
 //
 // The loop the record supports:
-//   a Trigger makes a workflow due → an agent starts a Run of its active
-//   Revision → the run leaves Traces, one per agent session, made of
+//   an agent starts a Run of a workflow's active Revision → the run leaves
+//   Traces, one per agent session, made of
 //   TraceSpans, and Outputs → a judging agent reads the spans and records an
 //   Evaluation of the run against each Criterion, citing the spans it rests
 //   on → a tuning agent reads the failures and the spans behind them and
@@ -24,25 +24,24 @@
 // The reference seed (seed.jsonl / seed.md) is an invented engineering team,
 // "Harbor Labs". Every name, link and figure is made up.
 //
-// 11 node classes:
+// 10 node classes:
 //   Who and how   — Agent, Skill
-//   The job       — Workflow, Revision, Trigger, Criterion
+//   The job       — Workflow, Revision, Criterion
 //   What happened — Run, Trace, TraceSpan, Output, Evaluation
 //
 // Records are written once. Each kind of record has one required edge left
 // unkeyed on purpose: inserting a slug that already exists adds a second such
 // edge, which breaks its @card(1..1), and the whole write is refused. So a
-// run started for an occurrence that already has one, a revision proposed
-// under a number that exists, a trace or span loaded twice or an evaluation
-// recorded twice changes nothing. Agent, Skill, Workflow, Trigger and
-// Criterion have no such edge: an insert on an existing slug replaces them.
+// run started twice, a revision proposed under a number that exists, a trace
+// or span loaded twice or an evaluation recorded twice changes nothing.
+// Agent, Skill, Workflow and Criterion have no such edge: an insert on an
+// existing slug replaces them.
 
 // ── Who and how ───────────────────────────────────────────────────
 
 node Agent @description("An accountable agent that runs, judges or tunes workflows. Not a model name and not a job.") {
     slug: String @key
     name: String @index
-    status: enum(active, paused, retired) @index
     harness: String? @description("What it runs in, such as Claude Code, Codex or a LangGraph service.")
     model: String? @description("The model it runs on by default.")
     brief: String?
@@ -56,17 +55,13 @@ node Skill @description("A reusable procedure an agent loads: how to review code
     content: String? @index @description("The skill's main instructions, the text an agent loads.")
 }
 
-edge AgentHasSkill: Agent -> Skill {
-    @key(@src, @dst)
-}
-
 // ── The job ───────────────────────────────────────────────────────
 
 node Workflow @description("A job agents run: what it is for and what it delivers. Changing the goal makes a new workflow; changing how it is done makes a new Revision.") {
     slug: String @key
     name: String @index
     goal: String @description("The outcome the job exists for.")
-    output: String @description("What a run delivers, and what a run that finds nothing to do leaves behind.")
+    output: String @description("What a run delivers.")
     status: enum(draft, active, retired) @index
 }
 
@@ -95,20 +90,6 @@ edge RevisionCites: Revision -> Evaluation @description("An evaluation the revis
     @key(@src, @dst)
 }
 
-node Trigger @description("A reason to run a workflow: a schedule, an event in another tool, or a person asking. next_due_at is when the schedule next makes it due; the agent that starts a run moves it on.") {
-    slug: String @key
-    name: String
-    kind: enum(manual, time, event) @index
-    status: enum(active, paused) @index
-    schedule: String? @description("For time: an RFC 5545 recurrence rule, such as FREQ=DAILY;BYHOUR=6.")
-    condition: String? @description("For event: what in which tool starts it, such as a pull request opened on a repository.")
-    next_due_at: DateTime? @index @description("For time: the next occurrence. A query cannot expand a recurrence rule, so the agent that starts a run stores the one after it.")
-}
-
-edge TriggerOf: Trigger -> Workflow @card(1..1) {
-    @key(@src, @dst)
-}
-
 node Criterion @description("What a good run of a workflow does, stated so a person or a model can judge a run against it.") {
     slug: String @key
     name: String @index
@@ -125,32 +106,18 @@ edge WorkflowUsesSkill: Workflow -> Skill {
 
 // ── What happened ─────────────────────────────────────────────────
 
-node Run @description("One attempt of a workflow. The slug names the workflow and the occurrence, such as the pull request and its head commit, so the same occurrence cannot be started twice. A retry gets its own slug.") {
+node Run @description("One run of a workflow, of the revision that was active when it started. The slug names the workflow and what it ran on, such as the pull request, so the same run cannot be recorded twice.") {
     slug: String @key
     status: enum(running, succeeded, failed, cancelled, unknown) @index
     started_at: DateTime @index
     finished_at: DateTime? @index
     summary: String?
     error_type: String? @index
-    covered_from: DateTime? @description("For a run over a stream: the start of the window it read completely.")
-    covered_through: DateTime? @index @description("The end of that window. The next run starts here.")
 }
 
 edge RunUsedRevision: Run -> Revision @card(1..1) @description("Unkeyed: a run is written once. The run's workflow is its revision's workflow.")
 
 edge RunExecutedBy: Run -> Agent @card(1..1) {
-    @key(@src, @dst)
-}
-
-edge RunTriggeredBy: Run -> Trigger @card(1..1) {
-    @key(@src, @dst)
-}
-
-edge RunLoadedSkill: Run -> Skill @description("A skill the run loaded, as its trace shows. Loading a skill does not prove it was followed.") {
-    @key(@src, @dst)
-}
-
-edge RunRetryOf: Run -> Run @card(0..1) @description("A retry, pointing to the attempt it repeats.") {
     @key(@src, @dst)
 }
 
@@ -198,11 +165,11 @@ edge ToolResultFor: TraceSpan -> TraceSpan @card(0..1) @description("A tool_resu
     @key(@src, @dst)
 }
 
-node Output @description("Something a run did outside the record: a review comment, a pull request, a message, an issue. It is how the record knows an action was taken, so it is not taken twice.") {
+node Output @description("Something a run did outside the record: a review comment, a pull request, a message, an issue. What a judge reads beside the trace.") {
     slug: String @key
     kind: enum(comment, pull-request, message, issue, document, other) @index
     title: String
-    url: String? @index
+    url: String?
     created_at: DateTime @index
 }
 
