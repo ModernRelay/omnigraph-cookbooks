@@ -1,0 +1,71 @@
+query sequences() @description("List archive accessions, including those awaiting their first revision.") {
+    match { $s: Sequence }
+    return { $s.slug as sequence, $s.name as name, $s.provider as provider,
+             $s.accession as accession, $s.alphabet as alphabet, $s.topology as topology }
+    order { sequence asc }
+}
+
+query sequence_by_accession($provider: String, $accession: String)
+    @description("Resolve an accession in its issuing archive.") {
+    match { $s: Sequence { provider: $provider, accession: $accession } }
+    return { $s.slug as sequence, $s.name as name, $s.alphabet as alphabet, $s.topology as topology }
+}
+
+query sequence_revisions($sequence: String)
+    @description("Find the source file, record locator and symbol count for each archived revision.") {
+    match {
+        $s: Sequence { slug: $sequence }
+        $r $v:revisionOf $s
+        $r $l:archivedIn $a
+    }
+    return { $r.slug as revision, $v.version as version, $r.symbols as symbols,
+             $a.uri as uri, $l.locator as locator }
+    order { version asc }
+}
+
+query sequence_references($revision: String)
+    @description("Look up the biological records describing this revision.") {
+    match { $r: SequenceRevision { slug: $revision } $b describesRevision $r }
+    return { $b.slug as record, $b.kind as kind, $b.name as name, $b.uri as uri }
+    order { record asc }
+}
+
+query sequence_features($revision: String)
+    @description("Inspect feature annotations with their claim IDs for evidence and review.") {
+    match { $r: SequenceRevision { slug: $revision } $c $f:annotates $r }
+    return { $c.slug as claim, $c.statement as statement, $f.category as category, $f.locator as locator }
+    order { claim asc, category asc, locator asc }
+}
+
+query sequence_experiments($revision: String)
+    @description("Trace a revision through registered materials and physical lots to experiments.") {
+    match {
+        $r: SequenceRevision { slug: $revision }
+        $m representsRevision $r
+        $s instanceOf $m
+        $e usedSample $s
+    }
+    return { $m.slug as material, $s.slug as sample, $e.slug as experiment }
+    order { material asc, sample asc, experiment asc }
+}
+
+query sequence_analysis_history($revision: String)
+    @description("Identify outputs and software releases for analyses using a revision.") {
+    match { $r: SequenceRevision { slug: $revision } $a analyzed $r $a produced $o }
+    return { $a.slug as analysis, $a.software as software, $a.release as release,
+             $a.occurred as occurred, $o.slug as artifact, $o.uri as uri }
+    order { occurred asc, analysis asc, artifact asc }
+}
+
+query sequence_provenance($artifact: String)
+    @description("Trace an analysis output back to every input revision and archive accession.") {
+    match {
+        $o: Artifact { slug: $artifact }
+        $a produced $o
+        $a analyzed $r
+        $r $v:revisionOf $s
+    }
+    return { $a.slug as analysis, $r.slug as revision, $s.provider as provider,
+             $s.accession as accession, $v.version as version }
+    order { analysis asc, revision asc }
+}

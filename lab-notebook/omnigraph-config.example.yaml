@@ -1,0 +1,7 @@
+aliases:
+  lab-experiments: {target: local-reader, graph: lab, query: experiments}
+  lab-observations: {target: local-reader, graph: lab, query: observations}
+  lab-evidence: {target: local-reader, graph: lab, query: evidence}
+  lab-impact: {target: local-reader, graph: lab, query: affected_claims}
+  lab-inventory: {target: local-reader, graph: lab, query: inventory}
+  lab-decisions: {target: local-reader, graph: lab, query: affected_decisions}

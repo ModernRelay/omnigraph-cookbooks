@@ -1,0 +1,50 @@
+query register_sequence($slug: String, $name: String, $alphabet: String, $topology: String,
+                        $provider: String, $accession: String)
+    @description("Register an archive accession independently of any one revision.") {
+    insert Sequence { slug: $slug, name: $name, alphabet: $alphabet, topology: $topology,
+                      provider: $provider, accession: $accession }
+}
+
+query record_sequence_revision($slug: String, $sequence: String, $version: I64,
+                               $symbols: I64, $artifact: String, $locator: String)
+    @description("Pin a revision to a source file and the record within it.") {
+    insert SequenceRevision { slug: $slug, symbols: $symbols }
+    insert RevisionOf { from: $slug, to: $sequence, version: $version }
+    insert ArchivedIn { from: $slug, to: $artifact, locator: $locator }
+}
+
+query register_biological_record($slug: String, $kind: String, $name: String, $uri: String)
+    @description("Catalogue a biological entity by its authority URI.") {
+    insert BiologicalRecord { slug: $slug, kind: $kind, name: $name, uri: $uri }
+}
+
+query describe_revision($record: String, $revision: String)
+    @description("Connect a biological record to an exact sequence revision.") {
+    insert DescribesRevision { from: $record, to: $revision }
+}
+
+query link_material_revision($material: String, $revision: String)
+    @description("Identify the sequence revision associated with a registered material.") {
+    insert RepresentsRevision { from: $material, to: $revision }
+}
+
+query record_annotation($claim: String, $revision: String, $category: String, $locator: String)
+    @description("Apply an existing evidence-backed claim to a specific archived feature.") {
+    insert Annotates { from: $claim, to: $revision, category: $category, locator: $locator }
+}
+
+query record_analysis($slug: String, $software: String, $release: String,
+                      $occurred: DateTime, $revision: String, $artifact: String)
+    @description("Record an existing analysis with its first input and output.") {
+    insert Analysis { slug: $slug, software: $software, release: $release, occurred: $occurred }
+    insert Analyzed { from: $slug, to: $revision }
+    insert Produced { from: $slug, to: $artifact }
+}
+
+query add_analysis_input($analysis: String, $revision: String) {
+    insert Analyzed { from: $analysis, to: $revision }
+}
+
+query add_analysis_output($analysis: String, $artifact: String) {
+    insert Produced { from: $analysis, to: $artifact }
+}

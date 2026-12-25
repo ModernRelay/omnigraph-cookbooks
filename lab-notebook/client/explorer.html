@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Evidence explorer · Lab notebook</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#f7f8f5; color:#192f31; font:15px/1.5 system-ui; overflow-wrap:anywhere }
+header { background:#12383a; color:white; display:flex; align-items:center; gap:14px; padding:19px 4% }
+header strong { font-size:18px; letter-spacing:-.5px }
+header code { margin-left:auto; color:#c1e6da }
+main { display:grid; grid-template-columns:305px minmax(0,1fr); max-width:1240px; margin:36px auto; padding:0 4%; gap:5% }
+h1 { font:normal 34px/1.18 Georgia,serif; margin:10px 0 22px; text-wrap:balance }
+h2 { font-size:17px; margin:0 0 14px }
+p { margin:8px 0 }
+small,code { font:13px/1.5 ui-monospace,monospace; color:#526869 }
+label { font-weight:650 }
+input,select,button { color:inherit; font:inherit; background:white; border:1px solid #c6d2cf; border-radius:7px; padding:10px 12px; width:100%; margin:6px 0 }
+button { text-align:left; cursor:pointer; padding:14px }
+button:hover { border-color:#14706a }
+button[aria-current=true] { background:#def3e8; border-color:#16756b; box-shadow:inset 3px 0 #16756b }
+button b { display:flex; justify-content:space-between; gap:6px; color:#12635d; margin-bottom:5px }
+button span { font-size:12px; color:#945019 }
+article { border:1px solid #dbe1dc; padding:20px 24px; background:white; margin:12px 0; border-radius:10px }
+aside { background:#fff3da; border-left:3px solid #c08429; padding:14px 18px; margin:18px 0 28px }
+aside button, .jump { color:#12635d; background:none; border:0; padding:0; width:auto; text-decoration:underline; font-size:14px }
+section>small, article>small { color:#146960; text-transform:uppercase; letter-spacing:1px }
+article p { font-size:17px }
+.line { margin:12px 0 0 4px; border-left:2px solid #abcfc5; padding-left:15px }
+.line div { padding:4px 0 }
+#count { display:block; margin:14px 0 5px }
+@media(max-width:760px) {
+  main { display:block; margin:18px auto }
+  nav { max-height:220px; overflow:auto; margin-bottom:28px }
+  h1 { font-size:27px }
+  header code { display:none }
+  article { padding:16px }
+}
+</style>
+<header>
+<svg width="30" height="30" viewBox="0 0 30 30" fill="#a5efd2" aria-hidden="true">
+<path d="M6 6V24L23 15Z" stroke="#a5efd2" stroke-width="2" fill="none"/>
+<circle cx="6" cy="6" r="4"/><circle cx="6" cy="24" r="4"/><circle cx="23" cy="15" r="5"/>
+</svg>
+<strong>Lab notebook</strong> / Evidence explorer <code id="version"></code>
+</header>
+<main>
+<div>
+<label for="search">Find observations</label>
+<input type="search" id="search" placeholder="Search findings, IDs or sources">
+<select id="filter" aria-label="Filter observations">
+<option value="all">All observations</option>
+<option value="changed">Superseded observations</option>
+<option value="uncited">Uncited observations</option>
+</select>
+<small id="count"></small><nav aria-label="Observations"></nav>
+</div>
+<section aria-live="polite"></section>
+</main>
+<script id="data" type="application/json"><!--DATA--></script>
+<script>
+const db = JSON.parse(document.querySelector('#data').textContent);
+const nav = document.querySelector('nav'), panel = document.querySelector('section');
+const search = document.querySelector('#search'), filter = document.querySelector('#filter');
+const findings = new Map(db.findings.map(o => [o.observation, o]));
+const newer = new Map(db.corrections.map(c => [c.original, c]));
+const older = new Map(db.corrections.map(c => [c.replacement, c]));
+const cited = new Set(db.citations.map(c => c.observation));
+const version = document.querySelector('#version');
+version.textContent = 'Read-only snapshot · ' + db.commit.slice(-10);
+version.title = db.commit;
+let selected = db.corrections[0]?.original;
+
+function add(parent, tag, text) {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  parent.append(el);
+  return el;
+}
+
+function jump(parent, id, label) {
+  const button = add(parent, 'button', label);
+  button.className = 'jump';
+  button.onclick = () => {
+    search.value = '';
+    filter.value = 'all';
+    selected = id;
+    render();
+    nav.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
+  };
+}
+
+function render() {
+  const term = search.value.toLowerCase().trim();
+  const rows = db.findings.filter(o => {
+    if (filter.value === 'changed' && !newer.has(o.observation)) return false;
+    if (filter.value === 'uncited' && cited.has(o.observation)) return false;
+    return Object.values(o).join(' ').toLowerCase().includes(term);
+  });
+  if (!rows.some(o => o.observation === selected)) selected = rows[0]?.observation;
+  document.querySelector('#count').textContent = rows.length + ' of ' + db.findings.length + ' observations';
+  nav.replaceChildren();
+  for (const o of rows) {
+    const button = add(nav, 'button');
+    const title = add(button, 'b', o.observation);
+    if (newer.has(o.observation)) add(title, 'span', 'Superseded');
+    add(button, 'div', o.finding);
+    button.setAttribute('aria-current', String(o.observation === selected));
+    button.onclick = () => {
+      selected = o.observation;
+      for (const item of nav.children) item.setAttribute('aria-current', String(item === button));
+      detail();
+    };
+  }
+  detail();
+}
+
+function detail() {
+  panel.replaceChildren();
+  const o = findings.get(selected);
+  if (!o) return add(panel, 'h2', 'No matching observations');
+  add(panel, 'small', 'Experiment / ' + o.experiment);
+  add(panel, 'h1', o.question);
+  const source = add(panel, 'article');
+  add(source, 'small', 'Observation / ' + selected);
+  add(source, 'p', o.finding);
+  add(source, 'code', o.source + ' · ' + o.locator);
+  for (const [label, link, key] of [['Superseded by', newer.get(selected), 'replacement'],
+                                    ['Corrects', older.get(selected), 'original']]) {
+    if (!link) continue;
+    const note = add(panel, 'aside'), id = link[key];
+    add(note, 'strong', label + ' ' + id);
+    add(note, 'p', link.reason);
+    jump(note, id, findings.get(id).finding + ' →');
+  }
+  const claims = db.citations.filter(c => c.observation === selected);
+  add(panel, 'h2', 'Claims citing this finding · ' + claims.length);
+  if (!claims.length) add(panel, 'p', 'No claim cites this observation.');
+  for (const c of claims) {
+    const card = add(panel, 'article');
+    add(card, 'small', c.claim);
+    add(card, 'p', c.statement);
+    for (const other of db.citations.filter(x => x.claim === c.claim && x.observation !== selected))
+      jump(add(card, 'div'), other.observation, 'Also cites ' + other.observation + ' →');
+    const line = add(card, 'div');
+    line.className = 'line';
+    for (const d of db.reported_claims.filter(d => d.claim === c.claim))
+      add(line, 'div', 'Report · ' + d.title + ' — ' + d.author);
+    for (const r of db.judgments.filter(r => r.claim === c.claim)) {
+      add(line, 'small', r.occurred.slice(0,10) + ' · ' + r.reviewer);
+      add(line, 'div', 'Review · ' + r.verdict + ' — ' + r.reason);
+      for (const d of db.decisions.filter(d => d.review === r.review))
+        add(line, 'div', 'Decision · ' + d.person + ' — ' + d.rationale);
+    }
+  }
+}
+search.oninput = filter.onchange = render;
+render();
+</script>
+</html>

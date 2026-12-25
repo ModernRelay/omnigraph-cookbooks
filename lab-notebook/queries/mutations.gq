@@ -1,0 +1,124 @@
+query record_experiment($slug: String, $question: String) @description("Register a research question under a stable experiment ID.") {
+    insert Experiment { slug: $slug, question: $question }
+}
+
+query record_observation($slug: String, $experiment: String, $finding: String, $artifact: String, $locator: String) @description("Record a finding and its source locator in an existing experiment.") {
+    insert Observation { slug: $slug, finding: $finding, locator: $locator }
+    insert FromArtifact { from: $slug, to: $artifact }
+    insert RecordedIn { from: $slug, to: $experiment }
+}
+
+query record_claim($slug: String, $statement: String, $observation: String) @description("Record an interpretation together with its first citation.") {
+    insert Claim { slug: $slug, statement: $statement }
+    insert Cites { from: $slug, to: $observation }
+}
+
+query cite_observation($claim: String, $observation: String) @description("Link another observation to an existing claim.") {
+    insert Cites { from: $claim, to: $observation }
+}
+
+// Registry, provenance and review
+
+query record_project($slug: String, $title: String)
+    @description("Register a research project.") {
+    insert Project { slug: $slug, title: $title }
+}
+
+query record_person($slug: String, $name: String)
+    @description("Register a contributor independently of their login.") {
+    insert Person { slug: $slug, name: $name }
+}
+
+query record_instrument($slug: String, $label: String)
+    @description("Register an instrument by asset ID.") {
+    insert Instrument { slug: $slug, label: $label }
+}
+
+query record_artifact($slug: String, $uri: String)
+    @description("Register a specific file revision in an external archive.") {
+    insert Artifact { slug: $slug, uri: $uri }
+}
+
+query record_document($slug: String, $title: String, $body: String, $project: String, $author: String)
+    @description("File a notebook entry or report with its project and author.") {
+    insert Document { slug: $slug, title: $title, body: $body }
+    insert FiledUnder { from: $slug, to: $project }
+    insert WrittenBy { from: $slug, to: $author }
+}
+
+query record_material($slug: String, $label: String)
+    @description("Register a material independently of its physical copies.") {
+    insert Material { slug: $slug, label: $label }
+}
+
+query record_location($slug: String, $label: String)
+    @description("Register a storage location.") {
+    insert Location { slug: $slug, label: $label }
+}
+
+query record_container($slug: String, $barcode: String, $location: String)
+    @description("Register a barcoded container and its location.") {
+    insert Container { slug: $slug, barcode: $barcode }
+    insert StoredAt { from: $slug, to: $location }
+}
+
+query record_sample($slug: String, $unit: String, $material: String, $container: String)
+    @description("Register a lot with one counting unit and one container.") {
+    insert Sample { slug: $slug, unit: $unit }
+    insert InstanceOf { from: $slug, to: $material }
+    insert HeldIn { from: $slug, to: $container }
+}
+
+query record_stock_event($slug: String, $delta: I64, $reason: String, $occurred: DateTime, $sample: String, $person: String)
+    @description("Log a signed change in the lot unit with a reason and occurrence time.") {
+    insert StockEvent { slug: $slug, delta: $delta, reason: $reason, occurred: $occurred }
+    insert ChangesStock { from: $slug, to: $sample }
+    insert HandledBy { from: $slug, to: $person }
+}
+
+query record_review($slug: String, $verdict: String, $reason: String, $occurred: DateTime, $claim: String, $person: String)
+    @description("Record a judgment on a claim and the reason for it.") {
+    insert Review { slug: $slug, verdict: $verdict, reason: $reason, occurred: $occurred }
+    insert Assesses { from: $slug, to: $claim }
+    insert ReviewedBy { from: $slug, to: $person }
+}
+
+query record_decision($slug: String, $rationale: String, $occurred: DateTime, $review: String, $person: String)
+    @description("Record the decision made after a review.") {
+    insert Decision { slug: $slug, rationale: $rationale, occurred: $occurred }
+    insert FollowsReview { from: $slug, to: $review }
+    insert DecidedBy { from: $slug, to: $person }
+}
+
+query link_in_project($experiment: String, $project: String) @description("Link an experiment record to a project record.") {
+    insert InProject { from: $experiment, to: $project }
+}
+
+query link_performed_by($experiment: String, $person: String) @description("Link an experiment record to a person record.") {
+    insert PerformedBy { from: $experiment, to: $person }
+}
+
+query link_used_instrument($experiment: String, $instrument: String) @description("Link an experiment record to an instrument record.") {
+    insert UsedInstrument { from: $experiment, to: $instrument }
+}
+
+query link_used_sample($experiment: String, $sample: String) @description("Link an experiment record to a sample record.") {
+    insert UsedSample { from: $experiment, to: $sample }
+}
+
+query link_reports_claim($document: String, $claim: String) @description("Link a document record to a claim record.") {
+    insert ReportsClaim { from: $document, to: $claim }
+}
+
+query link_references_work($document: String, $reference: String) @description("Link a document record to a reference artifact.") {
+    insert ReferencesWork { from: $document, to: $reference }
+}
+
+query correct_observation($slug: String, $previous: String, $experiment: String,
+                          $finding: String, $artifact: String, $locator: String, $reason: String)
+    @description("File a replacement finding with its source and reason. Existing citations stay on the original.") {
+    insert Observation { slug: $slug, finding: $finding, locator: $locator }
+    insert RecordedIn { from: $slug, to: $experiment }
+    insert FromArtifact { from: $slug, to: $artifact }
+    insert Corrects { from: $slug, to: $previous, reason: $reason }
+}

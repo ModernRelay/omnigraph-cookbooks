@@ -1,0 +1,162 @@
+node Experiment {
+    slug: String @key
+    question: String
+}
+
+node Observation {
+    slug: String @key
+    finding: String
+    locator: String
+}
+
+node Claim {
+    slug: String @key
+    statement: String
+}
+
+edge RecordedIn: Observation -> Experiment @card(1..1)
+edge Cites: Claim -> Observation @card(1..) {
+    @key(@src, @dst)
+}
+
+// Registry, provenance and review
+node Project {
+    slug: String @key
+    title: String
+}
+
+node Person {
+    slug: String @key
+    name: String
+}
+
+node Instrument {
+    slug: String @key
+    label: String
+}
+
+node Artifact {
+    slug: String @key
+    uri: String @unique
+}
+
+node Document {
+    slug: String @key
+    title: String
+    body: String
+}
+edge FiledUnder: Document -> Project @card(1..1)
+edge WrittenBy: Document -> Person @card(1..1)
+
+node Material {
+    slug: String @key
+    label: String
+}
+
+node Location {
+    slug: String @key
+    label: String
+}
+
+node Container {
+    slug: String @key
+    barcode: String @unique
+}
+edge StoredAt: Container -> Location @card(1..1)
+
+node Sample {
+    slug: String @key
+    unit: String
+}
+edge InstanceOf: Sample -> Material @card(1..1)
+edge HeldIn: Sample -> Container @card(1..1)
+
+node StockEvent {
+    slug: String @key
+    delta: I64
+    reason: String
+    occurred: DateTime
+}
+edge ChangesStock: StockEvent -> Sample @card(1..1)
+edge HandledBy: StockEvent -> Person @card(1..1)
+
+node Review {
+    slug: String @key
+    verdict: enum(accept, revise, reject)
+    reason: String
+    occurred: DateTime
+}
+edge Assesses: Review -> Claim @card(1..1)
+edge ReviewedBy: Review -> Person @card(1..1)
+
+node Decision {
+    slug: String @key
+    rationale: String
+    occurred: DateTime
+}
+edge FollowsReview: Decision -> Review @card(1..1)
+edge DecidedBy: Decision -> Person @card(1..1)
+
+edge InProject: Experiment -> Project { @key(@src, @dst) }
+edge PerformedBy: Experiment -> Person { @key(@src, @dst) }
+edge UsedInstrument: Experiment -> Instrument { @key(@src, @dst) }
+edge UsedSample: Experiment -> Sample { @key(@src, @dst) }
+edge FromArtifact: Observation -> Artifact @card(1..1)
+edge ReportsClaim: Document -> Claim { @key(@src, @dst) }
+edge ReferencesWork: Document -> Artifact { @key(@src, @dst) }
+
+// An accession identifies an archive record. A revision pins its content.
+node Sequence {
+    slug: String @key
+    name: String
+    alphabet: enum(dna, rna, protein)
+    topology: enum(linear, circular, unknown)
+    provider: String
+    accession: String
+    @unique(provider, accession)
+}
+
+node SequenceRevision {
+    slug: String @key
+    symbols: I64
+    @range(symbols, 1..)
+}
+edge RevisionOf: SequenceRevision -> Sequence @card(1..1) {
+    version: I64
+    @unique(@dst, version)
+}
+edge ArchivedIn: SequenceRevision -> Artifact @card(1..1) {
+    locator: String
+}
+
+// A gene, transcript or structure can refer to several archive revisions.
+node BiologicalRecord {
+    slug: String @key
+    kind: enum(organism, gene, transcript, protein, plasmid, assembly, structure)
+    name: String
+    uri: String @unique
+}
+edge DescribesRevision: BiologicalRecord -> SequenceRevision { @key(@src, @dst) }
+edge RepresentsRevision: Material -> SequenceRevision { @key(@src, @dst) }
+
+// An annotation is a claim with a target. It inherits citations and review.
+edge Annotates: Claim -> SequenceRevision {
+    category: String
+    locator: String
+    @key(@src, @dst, category, locator)
+}
+
+node Analysis {
+    slug: String @key
+    software: String
+    release: String
+    occurred: DateTime
+}
+edge Analyzed: Analysis -> SequenceRevision @card(1..) { @key(@src, @dst) }
+edge Produced: Analysis -> Artifact @card(1..) { @key(@src, @dst) }
+
+// Preserve the finding and its citations. A correction gets its own source.
+edge Corrects: Observation -> Observation @card(0..1) {
+    reason: String
+    @unique(@dst)
+}

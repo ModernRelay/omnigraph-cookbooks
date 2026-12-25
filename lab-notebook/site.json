@@ -1,0 +1,22 @@
+{
+  "order": 12,
+  "name": "Lab notebook",
+  "category": "Research",
+  "blurb": "Experiments, observations and claims linked to their sources so a lab can trace the impact of a corrected result.",
+  "about": "An electronic lab notebook that shows which claims need review when a result changes. Each claim cites observations you can trace to an experiment and a source. Agents propose entries on branches for a researcher to review.",
+  "sample": "A disputed microscope caption and a sequence archive with two revisions",
+  "questions": [
+    {"q": "Which claims cite this observation?", "query": "affected_claims", "params": {"observation": "cam-b"}},
+    {"q": "What evidence supports this claim?", "query": "evidence", "params": {"claim": "different-scales"}},
+    {"q": "What did we observe in this experiment?", "query": "observations", "params": {"experiment": "scale"}},
+    {"q": "Which decisions depend on this observation?", "query": "affected_decisions", "params": {"observation": "cam-b"}},
+    {"q": "Where are the lots with recorded stock changes and how much remains?", "query": "inventory"}
+  ],
+  "search": {"title": "Electronic lab notebook for tracing research evidence", "keywords": ["knowledge graph"]},
+  "use_case": "usecase:research-substrate",
+  "needs": [],
+  "capabilities": [
+    {"capability": "cap:branch-per-agent", "shown_in": "Branching and merging"},
+    {"capability": "cap:three-way-merge", "shown_in": "Branching and merging"}
+  ]
+}

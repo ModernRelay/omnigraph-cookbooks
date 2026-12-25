@@ -1,0 +1,123 @@
+query experiments() @description("List the questions in the notebook and their experiment IDs.") {
+    match { $e: Experiment }
+    return { $e.slug as experiment, $e.question as question }
+    order { experiment asc }
+}
+
+query observations($experiment: String) @description("Find every observation in an experiment, including results nobody has cited yet.") {
+    match {
+        $e: Experiment { slug: $experiment }
+        $o recordedIn $e
+        $o fromArtifact $a
+    }
+    return { $o.slug as observation, $o.finding as finding, $a.uri as source, $o.locator as locator }
+    order { observation asc }
+}
+
+query evidence($claim: String) @description("Trace a claim to the observations it cites and their original sources.") {
+    match {
+        $c: Claim { slug: $claim }
+        $c cites $o
+        $o recordedIn $e
+        $o fromArtifact $a
+    }
+    return { $e.slug as experiment, $o.slug as observation, $o.finding as finding, $a.uri as source, $o.locator as locator }
+    order { observation asc }
+}
+
+query affected_claims($observation: String) @description("List claims that directly cite an observation so a reviewer can check them when the source changes.") {
+    match {
+        $o: Observation { slug: $observation }
+        $c cites $o
+    }
+    return { $c.slug as claim, $c.statement as statement }
+    order { claim asc }
+}
+
+query project_experiments($project: String) @description("List the questions filed under a project.") {
+    match { $p: Project { slug: $project } $e inProject $p }
+    return { $e.slug as experiment, $e.question as question }
+    order { experiment asc }
+}
+
+query contributors($experiment: String) @description("Find the people who performed an experiment.") {
+    match { $e: Experiment { slug: $experiment } $e performedBy $p }
+    return { $p.slug as person, $p.name as name }
+    order { person asc }
+}
+
+query instrument_runs($instrument: String) @description("Identify experiments to check after an instrument issue.") {
+    match { $i: Instrument { slug: $instrument } $e usedInstrument $i }
+    return { $e.slug as experiment, $e.question as question }
+    order { experiment asc }
+}
+
+query sample_runs($sample: String) @description("Find experiments that used a particular lot.") {
+    match { $s: Sample { slug: $sample } $e usedSample $s }
+    return { $e.slug as experiment, $e.question as question }
+    order { experiment asc }
+}
+
+query stock_history($sample: String) @description("Inspect signed changes in occurrence order, including who handled each change.") {
+    match { $s: Sample { slug: $sample } $v changesStock $s $v handledBy $p }
+    return { $v.slug as event, $v.occurred as occurred, $v.delta as delta, $s.unit as unit,
+             $p.slug as person, $v.reason as reason }
+    order { occurred asc, event asc }
+}
+
+query inventory() @description("Locate lots with recorded movements and sum each lot in its own unit.") {
+    match {
+        $v: StockEvent
+        $v changesStock $s
+        $s instanceOf $m
+        $s heldIn $b
+        $b storedAt $l
+    }
+    return { $s.slug as sample, $m.label as material, $b.barcode as barcode,
+             $l.label as location, $s.unit as unit, sum($v.delta) as balance }
+    order { sample asc }
+}
+
+query source_impact($artifact: String) @description("Trace a changed file revision to each cited finding and claim, even before a report exists.") {
+    match { $a: Artifact { slug: $artifact } $o fromArtifact $a $c cites $o }
+    return { $a.uri as uri, $o.slug as observation, $c.slug as claim }
+    order { observation asc, claim asc }
+}
+
+query affected_documents($claim: String) @description("Find reports and their authors for a claim under review.") {
+    match { $c: Claim { slug: $claim } $d reportsClaim $c $d writtenBy $p }
+    return { $d.slug as document, $d.title as title, $p.slug as author }
+    order { document asc }
+}
+
+query bibliography($document: String) @description("Find the references cited in a notebook entry.") {
+    match { $d: Document { slug: $document } $d referencesWork $r }
+    return { $r.slug as reference, $r.uri as uri }
+    order { reference asc }
+}
+
+query entries($project: String) @description("Read project entries and identify their authors.") {
+    match { $p: Project { slug: $project } $d filedUnder $p $d writtenBy $a }
+    return { $d.slug as document, $d.title as title, $d.body as body, $a.slug as author }
+    order { document asc }
+}
+
+query reviews($claim: String) @description("Read judgments on a claim, including reviews without a decision.") {
+    match { $c: Claim { slug: $claim } $r assesses $c $r reviewedBy $p }
+    return { $r.slug as review, $r.occurred as occurred, $p.slug as reviewer,
+             $r.verdict as verdict, $r.reason as reason }
+    order { occurred asc, review asc }
+}
+
+query affected_decisions($observation: String) @description("Find decisions that followed a review of a claim citing this observation.") {
+    match {
+        $o: Observation { slug: $observation }
+        $c cites $o
+        $r assesses $c
+        $d followsReview $r
+        $d decidedBy $p
+    }
+    return { $c.slug as claim, $r.slug as review, $d.slug as decision,
+             $d.rationale as rationale, $p.slug as person, $d.occurred as occurred }
+    order { occurred asc, decision asc }
+}

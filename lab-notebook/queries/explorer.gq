@@ -1,0 +1,38 @@
+query corrections() @description("Compare corrected observations with their predecessors and see why each changed.") {
+    match { $new: Observation $new $c:corrects $old }
+    return { $new.slug as replacement, $old.slug as original, $c.reason as reason }
+    order { original asc }
+}
+
+query findings() @description("Read every finding with its research question and exact source.") {
+    match { $o: Observation $o recordedIn $e $o fromArtifact $a }
+    return { $o.slug as observation, $o.finding as finding, $o.locator as locator,
+             $a.uri as source, $e.slug as experiment, $e.question as question }
+    order { experiment asc, observation asc }
+}
+
+query citations() @description("List which findings each claim cites.") {
+    match { $c: Claim $c cites $o }
+    return { $c.slug as claim, $c.statement as statement, $o.slug as observation }
+    order { claim asc, observation asc }
+}
+
+query reported_claims() @description("Locate the documents that report each claim.") {
+    match { $d: Document $d reportsClaim $c $d writtenBy $p }
+    return { $c.slug as claim, $d.title as title, $d.slug as document, $p.name as author }
+    order { claim asc, document asc }
+}
+
+query judgments() @description("Read each judgment with its claim and reviewer, including unresolved reviews.") {
+    match { $r: Review $r assesses $c $r reviewedBy $p }
+    return { $r.slug as review, $c.slug as claim, $r.reason as reason,
+             $p.name as reviewer, $r.verdict as verdict, $r.occurred as occurred }
+    order { occurred asc, review asc }
+}
+
+query decisions() @description("List the decisions following each review.") {
+    match { $d: Decision $d followsReview $r $d decidedBy $p }
+    return { $d.slug as decision, $r.slug as review, $p.name as person,
+             $d.rationale as rationale, $d.occurred as occurred }
+    order { occurred asc, decision asc }
+}
