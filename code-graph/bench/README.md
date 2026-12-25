@@ -31,6 +31,8 @@ edge probe; on 0.15, `impact` from a hub on VS Code exceeds any memory limit.
 Every `omnigraph` call runs with its own `OMNIGRAPH_HOME` under `work/`.
 The agent-cost benchmark also needs a signed-in `claude` (Claude Code), uv, and
 the other tools installed as the execution-recall benchmark installed them.
+Empryo's execution-recall row needs a checkout of its source and macOS's
+`sandbox-exec`, which blocks its network.
 
 ## PR diff
 
@@ -114,6 +116,22 @@ home, telemetry off and no model keys: codegraph 1.6.2 (calls and instantiations
 codebase-memory-mcp 0.12.1, GitNexus 1.6.12, Graphify 0.9.102 (calls,
 AST only) and code-review-graph 2.3.9.
 
+Empryo is a coding harness whose repo map stores a call graph. It prints no
+graph, so `empryo.ts` runs its repo map as its own worker does and writes the
+`calls` table, what its `getCallers` and `getCallees` return and its
+`soul_analyze` tool reads. It ran from source, version 2.20.25 at commit
+`6ae6e5a`, on its own copy with a scratch home and no network:
+
+```bash
+(cd EMPRYO_SRC && bun install --frozen-lockfile --ignore-scripts)
+env -i HOME=SCRATCH PATH="$PATH" DO_NOT_TRACK=1 \
+  sandbox-exec -p '(version 1)(allow default)(deny network-outbound (remote ip))' \
+  bun code-graph/bench/empryo.ts EMPRYO_SRC COPY work/raw/empryo.tsv
+python3 code-graph/bench/tools.py REFERENCE.json empryo work/raw/empryo.tsv work/raw/empryo.json
+```
+
+Below, "the tools" means the other five.
+
 Results, `results/recall.json`:
 
 | Graph | All 917 | Functions and methods (768) | Constructors (56) | Getters and setters (93) |
@@ -125,6 +143,7 @@ Results, `results/recall.json`:
 | GitNexus | 0.632 | 0.694 | 0.839 | 0 |
 | codebase-memory-mcp | 0.627 | 0.690 | 0.804 | 0 |
 | code-review-graph | 0.604 | 0.721 | 0 | 0 |
+| Empryo | 0.040 | 0.047 | 0.018 | 0 |
 
 Omnigraph's row is every `References` edge, what `referrers` returns and
 `impact` follows. Adding a second read, `implementers`, which follows a call
@@ -138,6 +157,18 @@ methods, where Omnigraph's call edges find 0.865 and its references 0.882.
 Getter calls are property reads: only a graph of references contains them. A
 graph of every reference also holds more edges than a call graph, and this
 benchmark does not count the edges the tests never ran.
+
+Empryo's call graph serves its ranking of files, and two of its rules leave
+out almost every executed call. It records a call only to a name the
+caller's file imports, so no call within one file is recorded: 414 of the
+917. And only symbols it marks as functions or methods make calls, while
+hono writes most functions as arrows assigned to a `const`, which it marks
+as variables: 390 more. Of the rest, 48 call a name the caller's file does
+not import, such as a method, 27 come from definitions it has no symbol for,
+and one calls an imported function with the caller's own name, which it
+skips. Its `navigate` tool also finds references and call hierarchies when
+asked, through a language server or ts-morph, the TypeScript compiler API.
+Those answers are not stored, so they are outside this benchmark.
 
 ### Where the difference comes from
 
@@ -169,7 +200,8 @@ the calls to a shared class-member name each tool missed, it recorded 14 to
 
 The tools find 23 executed calls Omnigraph lacks, 13 of them codegraph's.
 Most are calls dispatched to an override, which matching by name catches by
-linking every method of that name.
+linking every method of that name. Empryo finds one of the 23, which
+codegraph also finds.
 
 The compiler reference misses 100 executed calls, about one in nine. 47 are
 function values called indirectly: a function passed as an argument, stored
@@ -193,7 +225,8 @@ agent spends with it: the tokens, time and turns Claude Code 2.1.267 takes to
 answer a question about hono's code structure, and whether the answer is
 right. Seven arms get the same model (Sonnet 5.5), the same questions and the
 same read and search tools: no code graph, Omnigraph with this cookbook's
-graph, and the five tools of the execution-recall benchmark.
+graph, and the five tools of the execution-recall benchmark other than
+Empryo.
 
 Each tool is set up by its own Claude Code installer: its MCP server, the
 instructions it writes into CLAUDE.md, its skills, subagents and hooks. An

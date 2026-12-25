@@ -213,21 +213,26 @@ is the share of them each graph contains:
 | GitNexus 1.6.12 | 0.632 | 0.694 | 0.322 |
 | codebase-memory-mcp 0.12.1 | 0.627 | 0.690 | 0.221 |
 | code-review-graph 2.3.9 | 0.604 | 0.721 | 0.387 |
+| Empryo 2.20.25 | 0.040 | 0.047 | 0.000 |
 
 Omnigraph's row counts every reference, which is what `referrers` returns.
 Its `Calls` edges alone, what `callers` returns and what the other tools'
-call graphs hold, give 0.778, so about half of its lead over the tools comes
-from recording references: a getter runs when a property is read, and a
-function passed as a value runs when the code it was passed to calls it. The
-rest is resolution.
-On calls to top-level functions and uniquely named ones, the name-matching
-tools come within two to four points of Omnigraph's call edges; they fall
-behind on method calls and on names several definitions share, which need the
-receiver's type. The benchmark measures recall only, on one repository.
+call graphs hold, give 0.778, so about half of its lead over the first five
+tools comes from recording references: a getter runs when a property is read,
+and a function passed as a value runs when the code it was passed to calls it.
+The rest is resolution.
+On calls to top-level functions and uniquely named ones, those five
+name-matching tools come within two to four points of Omnigraph's call edges;
+they fall behind on method calls and on names several definitions share, which
+need the receiver's type. Empryo's call graph serves its ranking of files: it
+records a call only to a name the caller's file imports, and only from symbols
+it marks as functions or methods, so it leaves out calls within a file and
+calls from the `const` arrow functions most of hono is written as. The
+benchmark measures recall only, on one repository.
 
 **Agent cost.** Claude Code with Sonnet 5.5 answered eight code-structure
 questions about hono three times in each of seven arms: no code graph,
-Omnigraph through `cg`, and the five tools above, each set up by its own
+Omnigraph through `cg`, and the first five tools above, each set up by its own
 Claude Code installer. Each arm ran beside a no-graph arm in the same window
 and is compared with it question by question (geometric mean of the ratio of
 medians):
