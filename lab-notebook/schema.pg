@@ -105,38 +105,74 @@ edge FromArtifact: Observation -> Artifact @card(1..1)
 edge ReportsClaim: Document -> Claim { @key(@src, @dst) }
 edge ReferencesWork: Document -> Artifact { @key(@src, @dst) }
 
-// An accession identifies an archive record. A revision pins its content.
-node Sequence {
+// An accession belongs to an authority. The same record may have separate
+// metadata and sequence histories. A reference alone needs neither history.
+node BiologicalRecord
+    @instruction("Resolve provider and accession before registering. Preserve retired IDs and keep aliases separate.")
+{
     slug: String @key
-    name: String
-    alphabet: enum(dna, rna, protein)
-    topology: enum(linear, circular, unknown)
     provider: String
     accession: String
     @unique(provider, accession)
 }
 
-node SequenceRevision {
+node RecordEdition {
     slug: String @key
-    symbols: I64
-    @range(symbols, 1..)
+    label: String?
 }
-edge RevisionOf: SequenceRevision -> Sequence @card(1..1) {
-    version: I64
+edge EditionOf: RecordEdition -> BiologicalRecord @card(1..1) {
+    version: String @description("Source version or release identifier, scoped to the record.")
+    @key(@src, @dst)
     @unique(@dst, version)
 }
-edge ArchivedIn: SequenceRevision -> Artifact @card(1..1) {
+edge EditionSource: RecordEdition -> Artifact @card(1..) {
     locator: String
+    @key(@src, @dst, locator)
 }
 
-// A gene, transcript or structure can refer to several archive revisions.
-node BiologicalRecord {
+// Record identity is independent of the lab's curated interpretation.
+node BiologicalEntity
+    @instruction("Reuse a lab identity only after reconciliation. A common label, reference or sequence does not establish identity.")
+{
     slug: String @key
-    kind: enum(organism, gene, transcript, protein, plasmid, assembly, structure)
-    name: String
-    uri: String @unique
+    kind: enum(taxon, organism, gene, transcript, protein, isoform, plasmid, assembly, structure, chemical)
 }
-edge DescribesRevision: BiologicalRecord -> SequenceRevision { @key(@src, @dst) }
+edge Identifies: RecordEdition -> BiologicalEntity { @key(@src, @dst) }
+
+// One reported relationship can acquire several isoform links. Its source
+// slot stays stable when a partial export gains a missing qualifier.
+node RecordMapping {
+    slug: String @key
+    role: enum(reference, alternate, replaces, parent)
+}
+edge ReportedIn: RecordMapping -> RecordEdition @card(1..1) {
+    slot: String @description("Stable link identifier within the edition, independent of optional qualifiers.")
+    @key(@src, @dst)
+    @unique(@dst, slot)
+}
+edge TargetsRecord: RecordMapping -> BiologicalRecord @card(1..1) {
+    version: String?
+    @key(@src, @dst)
+}
+edge ForIsoform: RecordMapping -> BiologicalRecord { @key(@src, @dst) }
+
+node SequenceRevision {
+    slug: String @key
+    alphabet: enum(dna, rna, protein)
+    topology: enum(linear, circular, unknown)
+    symbols: I64?
+    @range(symbols, 1..)
+}
+edge RevisionOf: SequenceRevision -> BiologicalRecord @card(1..1) {
+    version: I64
+    @key(@src, @dst)
+    @unique(@dst, version)
+}
+edge ArchivedIn: SequenceRevision -> Artifact @card(1..) {
+    locator: String
+    @key(@src, @dst, locator)
+}
+edge DescribesRevision: RecordEdition -> SequenceRevision { @key(@src, @dst) }
 edge RepresentsRevision: Material -> SequenceRevision { @key(@src, @dst) }
 
 // An annotation is a claim with a target. It inherits citations and review.

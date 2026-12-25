@@ -40,9 +40,15 @@ graph LR
   Review -- made by --> Person
   Decision -- follows --> Review
   Decision -- made by --> Person
-  SequenceRevision -- revision of --> Sequence
+  SequenceRevision -- revision of --> BiologicalRecord
   SequenceRevision -- archived in --> Artifact
-  BiologicalRecord -- describes --> SequenceRevision
+  RecordEdition -- edition of --> BiologicalRecord
+  RecordEdition -- sourced from --> Artifact
+  RecordEdition -- describes --> SequenceRevision
+  RecordEdition -- identifies --> BiologicalEntity
+  RecordMapping -- reported in --> RecordEdition
+  RecordMapping -- targets --> BiologicalRecord
+  RecordMapping -- for isoform --> BiologicalRecord
   Material -- represents --> SequenceRevision
   Claim -- annotates --> SequenceRevision
   Analysis -- analyzed --> SequenceRevision
@@ -51,7 +57,8 @@ graph LR
 
 | Area | Types | Holds |
 |---|---|---|
-| Sequence archive | `Sequence`, `SequenceRevision`, `BiologicalRecord` | Accessions, versions and links to biological records |
+| Archive | `BiologicalRecord`, `RecordEdition`, `SequenceRevision` | Accessions with independent metadata and sequence histories |
+| Reconciliation | `BiologicalEntity`, `RecordMapping` | Lab identities and the links each source reports |
 | Analysis | `Analysis` | Software release, time, input revisions and output files |
 | Investigation | `Project`, `Experiment`, `Person`, `Instrument` | Questions, contributors and equipment |
 | Notebook | `Document`, `Artifact` | Authored entries and external file revisions |
@@ -64,6 +71,10 @@ graph LR
 Each observation points to one experiment and one source revision. A row
 locator distinguishes findings in the same file. A citation records what
 the author relied on. A reviewer still judges whether it supports the claim.
+
+Two archive editions can describe the same sequence revision. The lab decides
+which editions refer to the same entity. An archive cross-reference alone
+never merges two identities.
 
 An annotation links a claim to an exact sequence revision. A newer revision
 does not inherit it. File references can point to individual records in a
@@ -88,7 +99,7 @@ Check agent diffs for inventory edits before merging.
 
 | Kind | Workflow | What it does | Stored queries |
 |---|---|---|---|
-| Capture | Catalogue an accession | Resolve the archive ID and add a revision with its source locator. | `sequence_by_accession`, `register_sequence`, `record_sequence_revision`, `sequence_revisions` |
+| Capture | Catalogue an accession | Resolve the archive ID and add a revision with its source locator. | `record_by_accession`, `register_biological_record`, `record_sequence_revision`, `sequence_revisions` |
 | Capture | Index a completed analysis | Register the software release and all input revisions and output files. | `record_analysis`, `add_analysis_input`, `add_analysis_output` |
 | Maintain | Recheck annotations | When a revision changes, compare its feature claims and propose each supported citation for review. | `sequence_features`, `evidence`, `record_annotation`, `reviews` |
 | Maintain | Audit a report | Trace output files to their inputs and find claims citing observations from those files. | `sequence_provenance`, `sequence_analysis_history`, `source_impact` |
@@ -114,7 +125,7 @@ prior messages. Bring your own agent with access to the Omnigraph CLI.
 
 | Source | Examples | Feeds |
 |---|---|---|
-| Archive export | UniProtKB accession and sequence version | `Sequence`, `SequenceRevision`, `Artifact` |
+| Archive export | UniProtKB accession and sequence version | `BiologicalRecord`, `SequenceRevision`, `Artifact` |
 | Notebook entry | Benchling Notebook | `Experiment`, `Claim` |
 | Measurement export | Excel or instrument CSV | `Artifact`, `Observation` |
 | Inventory export | Benchling Inventory | `Sample`, `Container`, `Location` |
@@ -135,7 +146,7 @@ recover the cited revision. No connectors or automatic sync are included.
 ## Sample data
 
 The fictional camera comparison and archive audit share a notebook with
-30 records and 39 links. The audit flags a missing label on the first of
+35 records and 49 links. The audit flags a missing label on the first of
 two sequence revisions.
 
 - Camera B's reading affects the caption and the scale comparison.

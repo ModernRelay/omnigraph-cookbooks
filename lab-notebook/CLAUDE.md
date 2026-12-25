@@ -116,16 +116,24 @@ reconciliation. The schema does not enforce nonnegative totals or immutable
 history. The branch policy limits where agents write, not which types they
 can change there. A reviewer must enforce these conventions.
 
-## Audit sequence metadata
+## Reconcile archive records
 
 Use the lab_read helper above. The seed contains fictional records and
 locators only. Preserve the archive's namespace, accession spelling and
 sequence version. An entry metadata update may leave its sequence unchanged.
 
 ```sh
-lab_read sequences '{}'
-lab_read sequence_by_accession '{"provider":"Demo","accession":"A1"}'
-lab_read sequence_revisions '{"sequence":"atlas"}'
+lab_read record_by_accession '{"provider":"Demo","accession":"A1"}'
+lab_read record_editions '{"record":"atlas"}'
+lab_read edition_entities '{"edition":"atlas-e8"}'
+lab_read entity_records '{"entity":"atlas-protein"}'
+lab_read record_mappings '{"edition":"atlas-e8"}'
+lab_read referring_editions '{"record":"transcript"}'
+lab_read resolved_mappings '{"edition":"atlas-e8"}'
+lab_read mapping_isoforms '{"mapping":"tx-link"}'
+lab_read edition_sequences '{"edition":"atlas-e8"}'
+lab_read sequence_revisions '{"record":"atlas"}'
+lab_read invalid_sequence_versions '{}'
 lab_read sequence_references '{"revision":"atlas-1"}'
 lab_read sequence_features '{"revision":"atlas-1"}'
 lab_read evidence '{"claim":"missing-label"}'
@@ -137,31 +145,83 @@ lab_read source_impact '{"artifact":"audit-file"}'
 
 On an agent branch use the [registry mutations](queries/registry.gq).
 
-1. Resolve the archive ID before register_sequence. Register the source
-   export once with record_artifact. Use record_sequence_revision with a
-   fresh slug, integer version, symbol count and locator within that file.
-   The archive owns the content. Verify lengths and locators externally.
-2. Use register_biological_record and describe_revision to cite external
-   authorities. Use link_material_revision only when the material record
-   establishes the link. A revision can have no physical counterpart.
-3. For an existing report use record_analysis with the first input and
+1. Resolve the provider and accession with record_by_accession. Reuse its
+   slug or call register_biological_record once. A cited accession can be a
+   stub. Never equate records on the strength of a shared name or number.
+2. Register the immutable export with record_artifact. Use record_edition
+   for its metadata version and source locator. Supply the issuer's version
+   as text. For an unversioned feed use an explicit capture identifier.
+   Use add_edition_source for a second copy. Check labels and links agree
+   before treating copies as the same edition.
+3. Use record_sequence_revision for the archive's positive integer sequence
+   version. Omit symbols if the source gives no length. Use add_revision_source
+   for another location. Both history reads return one row per location.
+   Connect each edition to the revisions it names with describe_revision.
+   No ordering of metadata labels implies the latest sequence.
+4. Use record_mapping for a link the edition actually reports. The source
+   points to the target. A primary entry lists an `alternate`, a successor
+   `replaces` a predecessor, a child names its `parent`, and a `reference`
+   cites a record. Preserve multiple successors and conflicting parent
+   assignments in their respective editions. Only supply a target version
+   if reported. Compare record_mappings to resolved_mappings to find links
+   with no matching local edition. Use link_isoform only for explicit IDs.
+5. A researcher reconciles editions with register_entity and identify_entity.
+   Several editions may describe one entity and several entities may share
+   a sequence. A mapping never implies identity. Verify entity kinds,
+   historical changes and any disputed assignments before merging.
+6. Use link_material_revision only when the source establishes the link.
+   A revision can have no physical counterpart.
+7. For an existing report use record_analysis with the first input and
    output, then add_analysis_input and add_analysis_output on that branch.
    Verify the entire set before merging. A report lists dependencies at
    analysis level. It does not imply each input affected each observation.
-4. Use record_annotation with a cited claim and the archive's feature
+8. Use record_annotation with a cited claim and the archive's feature
    locator. Check its evidence and use record_review for the judgment.
    For an output correction, follow source_impact to claims and use
    affected_decisions on each returned observation. Check affected_documents
    per claim. Check direct annotations separately via sequence_features.
-5. Reject edits that rewrite an old version. Version uniqueness is enforced
-   within an accession. Immutability and review of external metadata are
-   conventions. No sequence computation or archive sync runs here.
+9. Run invalid_sequence_versions before merging. Reject edits that
+   rewrite an old version. Version uniqueness is enforced within an accession.
+   Immutability and review of external metadata are conventions.
+   No sequence computation or archive sync runs here.
 
-For large imports, load bounded batches onto one proposal branch. Keep each
-revision with both mandatory links. Register shared files first or include
-them in the first batch. Compare the complete accession set and revision
-counts with the export before review. Each batch publishes separately.
-After a refusal inspect the receipt and branch before resuming.
+### Identity and replay
+
+Resolve keys before creating nodes. Reuse the seed's short slugs when they
+exist. For new imports, derive slugs from the following tuples using compact
+UTF-8 JSON arrays with a type tag first. Preserve case and punctuation.
+
+| Type tag | Remaining tuple elements |
+|---|---|
+| BiologicalRecord | provider, accession |
+| RecordEdition | record slug, source version string |
+| SequenceRevision | record slug, sequence version integer |
+| RecordMapping | edition slug, source slot |
+
+Prefer an immutable link ID for the slot. Otherwise use the source's stable
+coordinate, such as a chain within a structure, or the relationship and
+target accession when unique in that edition. A row number in a reordered
+export and an optional isoform are unstable keys. If the source supplies no
+way to distinguish two links, stop for review. Never synthesize an isoform
+to fill a gap. Adding a qualifier is a separate write.
+
+Use bounded batches on a proposal branch. Load records, entities and files
+first, then revisions, editions and mappings. Write each node with its
+required outgoing edges. Keep each source locator. Compare full key sets,
+both version histories and links against the export. Inspect the diff for
+lost qualifiers, rewritten labels, incorrect roles and circular replacements.
+Each batch publishes separately. Inspect the receipt after a refusal.
+
+### Earlier draft graphs
+
+The earlier PR used Sequence plus a separate BiologicalRecord URI. This
+schema changes keys and endpoints and needs a fresh graph. Keep the original
+graph. Export it and reconcile provider/accession pairs with the source
+archive. Move alphabet and topology to each known sequence revision.
+Recover the metadata editions and their locators before attaching the old
+record links. Leave ambiguous identities unresolved. Verify both histories,
+citations and analysis provenance on the new graph before switching readers.
+Never point a live cluster apply at the draft as an in-place upgrade.
 
 ## Explore a snapshot
 

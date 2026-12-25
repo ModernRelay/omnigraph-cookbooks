@@ -23,10 +23,18 @@ The source locators illustrate rows in a lab export. No file is required.
 | reviews | caption | check (revise) |
 | affected_decisions | cam-b | hold via caption and check |
 | affected_decisions | cam-a | none |
-| sequences | none | atlas |
-| sequence_by_accession | Demo, A1 | atlas |
+| record_by_accession | Demo, A1 | atlas |
+| record_editions | atlas | editions 7 and 8 of the same record |
+| entity_records | atlas-protein | Demo A1 editions 7 and 8 |
+| edition_entities | atlas-e8 | atlas-protein |
+| edition_sequences | atlas-e8 | atlas-1 |
+| record_mappings | atlas-e8 | tx-link refers to transcript version 2 |
+| referring_editions | transcript | atlas-e8 via tx-link |
+| resolved_mappings | atlas-e8 | none, transcript version 2 is external |
+| mapping_isoforms | tx-link | Demo A1-1 |
+| invalid_sequence_versions | none | none |
 | sequence_revisions | atlas | atlas-1 (100 symbols), atlas-2 (101 symbols) |
-| sequence_references | atlas-1 | entry |
+| sequence_references | atlas-1 | atlas-e7 and atlas-e8 |
 | sequence_features | atlas-1 | missing-label at feature=F1 |
 | sequence_features | atlas-2 | none |
 | sequence_experiments | atlas-1 | none, no physical lot registered |

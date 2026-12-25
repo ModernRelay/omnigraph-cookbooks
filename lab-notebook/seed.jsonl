@@ -16,18 +16,23 @@
 {"type":"StockEvent","data":{"slug":"received","delta":4,"reason":"Received","occurred":"2026-10-01T10:00:00Z"}}
 {"type":"Review","data":{"slug":"check","verdict":"revise","reason":"The caption disagrees with row 3.","occurred":"2026-10-03T10:00:00Z"}}
 {"type":"Decision","data":{"slug":"hold","rationale":"Hold the figure for correction.","occurred":"2026-10-04T10:00:00Z"}}
-{"type":"Sequence","data":{"slug":"atlas","name":"Atlas archive example","provider":"Demo","accession":"A1","alphabet":"protein","topology":"linear"}}
+{"type":"BiologicalRecord","data":{"slug":"atlas","provider":"Demo","accession":"A1"}}
 {"type":"Artifact","data":{"slug":"catalog","uri":"archive/atlas/catalog-v1.tsv"}}
 {"type":"Artifact","data":{"slug":"audit-file","uri":"archive/atlas/check-v1.tsv"}}
-{"type":"SequenceRevision","data":{"slug":"atlas-1","symbols":100}}
-{"type":"SequenceRevision","data":{"slug":"atlas-2","symbols":101}}
-{"type":"BiologicalRecord","data":{"slug":"entry","kind":"protein","name":"Atlas","uri":"archive/atlas/entry"}}
+{"type":"SequenceRevision","data":{"slug":"atlas-1","symbols":100,"alphabet":"protein","topology":"linear"}}
+{"type":"SequenceRevision","data":{"slug":"atlas-2","symbols":101,"alphabet":"protein","topology":"linear"}}
+{"type":"BiologicalEntity","data":{"slug":"atlas-protein","kind":"protein"}}
 {"type":"Analysis","data":{"slug":"audit","software":"Catalog audit","release":"1","occurred":"2026-10-04T10:00:00Z"}}
 {"type":"Experiment","data":{"slug":"catalog-check","question":"Which archive record is missing a label?"}}
 {"type":"Observation","data":{"slug":"blank","finding":"The feature label is blank.","locator":"row=2"}}
 {"type":"Claim","data":{"slug":"missing-label","statement":"The archive needs a label correction."}}
 {"type":"Artifact","data":{"slug":"revised","uri":"archive/calibration/v2/calibration.csv"}}
 {"type":"Observation","data":{"slug":"cam-b-v2","finding":"The corrected line spans 120 pixels on camera B.","locator":"row=3"}}
+{"type":"RecordEdition","data":{"slug":"atlas-e7","label":"Atlas"}}
+{"type":"RecordEdition","data":{"slug":"atlas-e8","label":"Atlas corrected label"}}
+{"type":"BiologicalRecord","data":{"slug":"transcript","provider":"Index","accession":"T1"}}
+{"type":"BiologicalRecord","data":{"slug":"isoform","provider":"Demo","accession":"A1-1"}}
+{"type":"RecordMapping","data":{"slug":"tx-link","role":"reference"}}
 {"edge":"RecordedIn","from":"cam-a","to":"scale","data":{}}
 {"edge":"RecordedIn","from":"cam-b","to":"scale","data":{}}
 {"edge":"Cites","from":"different-scales","to":"cam-a","data":{}}
@@ -56,7 +61,7 @@
 {"edge":"ArchivedIn","from":"atlas-1","to":"catalog","data":{"locator":"row=2"}}
 {"edge":"RevisionOf","from":"atlas-2","to":"atlas","data":{"version":2}}
 {"edge":"ArchivedIn","from":"atlas-2","to":"catalog","data":{"locator":"row=3"}}
-{"edge":"DescribesRevision","from":"entry","to":"atlas-1","data":{}}
+{"edge":"DescribesRevision","from":"atlas-e7","to":"atlas-1","data":{}}
 {"edge":"Analyzed","from":"audit","to":"atlas-1","data":{}}
 {"edge":"Produced","from":"audit","to":"audit-file","data":{}}
 {"edge":"InProject","from":"catalog-check","to":"optics","data":{}}
@@ -67,3 +72,13 @@
 {"edge":"RecordedIn","from":"cam-b-v2","to":"scale","data":{}}
 {"edge":"FromArtifact","from":"cam-b-v2","to":"revised","data":{}}
 {"edge":"Corrects","from":"cam-b-v2","to":"cam-b","data":{"reason":"The first export included a five-pixel margin."}}
+{"edge":"EditionOf","from":"atlas-e7","to":"atlas","data":{"version":"7"}}
+{"edge":"EditionSource","from":"atlas-e7","to":"catalog","data":{"locator":"entry=7"}}
+{"edge":"Identifies","from":"atlas-e7","to":"atlas-protein","data":{}}
+{"edge":"EditionOf","from":"atlas-e8","to":"atlas","data":{"version":"8"}}
+{"edge":"EditionSource","from":"atlas-e8","to":"catalog","data":{"locator":"entry=8"}}
+{"edge":"Identifies","from":"atlas-e8","to":"atlas-protein","data":{}}
+{"edge":"DescribesRevision","from":"atlas-e8","to":"atlas-1","data":{}}
+{"edge":"ReportedIn","from":"tx-link","to":"atlas-e8","data":{"slot":"Index:T1"}}
+{"edge":"TargetsRecord","from":"tx-link","to":"transcript","data":{"version":"2"}}
+{"edge":"ForIsoform","from":"tx-link","to":"isoform","data":{}}
