@@ -1,0 +1,85 @@
+query register_biological_record($slug: String, $provider: String, $accession: String)
+    @description("Register one authority-scoped accession, even if only known from a citation.") {
+    insert BiologicalRecord { slug: $slug, provider: $provider, accession: $accession }
+}
+
+query record_edition($slug: String, $record: String, $version: String,
+                     $label: String?, $artifact: String, $locator: String)
+    @description("Register one edition with the source label and its exact location.") {
+    insert RecordEdition { slug: $slug, label: $label }
+    insert EditionOf { from: $slug, to: $record, version: $version }
+    insert EditionSource { from: $slug, to: $artifact, locator: $locator }
+}
+
+query register_entity($slug: String, $kind: String)
+    @description("Give a biological entity a lab identity independent of archive accessions.") {
+    insert BiologicalEntity { slug: $slug, kind: $kind }
+}
+
+query identify_entity($edition: String, $entity: String)
+    @description("Record which lab entity this particular edition describes.") {
+    insert Identifies { from: $edition, to: $entity }
+}
+
+query record_mapping($slug: String, $edition: String, $slot: String, $role: String,
+                     $target: String, $version: String?)
+    @description("Record a source-reported link without merging the two identities.") {
+    insert RecordMapping { slug: $slug, role: $role }
+    insert ReportedIn { from: $slug, to: $edition, slot: $slot }
+    insert TargetsRecord { from: $slug, to: $target, version: $version }
+}
+
+query link_isoform($mapping: String, $isoform: String)
+    @description("Attach an explicit isoform accession to a reported mapping.") {
+    insert ForIsoform { from: $mapping, to: $isoform }
+}
+
+query record_sequence_revision($slug: String, $record: String, $version: I64,
+                               $alphabet: String, $topology: String, $symbols: I64?,
+                               $artifact: String, $locator: String)
+    @description("Pin a sequence version to a source file and its locator.") {
+    insert SequenceRevision { slug: $slug, alphabet: $alphabet, topology: $topology, symbols: $symbols }
+    insert RevisionOf { from: $slug, to: $record, version: $version }
+    insert ArchivedIn { from: $slug, to: $artifact, locator: $locator }
+}
+
+query add_revision_source($revision: String, $artifact: String, $locator: String)
+    @description("Locate the same sequence revision in another export.") {
+    insert ArchivedIn { from: $revision, to: $artifact, locator: $locator }
+}
+
+query describe_revision($edition: String, $revision: String)
+    @description("Connect an archive edition to an exact sequence revision.") {
+    insert DescribesRevision { from: $edition, to: $revision }
+}
+
+query link_material_revision($material: String, $revision: String)
+    @description("Identify the sequence revision associated with a registered material.") {
+    insert RepresentsRevision { from: $material, to: $revision }
+}
+
+query record_annotation($claim: String, $revision: String, $category: String, $locator: String)
+    @description("Apply an existing evidence-backed claim to a specific archived feature.") {
+    insert Annotates { from: $claim, to: $revision, category: $category, locator: $locator }
+}
+
+query record_analysis($slug: String, $software: String, $release: String,
+                      $occurred: DateTime, $revision: String, $artifact: String)
+    @description("Record an existing analysis with its first input and output.") {
+    insert Analysis { slug: $slug, software: $software, release: $release, occurred: $occurred }
+    insert Analyzed { from: $slug, to: $revision }
+    insert Produced { from: $slug, to: $artifact }
+}
+
+query add_analysis_input($analysis: String, $revision: String) {
+    insert Analyzed { from: $analysis, to: $revision }
+}
+
+query add_analysis_output($analysis: String, $artifact: String) {
+    insert Produced { from: $analysis, to: $artifact }
+}
+
+query add_edition_source($edition: String, $artifact: String, $locator: String)
+    @description("Locate another copy of the same record edition.") {
+    insert EditionSource { from: $edition, to: $artifact, locator: $locator }
+}

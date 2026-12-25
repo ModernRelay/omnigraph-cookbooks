@@ -18,6 +18,7 @@ workflows agents run and sample data to try them on.
 | [Personal health record](health-record/) | One person's lab results, readings, targets, hypotheses, medication and vaccine doses, with "off target", "overdue" and "incomplete" worked out on every read. | Which results are outside my own targets? |
 | [Code graph](code-graph/) | A repository's definitions and the references between them, resolved by the TypeScript compiler, with one graph state per commit for reviewing pull requests. | Who calls this function? |
 | [Agent operations](agent-ops/) | A control plane for production agents: each run with its prompt revision, trace, outputs and judgments, so you can see whether a prompt change helped. | Did the last change to its instructions make a workflow better? |
+| [Lab notebook](lab-notebook/) | Experiments, observations and claims linked to their sources so a lab can trace the impact of a corrected result. | Which claims cite this observation? |
 
 Each cookbook's README is the page for its use case: the data model, how
 changes are reviewed, the workflows, the tools it takes data from and the
@@ -36,7 +37,7 @@ questions you can ask.
   consistent in it, and whom they tell when something needs a person.
 - **Review on branches.** An agent makes its changes on a branch, and a person
   reads the difference and merges it. company-brain, hardware-program,
-  health-record and agent-ops enforce this: an agent there cannot write the
+  health-record, agent-ops, code-graph and lab-notebook enforce this: an agent there cannot write the
   main record or merge. In the others it is how the workflows are written, and nothing
   enforces it.
 - **Sample data.** A made-up case, described in `seed.md`, that every featured

@@ -1,0 +1,158 @@
+query record_by_accession($provider: String, $accession: String)
+    @description("Resolve an accession within its issuing authority.") {
+    match { $s: BiologicalRecord { provider: $provider, accession: $accession } }
+    return { $s.slug as record }
+}
+
+query record_editions($record: String)
+    @description("Find metadata editions with one row per source location. Version labels sort as text.") {
+    match {
+        $r: BiologicalRecord { slug: $record }
+        $e $v:editionOf $r
+        $e $l:editionSource $a
+    }
+    return { $e.slug as edition, $v.version as version, $e.label as label,
+             $a.uri as uri, $l.locator as locator }
+    order { version asc, uri asc, locator asc }
+}
+
+query entity_records($entity: String)
+    @description("Find the exact archive editions reconciled to a lab identity.") {
+    match {
+        $b: BiologicalEntity { slug: $entity }
+        $e identifies $b
+        $e $v:editionOf $r
+    }
+    return { $b.kind as kind, $r.provider as provider, $r.accession as accession,
+             $e.slug as edition, $v.version as version, $e.label as label }
+    order { provider asc, accession asc, version asc }
+}
+
+query record_mappings($edition: String)
+    @description("Inspect the reported targets of one edition. Each source slot appears once.") {
+    match {
+        $e: RecordEdition { slug: $edition }
+        $m $l:reportedIn $e
+        $m $t:targetsRecord $r
+    }
+    return { $m.slug as mapping, $m.role as role, $l.slot as slot,
+             $r.slug as target, $t.version as version }
+    order { slot asc }
+}
+
+query referring_editions($record: String)
+    @description("Find incoming links including successors of a replaced accession and uses of an alias.") {
+    match {
+        $r: BiologicalRecord { slug: $record }
+        $m $t:targetsRecord $r
+        $m reportedIn $e
+        $e editionOf $source
+    }
+    return { $source.slug as source, $e.slug as edition, $m.role as role,
+             $m.slug as mapping, $t.version as version }
+    order { edition asc, mapping asc }
+}
+
+query mapping_isoforms($mapping: String)
+    @description("List explicit isoforms. An empty result leaves isoform identity unspecified.") {
+    match { $m: RecordMapping { slug: $mapping } $m forIsoform $r }
+    return { $r.slug as record, $r.provider as provider, $r.accession as accession }
+    order { record asc }
+}
+
+query sequence_revisions($record: String)
+    @description("Find every source location for each sequence version of an accession.") {
+    match {
+        $s: BiologicalRecord { slug: $record }
+        $r $v:revisionOf $s
+        $r $l:archivedIn $a
+    }
+    return { $r.slug as revision, $v.version as version, $r.symbols as symbols,
+             $r.alphabet as alphabet, $r.topology as topology, $a.uri as uri, $l.locator as locator }
+    order { version asc, uri asc, locator asc }
+}
+
+query sequence_references($revision: String)
+    @description("Find record editions that explicitly describe a revision.") {
+    match {
+        $r: SequenceRevision { slug: $revision }
+        $e describesRevision $r
+        $e $v:editionOf $b
+    }
+    return { $b.slug as record, $e.slug as edition, $v.version as version, $e.label as label }
+    order { record asc, version asc }
+}
+
+query sequence_features($revision: String)
+    @description("Inspect feature annotations with their claim IDs for evidence and review.") {
+    match { $r: SequenceRevision { slug: $revision } $c $f:annotates $r }
+    return { $c.slug as claim, $c.statement as statement, $f.category as category, $f.locator as locator }
+    order { claim asc, category asc, locator asc }
+}
+
+query sequence_experiments($revision: String)
+    @description("Trace a revision through registered materials and physical lots to experiments.") {
+    match {
+        $r: SequenceRevision { slug: $revision }
+        $m representsRevision $r
+        $s instanceOf $m
+        $e usedSample $s
+    }
+    return { $m.slug as material, $s.slug as sample, $e.slug as experiment }
+    order { material asc, sample asc, experiment asc }
+}
+
+query sequence_analysis_history($revision: String)
+    @description("Identify outputs and software releases for analyses using a revision.") {
+    match { $r: SequenceRevision { slug: $revision } $a analyzed $r $a produced $o }
+    return { $a.slug as analysis, $a.software as software, $a.release as release,
+             $a.occurred as occurred, $o.slug as artifact, $o.uri as uri }
+    order { occurred asc, analysis asc, artifact asc }
+}
+
+query sequence_provenance($artifact: String)
+    @description("Trace an analysis output back to every input revision and archive accession.") {
+    match {
+        $o: Artifact { slug: $artifact }
+        $a produced $o
+        $a analyzed $r
+        $r $v:revisionOf $s
+    }
+    return { $a.slug as analysis, $r.slug as revision, $s.provider as provider,
+             $s.accession as accession, $v.version as version }
+    order { analysis asc, revision asc }
+}
+
+query edition_entities($edition: String)
+    @description("Find the curated lab identities for a specific edition.") {
+    match { $e: RecordEdition { slug: $edition } $e identifies $b }
+    return { $b.slug as entity, $b.kind as kind }
+    order { entity asc }
+}
+
+query edition_sequences($edition: String)
+    @description("Find the sequence revisions cited by a specific metadata edition.") {
+    match { $e: RecordEdition { slug: $edition } $e describesRevision $r $r $v:revisionOf $b }
+    return { $r.slug as revision, $b.slug as record, $v.version as version }
+    order { record asc, version asc }
+}
+
+query invalid_sequence_versions()
+    @description("Flag nonpositive sequence version numbers before merging.") {
+    match { $r: SequenceRevision $r $v:revisionOf $b $v.version < 1 }
+    return { $r.slug as revision, $b.slug as record, $v.version as version }
+    order { revision asc }
+}
+
+query resolved_mappings($edition: String)
+    @description("Resolve versioned links to matching editions. Unversioned links never default to the newest edition.") {
+    match {
+        $e: RecordEdition { slug: $edition }
+        $m reportedIn $e
+        $m $t:targetsRecord $r
+        $other $v:editionOf $r
+        $t.version = $v.version
+    }
+    return { $m.slug as mapping, $other.slug as target_edition }
+    order { mapping asc }
+}

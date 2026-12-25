@@ -42,9 +42,10 @@ COOKBOOKS = {
     "health-record": ("health", "latest_results"),
     "agent-ops": ("agents", "workflows"),
     "code-graph": ("code", "most_referenced"),
+    "lab-notebook": ("lab", "experiments"),
 }
 # Cookbooks whose policy lets act-agent write only on unprotected branches.
-BRANCH_ONLY_AGENTS = {"company-brain", "hardware-program", "health-record", "agent-ops", "code-graph"}
+BRANCH_ONLY_AGENTS = {"company-brain", "hardware-program", "health-record", "agent-ops", "code-graph", "lab-notebook"}
 # act-executor has a role only in agent-ops; elsewhere its token authorizes nothing.
 ACTORS = ("act-admin", "act-writer", "act-reader", "act-agent", "act-executor")
 TOKENS = {actor: f"cookbook-test-{actor}" for actor in ACTORS}
@@ -256,6 +257,8 @@ def qualify(name, graph, stored_query, workspace, env):
                 health_record_journey(env)
             if name == "agent-ops":
                 agent_ops_journey(env)
+            if name == "lab-notebook":
+                lab_notebook_journey(env)
             if name == "code-graph":
                 code_graph_journey(env)
             assert process.poll() is None
@@ -448,6 +451,253 @@ def health_record_journey(env):
     assert "@card violation" in again.stdout + again.stderr, (again.stdout, again.stderr)
     doses = rows("disease_doses", params={"disease": "cond-hepatitis-b"})
     assert [row["i.vaccine"] for row in doses] == ["Hepatitis B"] * 3, doses
+
+
+def check_archive_identity(env, read, agent, draft):
+    assert read("record_by_accession", *draft, provider="Other", accession="A1") == [{"record": "other"}]
+    assert read("edition_entities", *draft, edition="other-e1") == [{"entity": "other-gene", "kind": "gene"}]
+    assert len(read("record_editions", *draft, record="other")) == 2
+    assert len(read("sequence_revisions", *draft, record="other")) == 2
+
+    def registry_write(name, params, ok=True):
+        return run(env, "mutate", name, *agent, *draft, "--params", json.dumps(params), "--json", ok=ok)
+
+    for version in ("2", "3"):
+        registry_write("record_edition", dict(slug="tx-" + version, record="transcript", version=version,
+                                               artifact="catalog", locator="entry=" + version))
+
+    # The archive can report several successors and change parents across editions.
+    for edition, role, target in [
+        ("tx-2", "parent", "atlas"), ("tx-3", "parent", "other"),
+        ("other-e1", "replaces", "isoform"), ("atlas-e8", "replaces", "isoform"),
+        ("atlas-e7", "alternate", "isoform"),
+    ]:
+        registry_write("record_mapping", dict(slug="history-" + edition, edition=edition,
+                                               slot="history", role=role, target=target))
+    assert [read("record_mappings", *draft, edition=e)[0]["target"] for e in ("tx-2", "tx-3")] == ["atlas", "other"]
+    history = read("referring_editions", *draft, record="isoform")
+    assert [r["role"] for r in history] == ["alternate", "replaces", "replaces"]
+    assert {r["source"] for r in history if r["role"] == "replaces"} == {"atlas", "other"}
+
+    # Missing qualifiers can be supplied later without duplicating a source link.
+    link = dict(slug="link", edition="other-e1", slot="source-link", role="reference", target="transcript")
+    registry_write("record_mapping", link)
+    assert read("mapping_isoforms", *draft, mapping="link") == []
+    # Two local editions exist. The seed link names one and the new link names neither.
+    assert read("resolved_mappings", *draft, edition="atlas-e8") == [
+        {"mapping": "tx-link", "target_edition": "tx-2"}
+    ]
+    assert read("resolved_mappings", *draft, edition="other-e1") == []
+    registry_write("register_biological_record", dict(slug="isoform-b", provider="Demo", accession="A1-2"))
+    for isoform in ("isoform", "isoform-b"):
+        registry_write("link_isoform", dict(mapping="link", isoform=isoform))
+    assert len(read("mapping_isoforms", *draft, mapping="link")) == 2
+    assert len(read("record_mappings", *draft, edition="other-e1")) == 2
+    for name, params, reason in [
+        ("record_mapping", dict(link, slug="collision"), "unique"),
+        ("record_mapping", dict(link, target="atlas"), "@card"),
+        ("register_biological_record", dict(slug="collision", provider="Other", accession="A1"), "unique"),
+        ("record_edition", dict(slug="collision", record="other", version="release-1",
+                                artifact="copy", locator="bad"), "unique"),
+    ]:
+        refused = registry_write(name, params, ok=False)
+        assert reason in (refused.stdout + refused.stderr).lower(), refused
+    assert read("record_mappings", *draft, edition="other-e1")[1]["target"] == "transcript"
+    assert len(read("referring_editions", *draft, record="transcript")) == 2
+    # A missing length has different meaning from an impossible length.
+    revision = dict(slug="length-unknown", record="other", version=2, alphabet="rna",
+                    topology="unknown", artifact="copy", locator="row=10")
+    refused = registry_write("record_sequence_revision", dict(revision, symbols=0), ok=False)
+    assert "range" in (refused.stdout + refused.stderr).lower(), refused
+    registry_write("record_sequence_revision", revision)
+    assert read("sequence_revisions", *draft, record="other")[-1].get("symbols") is None
+    # An explicit second identity sharing an existing sequence stays separate.
+    registry_write("describe_revision", dict(edition="other-e1", revision="atlas-1"))
+    assert len(read("sequence_references", *draft, revision="atlas-1")) == 3
+    assert len(read("entity_records", *draft, entity="atlas-protein")) == 2
+
+
+def lab_notebook_journey(env):
+    """Review a claim that cites observations from two experiments."""
+    agent = ("--target", target("act-agent"), "--graph", "lab")
+    writer = ("--target", target("act-writer"), "--graph", "lab")
+    draft = ("--branch", "review-scale")
+
+    def read(name, *extra, **params):
+        return run(env, "query", name, *agent, *extra, "--params",
+                   json.dumps(params), "--json")["rows"]
+
+    def evidence(*extra):
+        return read("evidence", *extra, claim="repeat")
+
+    assert read("corrections")[0]["replacement"] == "cam-b-v2"
+    assert read("affected_claims", observation="cam-b-v2") == []
+    impact = read("source_impact", artifact="export")
+    assert [(r["observation"], r["claim"]) for r in impact] == [
+        ("cam-a", "different-scales"), ("cam-b", "caption"), ("cam-b", "different-scales")
+    ], impact
+    assert [r["decision"] for r in read("affected_decisions", observation="cam-b")] == ["hold"]
+    assert read("affected_decisions", observation="cam-a") == []
+    assert [r["document"] for r in read("affected_documents", claim="caption")] == ["figure"]
+
+    assert [r["version"] for r in read("sequence_revisions", record="atlas")] == [1, 2]
+    assert [r["claim"] for r in read("sequence_features", revision="atlas-1")] == ["missing-label"]
+    assert read("sequence_features", revision="atlas-2") == []
+    assert [r["revision"] for r in read("sequence_provenance", artifact="audit-file")] == ["atlas-1"]
+    assert [r["edition"] for r in read("sequence_references", revision="atlas-1")] == ["atlas-e7", "atlas-e8"]
+    assert [r["version"] for r in read("record_editions", record="atlas")] == ["7", "8"]
+    assert [r["version"] for r in read("entity_records", entity="atlas-protein")] == ["7", "8"]
+    assert [r["revision"] for r in read("edition_sequences", edition="atlas-e8")] == ["atlas-1"]
+    assert read("invalid_sequence_versions") == []
+    assert read("record_mappings", edition="atlas-e7") == []
+    assert read("resolved_mappings", edition="atlas-e8") == []
+    assert read("record_mappings", edition="atlas-e8")[0]["target"] == "transcript"
+    assert read("mapping_isoforms", mapping="tx-link")[0]["record"] == "isoform"
+
+    run(env, "branch", "create", "review-scale", *agent, "--json")
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "pages").mkdir()
+        (root / "index.html").write_text(
+            '<a href="/genome-gazing/1">A</a><a href="/genome-gazing/2">B</a>')
+        for number, extra in [(1, "<h2>Outcome</h2><p>Pending</p><p>Notes</p>"), (2, "")]:
+            (root / "pages" / f"{number}.html").write_text(
+                f'<link rel="canonical" href="https://conjectures.claude.com/genome-gazing/{number}">'
+                f'<h1>Survey {number}</h1>{extra}<h2>Supporting evidence</h2>'
+                '<h3>Data</h3><p>Limitations</p><h2>References</h2>'
+                '<p>1. “Shared”</p><p>2. Unknown</p><p>3. “Shared”</p>', encoding="utf-8")
+        batch = root / "batch.jsonl"
+        with batch.open("wb") as out:
+            subprocess.run([sys.executable, str(ROOT / "lab-notebook/sources/conjectures.py"),
+                            folder, "--captured", "2026-10-01T00:00:00+00:00"],
+                           stdout=out, check=True)
+        run(env, "load", *agent, *draft, "--mode", "append", "--data", str(batch), "--json")
+        project = json.loads(batch.read_text().splitlines()[0])["data"]["slug"]
+        pubs = read("publications", *draft, project=project)
+        assert [p.get("outcome") for p in pubs] == ["Pending", None]
+        assert all(p["evidence_sections"] == p["limitation_notes"] == 1 for p in pubs)
+        refs = read("publication_references", *draft, publication=pubs[0]["publication"])
+        assert [r.get("title") for r in refs] == ["Shared", None, "Shared"]
+        assert read("title_counts", *draft, project=project) == [{"title": "Shared", "publications": 2}]
+        hits = read("citing_publications", *draft, project=project, title="Shared")
+        assert [r["position"] for r in hits] == [1, 3, 1, 3]
+        assert not read("publications", project=project)
+
+    # Same accession in another archive is independent. A second slug cannot
+    # claim a version that already exists within the first archive.
+    duplicate = dict(slug="collision", record="atlas", version=1, symbols=105, alphabet="rna", topology="unknown",
+                     artifact="catalog", locator="row=4")
+    rejected = run(env, "mutate", "record_sequence_revision", *agent, *draft,
+                   "--params", json.dumps(duplicate), "--json", ok=False)
+    assert "unique" in (rejected.stdout + rejected.stderr).lower(), rejected
+    assert len(read("sequence_revisions", *draft, record="atlas")) == 2
+    uncited = 'query uncited() { insert Claim { slug: "unverified", statement: "Unverified." } }'
+    rejected = run(env, "mutate", "-e", uncited, *agent, *draft, "--json", ok=False)
+    assert "@card violation" in rejected.stdout + rejected.stderr, rejected
+    for query, params in [
+        ("revise_claim", dict(slug="narrower", previous="caption", statement="Only camera B was checked.",
+                              observation="cam-b-v2", reason="Use the corrected export.")),
+        ("register_biological_record", dict(slug="other", provider="Other", accession="A1")),
+        ("record_sequence_revision", dict(duplicate, slug="other-1", record="other")),
+        ("register_entity", dict(slug="other-gene", kind="gene")),
+        ("record_edition", dict(slug="other-e1", record="other", version="release-1",
+                                artifact="catalog", locator="row=4", label="Another record")),
+        ("identify_entity", dict(edition="other-e1", entity="other-gene")),
+        ("describe_revision", dict(edition="other-e1", revision="other-1")),
+        ("record_artifact", dict(slug="copy", uri="archive/second-export.tsv")),
+        ("add_edition_source", dict(edition="other-e1", artifact="copy", locator="row=9")),
+        ("add_revision_source", dict(revision="other-1", artifact="copy", locator="row=9")),
+        ("record_annotation", dict(claim="missing-label", revision="other-1",
+                                   category="metadata", locator="feature=F2")),
+        ("record_material", dict(slug="standard", label="Archive standard")),
+        ("link_material_revision", dict(material="standard", revision="other-1")),
+        ("record_sample", dict(slug="standard-lot", material="standard", container="box", unit="items")),
+        ("link_used_sample", dict(experiment="catalog-check", sample="standard-lot")),
+        ("record_artifact", dict(slug="new-audit", uri="archive/check-v2.tsv")),
+        ("record_analysis", dict(slug="new-check", software="Catalog audit", release="2",
+                                 occurred="2026-10-05T00:00:00Z", revision="other-1", artifact="new-audit")),
+        ("add_analysis_input", dict(analysis="new-check", revision="atlas-2")),
+        ("record_artifact", dict(slug="log", uri="archive/check-v2.log")),
+        ("add_analysis_output", dict(analysis="new-check", artifact="log")),
+        ("record_experiment", dict(slug="repeat-scale", question="Does the reading repeat?")),
+        ("record_artifact", dict(slug="repeat-file", uri="archive/repeat/v1/repeat.csv")),
+        ("record_observation", dict(slug="repeat-b", experiment="repeat-scale",
+                                    finding="125 pixels", artifact="repeat-file", locator="row=2")),
+        ("record_claim", dict(slug="repeat", statement="Camera B agrees across runs.", observation="cam-b")),
+        ("cite_observation", dict(claim="repeat", observation="repeat-b")),
+    ]:
+        run(env, "mutate", query, *agent, *draft, "--params", json.dumps(params), "--json")
+    correction = dict(slug="cam-b-v3", previous="cam-b-v2", experiment="scale",
+                      finding="Rechecked <margin> </script>", artifact="repeat-file",
+                      locator="row=3", reason="New export")
+    run(env, "mutate", "correct_observation", *agent, *draft, "--params",
+        json.dumps(correction), "--json")
+    competing = dict(correction, slug="competing")
+    run(env, "mutate", "correct_observation", *agent, *draft, "--params",
+        json.dumps(competing), "--json", ok=False)
+    assert len(read("corrections")) == 1
+    assert [r["replacement"] for r in read("corrections", *draft)] == ["cam-b-v2", "cam-b-v3"]
+    assert [r["observation"] for r in read("observations", *draft, experiment="scale")] == [
+        "cam-a", "cam-b", "cam-b-v2", "cam-b-v3"
+    ]
+    with tempfile.TemporaryDirectory() as folder:
+        page = Path(folder) / "review.html"
+        subprocess.run([sys.executable, str(ROOT / "lab-notebook/client/explore.py"),
+                        *agent, *draft, str(page)], env=env, check=True, timeout=120)
+        html = page.read_text(encoding="utf-8")
+        assert "Use the corrected export." in html
+        assert "cam-b-v3" in html and "Hold the figure" in html
+        assert "Rechecked <margin>" not in html and html.count("</script>") == 2
+
+    missing = dict(slug="missing-file", experiment="repeat-scale", finding="unverified",
+                   artifact="absent", locator="row=1")
+    run(env, "mutate", "record_observation", *agent, *draft, "--params",
+        json.dumps(missing), "--json", ok=False)
+    assert [r["observation"] for r in read("observations", *draft, experiment="repeat-scale")] == ["repeat-b"]
+    check_archive_identity(env, read, agent, draft)
+    assert [r["experiment"] for r in read("sequence_experiments", *draft, revision="other-1")] == ["catalog-check"]
+    assert [r["artifact"] for r in read("sequence_analysis_history", *draft, revision="other-1")] == ["log", "new-audit"]
+    assert [r["revision"] for r in read("sequence_provenance", *draft, artifact="log")] == ["atlas-2", "other-1"]
+    assert read("record_editions", record="other") == []
+    proposed = evidence(*draft)
+    assert [(r["experiment"], r["observation"]) for r in proposed] == [
+        ("scale", "cam-b"), ("repeat-scale", "repeat-b")
+    ], proposed
+    assert evidence() == []
+    run(env, "branch", "merge", "review-scale", "--into", "main", *writer, "--json")
+    assert evidence() == proposed
+    assert [r["revision"] for r in read("claim_revisions", claim="caption")] == ["narrower"]
+    assert [r["review"] for r in read("reviews", claim="caption")] == ["check"]
+    assert not read("reviews", claim="narrower")
+    assert [r["observation"] for r in read("evidence", claim="narrower")] == ["cam-b-v2"]
+    assert len(read("record_editions", record="other")) == 2
+
+    # Independent branches replay the same source link. Only its qualifiers differ.
+    for side, isoform in [("left", "isoform"), ("right", "isoform-b")]:
+        run(env, "branch", "create", side, *agent, "--json")
+        for name, params in [
+            ("record_mapping", dict(slug="common-link", slot="common", edition="other-e1",
+                                    role="reference", target="transcript")),
+            ("link_isoform", dict(mapping="common-link", isoform=isoform)),
+        ]:
+            run(env, "mutate", name, *agent, "--branch", side, "--params", json.dumps(params), "--json")
+    for side in ("left", "right"):
+        run(env, "branch", "merge", side, "--into", "main", *writer, "--json")
+    assert [r["record"] for r in read("mapping_isoforms", mapping="common-link")] == ["isoform", "isoform-b"]
+    assert len(read("record_mappings", edition="other-e1")) == 3
+
+    # A physical count belongs on main. Keep the receipt and debit together.
+    debit = dict(slug="broken", delta=-1, reason="Cracked slide", sample="slides",
+                 occurred="2026-10-05T10:00:00Z", person="lee")
+    stock = run(env, "query", "inventory", *writer, "--json")
+    assert [r["balance"] for r in stock["rows"]] == [4]
+    args = ("mutate", "record_stock_event", *writer, "--params", json.dumps(debit),
+            "--if-commit", stock["graph_commit_id"], "--json")
+    run(env, *args)
+    stale = run(env, *args, ok=False)
+    assert "precondition" in stale.stdout + stale.stderr, stale
+    assert [r["balance"] for r in read("inventory")] == [3]
+    assert [r["delta"] for r in read("stock_history", sample="slides")] == [4, -1]
 
 
 def agent_ops_journey(env):
