@@ -160,3 +160,35 @@ edge Corrects: Observation -> Observation @card(0..1) {
     reason: String
     @unique(@dst)
 }
+
+// A public statement is attributable without asserting that the lab verified it.
+// One project can collect snapshots from many publications.
+node Publication {
+    slug: String @key
+    url: String
+    captured: DateTime
+    title: String
+    outcome: String?
+    evidence_sections: I64
+    limitation_notes: I64
+    @range(evidence_sections, 0..)
+    @range(limitation_notes, 0..)
+    @unique(url, captured)
+}
+edge CollectedIn: Publication -> Project @card(1..1)
+
+// A numbered reference is local to an edition. Matching titles are leads,
+// never proof of identity. Untitled references still retain their positions.
+node Reference {
+    slug: String @key
+    title: String?
+}
+edge ListedIn: Reference -> Publication @card(1..1) {
+    position: I64
+    @unique(@dst, position)
+}
+
+// Preserve judgments on the wording that was actually reviewed.
+edge Revises: Claim -> Claim @card(0..1) {
+    reason: String
+}

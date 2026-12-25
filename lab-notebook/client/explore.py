@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 
 HERE = Path(__file__).resolve().parent
-READS = ("findings", "corrections", "citations", "reported_claims", "judgments", "decisions")
+READS = ("findings", "corrections", "citations", "reported_claims", "judgments", "decisions", "revisions")
 
 
 def snapshot(target, graph, branch):

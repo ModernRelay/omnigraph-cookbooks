@@ -38,6 +38,12 @@ The source locators illustrate rows in a lab export. No file is required.
 | reported_claims | none | figure reports caption |
 | judgments | none | check requests revision of caption |
 | decisions | none | hold follows check |
+| revisions | none | none |
+| claim_revisions | caption | none |
+| publications | unimported project | none |
+| publication_references | unimported publication | none |
+| title_counts | unimported project | none |
+| citing_publications | unimported project, any title | none |
 
 Camera B has a second export excluding the margin. The reference belongs to the
 figure entry. The count is the sum of events, independent of experiment links.

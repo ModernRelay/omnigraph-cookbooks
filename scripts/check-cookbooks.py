@@ -483,6 +483,34 @@ def lab_notebook_journey(env):
     assert [r["record"] for r in read("sequence_references", revision="atlas-1")] == ["entry"]
 
     run(env, "branch", "create", "review-scale", *agent, "--json")
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "pages").mkdir()
+        (root / "index.html").write_text(
+            '<a href="/genome-gazing/1">A</a><a href="/genome-gazing/2">B</a>')
+        for number, extra in [(1, "<h2>Outcome</h2><p>Pending</p><p>Notes</p>"), (2, "")]:
+            (root / "pages" / f"{number}.html").write_text(
+                f'<link rel="canonical" href="https://conjectures.claude.com/genome-gazing/{number}">'
+                f'<h1>Survey {number}</h1>{extra}<h2>Supporting evidence</h2>'
+                '<h3>Data</h3><p>Limitations</p><h2>References</h2>'
+                '<p>1. “Shared”</p><p>2. Unknown</p><p>3. “Shared”</p>', encoding="utf-8")
+        batch = root / "batch.jsonl"
+        with batch.open("wb") as out:
+            subprocess.run([sys.executable, str(ROOT / "lab-notebook/sources/conjectures.py"),
+                            folder, "--captured", "2026-10-01T00:00:00+00:00"],
+                           stdout=out, check=True)
+        run(env, "load", *agent, *draft, "--mode", "append", "--data", str(batch), "--json")
+        project = json.loads(batch.read_text().splitlines()[0])["data"]["slug"]
+        pubs = read("publications", *draft, project=project)
+        assert [p.get("outcome") for p in pubs] == ["Pending", None]
+        assert all(p["evidence_sections"] == p["limitation_notes"] == 1 for p in pubs)
+        refs = read("publication_references", *draft, publication=pubs[0]["publication"])
+        assert [r.get("title") for r in refs] == ["Shared", None, "Shared"]
+        assert read("title_counts", *draft, project=project) == [{"title": "Shared", "publications": 2}]
+        hits = read("citing_publications", *draft, project=project, title="Shared")
+        assert [r["position"] for r in hits] == [1, 3, 1, 3]
+        assert not read("publications", project=project)
+
     # Same accession in another archive is independent. A second slug cannot
     # claim a version that already exists within the first archive.
     duplicate = dict(slug="collision", sequence="atlas", version=1, symbols=105,
@@ -495,6 +523,8 @@ def lab_notebook_journey(env):
     rejected = run(env, "mutate", "-e", uncited, *agent, *draft, "--json", ok=False)
     assert "@card violation" in rejected.stdout + rejected.stderr, rejected
     for query, params in [
+        ("revise_claim", dict(slug="narrower", previous="caption", statement="Only camera B was checked.",
+                              observation="cam-b-v2", reason="Use the corrected export.")),
         ("register_sequence", dict(slug="other", name="Another record", alphabet="rna",
                                    topology="unknown", provider="Other", accession="A1")),
         ("record_sequence_revision", dict(duplicate, slug="other-1", sequence="other")),
@@ -538,6 +568,7 @@ def lab_notebook_journey(env):
         subprocess.run([sys.executable, str(ROOT / "lab-notebook/client/explore.py"),
                         *agent, *draft, str(page)], env=env, check=True, timeout=120)
         html = page.read_text(encoding="utf-8")
+        assert "Use the corrected export." in html
         assert "cam-b-v3" in html and "Hold the figure" in html
         assert "Rechecked <margin>" not in html and html.count("</script>") == 2
 
@@ -558,6 +589,10 @@ def lab_notebook_journey(env):
     assert evidence() == []
     run(env, "branch", "merge", "review-scale", "--into", "main", *writer, "--json")
     assert evidence() == proposed
+    assert [r["revision"] for r in read("claim_revisions", claim="caption")] == ["narrower"]
+    assert [r["review"] for r in read("reviews", claim="caption")] == ["check"]
+    assert not read("reviews", claim="narrower")
+    assert [r["observation"] for r in read("evidence", claim="narrower")] == ["cam-b-v2"]
     assert len(read("sequences")) == 2
 
     # A physical count belongs on main. Keep the receipt and debit together.

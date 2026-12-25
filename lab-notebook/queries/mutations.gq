@@ -122,3 +122,11 @@ query correct_observation($slug: String, $previous: String, $experiment: String,
     insert FromArtifact { from: $slug, to: $artifact }
     insert Corrects { from: $slug, to: $previous, reason: $reason }
 }
+
+query revise_claim($slug: String, $previous: String, $statement: String,
+                   $observation: String, $reason: String)
+    @description("Propose new wording with its own evidence. Prior reviews remain with the earlier wording.") {
+    insert Claim { slug: $slug, statement: $statement }
+    insert Cites { from: $slug, to: $observation }
+    insert Revises { from: $slug, to: $previous, reason: $reason }
+}

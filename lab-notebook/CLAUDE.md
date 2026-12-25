@@ -186,3 +186,40 @@ Verify that the replacement concerns the same measurement and experiment.
 Check for reused IDs and cycles in the diff before merging. Each observation
 may replace one observation and have one direct successor. The schema does
 not enforce acyclicity or matching experiment IDs.
+
+## Revisit an interpretation
+
+Use revise_claim on a branch with a fresh slug, the previous claim ID,
+new statement, observation ID and reason. Add further evidence with
+cite_observation. Run claim_revisions on the previous ID and compare evidence
+and reviews for both IDs. Each proposal has one predecessor. Several proposals
+can coexist. Check the diff for reused IDs and cycles. A reviewer records a
+fresh judgment on the wording they accept. Reports and decisions remain
+attached to their original records. The explorer links both directions.
+
+## Inspect a publication archive
+
+For a saved [Genome Gazing](https://conjectures.claude.com/genome-gazing)
+capture, put the catalogue in index.html and each linked page in pages/ID.html
+under one directory. Set CAPTURED to the capture time with its UTC offset.
+From this cookbook directory, write to a fresh file and check the exit status
+before loading. The converter makes no network requests.
+
+```sh
+python3 sources/conjectures.py "$ARCHIVE" --captured "$CAPTURED" > batch.jsonl
+head -1 batch.jsonl
+```
+
+The first row gives the Project slug. Load the batch once on an empty scratch
+graph or append a fresh capture on a review branch. Keep source files and the
+batch outside version control. Use publications with project, then
+publication_references with publication. Use title_counts with project and
+citing_publications with project and title to inspect repeated citations.
+The count uses distinct publication URLs. The lookup returns every position.
+
+Each capture has its own project. Compare by URL across captures. The first
+outcome paragraph is a publisher label. Absence means unknown. Evidence and
+limitation counts describe page structure. Only curly-quoted reference titles
+are extracted. Check the numbered original for missing or ambiguous titles.
+Shared text does not establish work identity. This import creates no lab
+observations, claims or reviews and cannot recover unpublished drafts.

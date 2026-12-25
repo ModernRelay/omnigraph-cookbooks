@@ -9,7 +9,8 @@ These are self-contained Omnigraph bundles: schemas, seed data,
 stored queries and applied policies. The only application code is the beads
 cookbook's `ob` client in `beads/client/`, the code-graph cookbook's `cg`
 client in `code-graph/client/` and its seed tools in `code-graph/sources/`,
-the lab notebook’s offline evidence explorer in `lab-notebook/client/`,
+the lab notebook’s offline evidence explorer in `lab-notebook/client/` and
+its catalogue converter in `lab-notebook/sources/`,
 and the local HTTPS gateway
 `scripts/local-tls-gateway.py`. The root
 [README](README.md) is the landing page for the collection.

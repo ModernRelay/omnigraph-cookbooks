@@ -1,0 +1,41 @@
+query publications($project: String) @description("List captured publications and any outcome the publisher reported.") {
+    match { $p: Project { slug: $project } $e collectedIn $p }
+    return { $e.slug as publication, $e.url as url, $e.title as title, $e.captured as captured,
+             $e.outcome as outcome, $e.evidence_sections as evidence_sections,
+             $e.limitation_notes as limitation_notes }
+    order { publication asc }
+}
+
+query publication_references($publication: String) @description("Read the numbered bibliography, including entries whose title was unavailable.") {
+    match { $e: Publication { slug: $publication } $r $l:listedIn $e }
+    return { $l.position as position, $r.title as title }
+    order { position asc }
+}
+
+query title_counts($project: String) @description("Count distinct publication URLs per reference title. Check the originals before linking works.") {
+    match {
+        $p: Project { slug: $project }
+        $e collectedIn $p
+        $r listedIn $e
+        $r.title is not null
+    }
+    return { $r.title as title, count(distinct $e.url) as publications }
+    order { publications desc, title asc }
+}
+
+query citing_publications($project: String, $title: String) @description("Locate each occurrence of a reference title in the collection.") {
+    match {
+        $p: Project { slug: $project }
+        $e collectedIn $p
+        $r: Reference { title: $title }
+        $r $l:listedIn $e
+    }
+    return { $e.slug as publication, $e.url as url, $l.position as position }
+    order { publication asc, position asc }
+}
+
+query claim_revisions($claim: String) @description("Find proposed successors and the reason each author changed the wording.") {
+    match { $old: Claim { slug: $claim } $new $change:revises $old }
+    return { $new.slug as revision, $new.statement as statement, $change.reason as reason }
+    order { revision asc }
+}

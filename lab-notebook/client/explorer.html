@@ -145,6 +145,14 @@ function detail() {
       jump(add(card, 'div'), other.observation, 'Also cites ' + other.observation + ' →');
     const line = add(card, 'div');
     line.className = 'line';
+    for (const r of db.revisions) {
+      if (r.original !== c.claim && r.revision !== c.claim) continue;
+      const prior = r.revision === c.claim;
+      const id = prior ? r.original : r.revision;
+      add(line, 'div', (prior ? 'Revises ' : 'Revised by ') + id + ' · ' + r.reason);
+      for (const ref of db.citations.filter(x => x.claim === id))
+        jump(line, ref.observation, 'Evidence for ' + id + ' · ' + ref.observation + ' →');
+    }
     for (const d of db.reported_claims.filter(d => d.claim === c.claim))
       add(line, 'div', 'Report · ' + d.title + ' — ' + d.author);
     for (const r of db.judgments.filter(r => r.claim === c.claim)) {

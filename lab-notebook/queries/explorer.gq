@@ -36,3 +36,9 @@ query decisions() @description("List the decisions following each review.") {
              $d.rationale as rationale, $d.occurred as occurred }
     order { occurred asc, decision asc }
 }
+
+query revisions() @description("Trace changes in claim wording across observations.") {
+    match { $new: Claim $new $change:revises $old }
+    return { $old.slug as original, $new.slug as revision, $change.reason as reason }
+    order { original asc, revision asc }
+}
