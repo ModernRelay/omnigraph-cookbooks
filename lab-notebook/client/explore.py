@@ -8,17 +8,19 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 READS = ("findings", "corrections", "citations", "reported_claims", "judgments", "decisions", "revisions")
+STUDY = ("observed_units", "group_observations", "study_comparisons")
 
 
 def snapshot(target, graph, branch):
     args = ["--target", target, "--json"]
     if graph:
         args += ["--graph", graph]
-    else:
-        args += ["--query", str(HERE.parent / "queries/explorer.gq")]
     data = {}
-    for name in READS:
+    for name in READS + STUDY:
         scope = ["--snapshot", data["commit"]] if data else ["--branch", branch]
+        if not graph:
+            file = "study.gq" if name in STUDY else "explorer.gq"
+            scope += ["--query", str(HERE.parent / "queries" / file)]
         result = subprocess.check_output(
             [os.getenv("OMNIGRAPH_BIN", "omnigraph"), "query", name, *args, *scope],
             timeout=120,
@@ -28,6 +30,14 @@ def snapshot(target, graph, branch):
         if not commit or data.setdefault("commit", commit) != commit:
             raise ValueError("Cannot combine reads from different graph commits")
         data[name] = result["rows"]
+    # Keep the evidence once. Several memberships must not multiply findings.
+    findings = {o["observation"]: o for o in data["findings"]}
+    for row in data.pop("observed_units"):
+        findings[row["observation"]].update(namespace=row["namespace"], source_id=row["source_id"])
+    for name in ("group_observations", "study_comparisons"):
+        for row in data.pop(name):
+            group = {key: row[key] for key in ("factor", "level", "group_id", "side") if key in row}
+            findings[row["observation"]].setdefault("groups", []).append(group)
     return data
 
 

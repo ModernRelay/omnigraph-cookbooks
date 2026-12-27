@@ -7,16 +7,57 @@ node Observation {
     slug: String @key
     finding: String
     locator: String
+    technical_repeat: String? @description("Source label for an explicit technical repeat. A later visit alone does not qualify.")
 }
 
-node Claim {
+node Claim
+    @instruction("Keep the statement, outcome and cited set together. After review, use a fresh revision even for a change to citations alone.")
+{
     slug: String @key
     statement: String
+    // Outcome reported in this wording, independent of a reviewer's judgment.
+    outcome: enum(positive, negative, inconclusive)?
 }
 
-edge RecordedIn: Observation -> Experiment @card(1..1)
+edge RecordedIn: Observation -> Experiment @card(1..1) { @key(@src, @dst) }
 edge Cites: Claim -> Observation @card(1..) {
     @key(@src, @dst)
+}
+
+// A unit can recur across conditions. Missing IDs create no shared subject.
+node StudyUnit
+    @instruction("Use the namespace that issued the local ID. Keep a subject's ID across visits and conditions. A unit reference makes no claim of statistical independence.")
+{
+    namespace: String
+    source_id: String
+    @key(namespace, source_id)
+    @check(namespace, ".+")
+    @check(source_id, ".+")
+}
+edge ObservedUnit: Observation -> StudyUnit @card(0..1) { @key(@src, @dst) }
+
+// A study can declare a group before any member has a recorded finding.
+node StudyGroup
+    @instruction("One reported level of a grouping variable in one experiment. Reuse it across findings and comparisons.")
+{
+    slug: String @key
+}
+edge GroupOf: StudyGroup -> Experiment @card(1..1) {
+    factor: String @description("Reported grouping variable, such as camera or visit.")
+    level: String @description("Value in that variable's source vocabulary.")
+    role: enum(control, comparison, observational)? @description("Designation in the study design, only if given.")
+    unit_kind: String? @description("Kind of unit the group is defined for, even if no IDs are supplied.")
+    @key(@src, @dst, factor, level)
+    @unique(@dst, factor, level)
+}
+edge GroupedIn: Observation -> StudyGroup { @key(@src, @dst) }
+
+// Each comparison result has its own source observation. Its sides can
+// change from result to result without reclassifying the original readings.
+edge ContrastTerm: Observation -> StudyGroup {
+    side: enum(focal, reference)
+    @key(@src, @dst, side)
+    @unique(@src, @dst)
 }
 
 // Registry, provenance and review
@@ -39,6 +80,23 @@ node Artifact {
     slug: String @key
     uri: String @unique
 }
+
+// Immediate file dependencies. A citation alone does not establish derivation.
+edge DerivedFrom: Artifact -> Artifact { @key(@src, @dst) }
+
+// An execution is a particular occurrence, even when every file is reused.
+// Its file set alone does not establish a dependency between two files.
+node Execution {
+    slug: String @key
+    software: String
+    release: String
+    occurred: DateTime
+}
+edge Consumed: Execution -> Artifact @card(1..) {
+    role: enum(code, data, environment, parameters)
+    @key(@src, @dst, role)
+}
+edge Emitted: Execution -> Artifact @card(1..) { @key(@src, @dst) }
 
 node Document {
     slug: String @key
@@ -80,6 +138,21 @@ node StockEvent {
 edge ChangesStock: StockEvent -> Sample @card(1..1)
 edge HandledBy: StockEvent -> Person @card(1..1)
 
+// One pair per reported transfer. Split debits by destination.
+edge TransferredFrom: StockEvent -> StockEvent @card(0..1) {
+    @unique(@dst)
+}
+
+// One scalar result per observation. Preserve the reported unit independently
+// of the lot's inventory unit and keep replicates as distinct observations.
+edge Measured: Observation -> Sample @card(0..1) {
+    quantity: String
+    value: F64
+    unit: String
+    comparator: enum(lt, le, gt, ge)?
+    standard_uncertainty: F64?
+}
+
 node Review {
     slug: String @key
     verdict: enum(accept, revise, reject)
@@ -88,6 +161,17 @@ node Review {
 }
 edge Assesses: Review -> Claim @card(1..1)
 edge ReviewedBy: Review -> Person @card(1..1)
+
+// A proposal can predate any evidence. Each interpretation belongs to one
+// attributed review of one version of a claim.
+node Hypothesis {
+    slug: String @key
+    statement: String
+}
+edge Tests: Experiment -> Hypothesis { @key(@src, @dst) }
+edge Interprets: Review -> Hypothesis @card(0..1) {
+    stance: enum(supports, contradicts, inconclusive)
+}
 
 node Decision {
     slug: String @key
@@ -101,7 +185,7 @@ edge InProject: Experiment -> Project { @key(@src, @dst) }
 edge PerformedBy: Experiment -> Person { @key(@src, @dst) }
 edge UsedInstrument: Experiment -> Instrument { @key(@src, @dst) }
 edge UsedSample: Experiment -> Sample { @key(@src, @dst) }
-edge FromArtifact: Observation -> Artifact @card(1..1)
+edge FromArtifact: Observation -> Artifact @card(1..1) { @key(@src, @dst) }
 edge ReportsClaim: Document -> Claim { @key(@src, @dst) }
 edge ReferencesWork: Document -> Artifact { @key(@src, @dst) }
 
@@ -122,7 +206,7 @@ node RecordEdition {
 }
 edge EditionOf: RecordEdition -> BiologicalRecord @card(1..1) {
     version: String @description("Source version or release identifier, scoped to the record.")
-    @key(@src, @dst)
+    @key(@src, @dst, version)
     @unique(@dst, version)
 }
 edge EditionSource: RecordEdition -> Artifact @card(1..) {
@@ -147,7 +231,7 @@ node RecordMapping {
 }
 edge ReportedIn: RecordMapping -> RecordEdition @card(1..1) {
     slot: String @description("Stable link identifier within the edition, independent of optional qualifiers.")
-    @key(@src, @dst)
+    @key(@src, @dst, slot)
     @unique(@dst, slot)
 }
 edge TargetsRecord: RecordMapping -> BiologicalRecord @card(1..1) {
@@ -165,7 +249,7 @@ node SequenceRevision {
 }
 edge RevisionOf: SequenceRevision -> BiologicalRecord @card(1..1) {
     version: I64
-    @key(@src, @dst)
+    @key(@src, @dst, version)
     @unique(@dst, version)
 }
 edge ArchivedIn: SequenceRevision -> Artifact @card(1..) {
@@ -194,6 +278,7 @@ edge Produced: Analysis -> Artifact @card(1..) { @key(@src, @dst) }
 // Preserve the finding and its citations. A correction gets its own source.
 edge Corrects: Observation -> Observation @card(0..1) {
     reason: String
+    @key(@src, @dst)
     @unique(@dst)
 }
 

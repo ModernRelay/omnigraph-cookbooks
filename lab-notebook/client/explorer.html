@@ -30,6 +30,10 @@ article p { font-size:17px }
 .line { margin:12px 0 0 4px; border-left:2px solid #abcfc5; padding-left:15px }
 .line div { padding:4px 0 }
 #count { display:block; margin:14px 0 5px }
+@media(min-width:761px) {
+  main>div { position:sticky; top:18px; align-self:start }
+  nav { max-height:max(200px, calc(100vh - 300px)); overflow:auto; padding-right:6px }
+}
 @media(max-width:760px) {
   main { display:block; margin:18px auto }
   nav { max-height:220px; overflow:auto; margin-bottom:28px }
@@ -48,11 +52,13 @@ article p { font-size:17px }
 <main>
 <div>
 <label for="search">Find observations</label>
-<input type="search" id="search" placeholder="Search findings, IDs or sources">
+<input type="search" id="search" placeholder="Search findings, units or groups">
 <select id="filter" aria-label="Filter observations">
 <option value="all">All observations</option>
 <option value="changed">Superseded observations</option>
 <option value="uncited">Uncited observations</option>
+<option value="comparison">Reported comparisons</option>
+<option value="unidentified">Without a unit ID</option>
 </select>
 <small id="count"></small><nav aria-label="Observations"></nav>
 </div>
@@ -87,7 +93,6 @@ function jump(parent, id, label) {
     filter.value = 'all';
     selected = id;
     render();
-    nav.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
   };
 }
 
@@ -96,7 +101,11 @@ function render() {
   const rows = db.findings.filter(o => {
     if (filter.value === 'changed' && !newer.has(o.observation)) return false;
     if (filter.value === 'uncited' && cited.has(o.observation)) return false;
-    return Object.values(o).join(' ').toLowerCase().includes(term);
+    if (filter.value === 'comparison' && !o.groups?.some(g => g.side)) return false;
+    if (filter.value === 'unidentified' && o.source_id) return false;
+    const {groups = [], ...fields} = o;
+    return [...Object.values(fields), ...groups.flatMap(g => Object.values(g))]
+      .join(' ').toLowerCase().includes(term);
   });
   if (!rows.some(o => o.observation === selected)) selected = rows[0]?.observation;
   document.querySelector('#count').textContent = rows.length + ' of ' + db.findings.length + ' observations';
@@ -106,6 +115,7 @@ function render() {
     const title = add(button, 'b', o.observation);
     if (newer.has(o.observation)) add(title, 'span', 'Superseded');
     add(button, 'div', o.finding);
+    if (o.source_id) add(button, 'small', o.namespace + ' / ' + o.source_id);
     button.setAttribute('aria-current', String(o.observation === selected));
     button.onclick = () => {
       selected = o.observation;
@@ -114,8 +124,12 @@ function render() {
     };
   }
   detail();
+  nav.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
 }
 
+function participant(name, id) {
+  return name + ' (' + id + ')';
+}
 function detail() {
   panel.replaceChildren();
   const o = findings.get(selected);
@@ -126,6 +140,16 @@ function detail() {
   add(source, 'small', 'Observation / ' + selected);
   add(source, 'p', o.finding);
   add(source, 'code', o.source + ' · ' + o.locator);
+  if (o.source_id || o.technical_repeat || o.groups) {
+    const line = add(source, 'div');
+    line.className = 'line';
+    if (o.source_id) add(line, 'div', 'Unit · ' + o.namespace + ' / ' + o.source_id);
+    if (o.technical_repeat) add(line, 'div', 'Technical repeat · ' + o.technical_repeat);
+    for (const g of o.groups || []) {
+      const role = g.side === 'reference' ? 'Reference' : g.side === 'focal' ? 'Focal' : 'Member';
+      add(line, 'div', role + ' · ' + g.factor + ' / ' + g.level);
+    }
+  }
   for (const [label, link, key] of [['Superseded by', newer.get(selected), 'replacement'],
                                     ['Corrects', older.get(selected), 'original']]) {
     if (!link) continue;
@@ -154,12 +178,12 @@ function detail() {
         jump(line, ref.observation, 'Evidence for ' + id + ' · ' + ref.observation + ' →');
     }
     for (const d of db.reported_claims.filter(d => d.claim === c.claim))
-      add(line, 'div', 'Report · ' + d.title + ' — ' + d.author);
+      add(line, 'div', 'Report · ' + d.title + ' — ' + participant(d.author, d.author_id));
     for (const r of db.judgments.filter(r => r.claim === c.claim)) {
-      add(line, 'small', r.occurred.slice(0,10) + ' · ' + r.reviewer);
+      add(line, 'small', r.occurred.slice(0,10) + ' · ' + participant(r.reviewer, r.reviewer_id));
       add(line, 'div', 'Review · ' + r.verdict + ' — ' + r.reason);
       for (const d of db.decisions.filter(d => d.review === r.review))
-        add(line, 'div', 'Decision · ' + d.person + ' — ' + d.rationale);
+        add(line, 'div', 'Decision · ' + participant(d.person, d.person_id) + ' — ' + d.rationale);
     }
   }
 }

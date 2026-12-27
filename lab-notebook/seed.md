@@ -6,6 +6,14 @@ The source locators illustrate rows in a lab export. No file is required.
 | Read | Input | Rows |
 |---|---|---|
 | experiments | none | catalog-check, scale |
+| hypotheses, invalid_groups, incomplete_comparisons, misplaced_observations | none | none in the seed |
+| hypothesis_tests, hypothesis_evidence, hypothesis_decisions | equal | none until the worked proposal |
+| study_groups | scale | none until the worked proposal |
+| group_observations | scale-a | none until the worked proposal |
+| study_units | optics/slides | none until the worked proposal |
+| unit_observations | unit key from study_units | none until the worked proposal |
+| observed_units, study_comparisons | scale | none until the worked proposal |
+| experiment_results | scale | caption and different-scales, neither classified |
 | observations | scale | cam-a (100 pixels), cam-b (125 pixels), cam-b-v2 (120 pixels) |
 | evidence | different-scales | cam-a and cam-b, rows 2 and 3 of calibration.csv |
 | affected_claims | cam-b | caption and different-scales |
@@ -14,14 +22,21 @@ The source locators illustrate rows in a lab export. No file is required.
 | contributors | scale | lee |
 | instrument_runs | scope | scale |
 | sample_runs | slides | scale |
+| sample_measurements | slides | none, the seed findings have no explicit lot-level readings |
+| transfer_destinations | slides | none, there is only one lot |
+| stock_transfers | none | no paired movements |
+| stock_events | ["received"] | slides, +4 slides |
 | stock_history | slides | received (+4) |
 | inventory | none | slides, BX-001, Optics cabinet, 4 slides |
+| artifact_inputs, artifact_outputs, derived_impact | export | none, the seed records no file derivations |
+| execution_inputs, execution_outputs | run-a | none, the seed has no recorded executions |
+| artifact_executions, consuming_executions, execution_impact | audit-file | none, the sequence report alone does not establish a run |
 | source_impact | export | cam-a → different-scales, cam-b → caption and different-scales |
 | affected_documents | caption | figure by lee |
 | bibliography | figure | standard |
 | entries | optics | figure |
 | reviews | caption | check (revise) |
-| affected_decisions | cam-b | hold via caption and check |
+| affected_decisions | cam-b | revisit hold via the current citation on caption and the review check |
 | affected_decisions | cam-a | none |
 | record_by_accession | Demo, A1 | atlas |
 | record_editions | atlas | editions 7 and 8 of the same record |
@@ -55,3 +70,7 @@ The source locators illustrate rows in a lab export. No file is required.
 
 Camera B has a second export excluding the margin. The reference belongs to the
 figure entry. The count is the sum of events, independent of experiment links.
+
+The [group proposal](AGENTS.md#read-groups-units-and-comparisons) adds
+four memberships to two original readings of one slide. Its separate
+comparison row has two sides. The corrected reading stays unassigned.

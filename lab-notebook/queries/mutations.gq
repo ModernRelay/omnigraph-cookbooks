@@ -2,14 +2,16 @@ query record_experiment($slug: String, $question: String) @description("Register
     insert Experiment { slug: $slug, question: $question }
 }
 
-query record_observation($slug: String, $experiment: String, $finding: String, $artifact: String, $locator: String) @description("Record a finding and its source locator in an existing experiment.") {
-    insert Observation { slug: $slug, finding: $finding, locator: $locator }
+query record_observation($slug: String, $experiment: String, $finding: String, $artifact: String,
+                         $locator: String, $technical_repeat: String?)
+    @description("Record a finding and its source locator. Include a technical repeat label only when reported.") {
+    insert Observation { slug: $slug, finding: $finding, locator: $locator, technical_repeat: $technical_repeat }
     insert FromArtifact { from: $slug, to: $artifact }
     insert RecordedIn { from: $slug, to: $experiment }
 }
 
-query record_claim($slug: String, $statement: String, $observation: String) @description("Record an interpretation together with its first citation.") {
-    insert Claim { slug: $slug, statement: $statement }
+query record_claim($slug: String, $statement: String, $observation: String, $outcome: String?) @description("Record an interpretation together with its first citation.") {
+    insert Claim { slug: $slug, statement: $statement, outcome: $outcome }
     insert Cites { from: $slug, to: $observation }
 }
 
@@ -37,6 +39,11 @@ query record_instrument($slug: String, $label: String)
 query record_artifact($slug: String, $uri: String)
     @description("Register a specific file revision in an external archive.") {
     insert Artifact { slug: $slug, uri: $uri }
+}
+
+query record_derivation($output: String, $input: String)
+    @description("Record one input file revision used to produce an output revision.") {
+    insert DerivedFrom { from: $output, to: $input }
 }
 
 query record_document($slug: String, $title: String, $body: String, $project: String, $author: String)
@@ -74,6 +81,30 @@ query record_stock_event($slug: String, $delta: I64, $reason: String, $occurred:
     insert StockEvent { slug: $slug, delta: $delta, reason: $reason, occurred: $occurred }
     insert ChangesStock { from: $slug, to: $sample }
     insert HandledBy { from: $slug, to: $person }
+}
+
+query record_transfer($debit: String, $credit: String, $source: String, $destination: String,
+                      $outgoing: I64, $incoming: I64, $reason: String, $occurred: DateTime, $person: String)
+    @description("Post both movements and their link together. Use transfer.py to validate lots and derive opposite deltas.") {
+    insert StockEvent { slug: $debit, delta: $outgoing, reason: $reason, occurred: $occurred }
+    insert ChangesStock { from: $debit, to: $source }
+    insert HandledBy { from: $debit, to: $person }
+    insert StockEvent { slug: $credit, delta: $incoming, reason: $reason, occurred: $occurred }
+    insert ChangesStock { from: $credit, to: $destination }
+    insert HandledBy { from: $credit, to: $person }
+    insert TransferredFrom { from: $credit, to: $debit }
+}
+
+query link_transfer($credit: String, $debit: String)
+    @description("Pair existing stock events after checking the source and destination. This does not move stock again.") {
+    insert TransferredFrom { from: $credit, to: $debit }
+}
+
+query record_measurement($observation: String, $sample: String, $quantity: String, $value: F64, $unit: String,
+                         $comparator: String?, $standard_uncertainty: F64?)
+    @description("Attach a reported value or limit and its lot to a sourced observation.") {
+    insert Measured { from: $observation, to: $sample, quantity: $quantity, value: $value,
+                      unit: $unit, comparator: $comparator, standard_uncertainty: $standard_uncertainty }
 }
 
 query record_review($slug: String, $verdict: String, $reason: String, $occurred: DateTime, $claim: String, $person: String)
@@ -115,18 +146,19 @@ query link_references_work($document: String, $reference: String) @description("
 }
 
 query correct_observation($slug: String, $previous: String, $experiment: String,
-                          $finding: String, $artifact: String, $locator: String, $reason: String)
+                          $finding: String, $artifact: String, $locator: String, $reason: String,
+                          $technical_repeat: String?)
     @description("File a replacement finding with its source and reason. Existing citations stay on the original.") {
-    insert Observation { slug: $slug, finding: $finding, locator: $locator }
+    insert Observation { slug: $slug, finding: $finding, locator: $locator, technical_repeat: $technical_repeat }
     insert RecordedIn { from: $slug, to: $experiment }
     insert FromArtifact { from: $slug, to: $artifact }
     insert Corrects { from: $slug, to: $previous, reason: $reason }
 }
 
 query revise_claim($slug: String, $previous: String, $statement: String,
-                   $observation: String, $reason: String)
+                   $observation: String, $reason: String, $outcome: String?)
     @description("Propose new wording with its own evidence. Prior reviews remain with the earlier wording.") {
-    insert Claim { slug: $slug, statement: $statement }
+    insert Claim { slug: $slug, statement: $statement, outcome: $outcome }
     insert Cites { from: $slug, to: $observation }
     insert Revises { from: $slug, to: $previous, reason: $reason }
 }

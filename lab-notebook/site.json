@@ -9,7 +9,7 @@
     {"q": "Which claims cite this observation?", "query": "affected_claims", "params": {"observation": "cam-b"}},
     {"q": "What evidence supports this claim?", "query": "evidence", "params": {"claim": "different-scales"}},
     {"q": "What did we observe in this experiment?", "query": "observations", "params": {"experiment": "scale"}},
-    {"q": "Which decisions depend on this observation?", "query": "affected_decisions", "params": {"observation": "cam-b"}},
+    {"q": "Which decisions should we revisit if this observation changes?", "query": "affected_decisions", "params": {"observation": "cam-b"}},
     {"q": "Where are the lots with recorded stock changes and how much remains?", "query": "inventory"}
   ],
   "search": {"title": "Electronic lab notebook for tracing research evidence", "keywords": ["knowledge graph"]},

@@ -1,0 +1,59 @@
+query record_execution($slug: String, $software: String, $release: String, $occurred: DateTime,
+                       $input: String, $role: String, $output: String)
+    @description("Record a completed run with its first file input and output. Use a fresh ID for a rerun.") {
+    insert Execution { slug: $slug, software: $software, release: $release, occurred: $occurred }
+    insert Consumed { from: $slug, to: $input, role: $role }
+    insert Emitted { from: $slug, to: $output }
+}
+
+query add_execution_input($execution: String, $artifact: String, $role: String)
+    @description("Attach a file used as code, data, environment or parameters in this run.") {
+    insert Consumed { from: $execution, to: $artifact, role: $role }
+}
+
+query add_execution_output($execution: String, $artifact: String)
+    @description("Attach another file produced in this run.") {
+    insert Emitted { from: $execution, to: $artifact }
+}
+
+query execution_inputs($execution: String)
+    @description("Inspect the exact file revisions recorded for a run, grouped by input role.") {
+    match { $e: Execution { slug: $execution } $e $r:consumed $i }
+    return { $r.role as role, $i.slug as artifact, $i.uri as uri }
+    order { role asc, artifact asc }
+}
+
+query execution_outputs($execution: String)
+    @description("List the files emitted by one run, including outputs with no reported findings.") {
+    match { $e: Execution { slug: $execution } $e emitted $o }
+    return { $o.slug as artifact, $o.uri as uri }
+    order { artifact asc }
+}
+
+query artifact_executions($artifact: String)
+    @description("Find all recorded runs that produced a file revision, including reruns sharing an output.") {
+    match { $o: Artifact { slug: $artifact } $e emitted $o }
+    return { $e.slug as execution, $e.software as software, $e.release as release, $e.occurred as occurred }
+    order { occurred asc, execution asc }
+}
+
+query execution_impact($artifact: String)
+    @description("Find citations on outputs of runs that used this input. A match warrants review but does not prove the input affected the result.") {
+    match {
+        $i: Artifact { slug: $artifact }
+        $e $r:consumed $i
+        $e emitted $o
+        $f fromArtifact $o
+        $c cites $f
+    }
+    return { $e.slug as execution, $r.role as role, $o.slug as output,
+             $f.slug as observation, $f.locator as locator, $c.slug as claim }
+    order { execution asc, role asc, output asc, observation asc, claim asc }
+}
+
+query consuming_executions($artifact: String)
+    @description("Find runs that used a file in any role, including runs with no cited results.") {
+    match { $i: Artifact { slug: $artifact } $e $r:consumed $i }
+    return { $e.slug as execution, $r.role as role, $e.occurred as occurred }
+    order { occurred asc, execution asc, role asc }
+}

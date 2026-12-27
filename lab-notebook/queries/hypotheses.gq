@@ -1,0 +1,56 @@
+query record_hypothesis($slug: String, $statement: String)
+    @description("Preserve a proposed explanation before any test or review is recorded.") {
+    insert Hypothesis { slug: $slug, statement: $statement }
+}
+
+query test_hypothesis($experiment: String, $hypothesis: String)
+    @description("Link a research question to one of the hypotheses it investigates.") {
+    insert Tests { from: $experiment, to: $hypothesis }
+}
+
+query interpret_evidence($review: String, $hypothesis: String, $stance: String)
+    @description("Record how the reviewer relates the reviewed claim to one hypothesis.") {
+    insert Interprets { from: $review, to: $hypothesis, stance: $stance }
+}
+
+query hypotheses()
+    @description("List all proposed explanations, including those with no recorded tests.") {
+    match { $h: Hypothesis }
+    return { $h.slug as hypothesis, $h.statement as statement }
+    order { hypothesis asc }
+}
+
+query hypothesis_tests($hypothesis: String)
+    @description("Find the recorded questions investigating this hypothesis, even before results arrive.") {
+    match { $h: Hypothesis { slug: $hypothesis } $e tests $h }
+    return { $e.slug as experiment, $e.question as question }
+    order { experiment asc }
+}
+
+query hypothesis_evidence($hypothesis: String)
+    @description("Compare reviewers' interpretations and claim outcomes. Follow each claim through evidence to see its cited findings.") {
+    match {
+        $h: Hypothesis { slug: $hypothesis }
+        $r $i:interprets $h
+        $r assesses $c
+        $r reviewedBy $p
+    }
+    return { $c.slug as claim, $c.statement as statement, $c.outcome as outcome,
+             $r.slug as review, $p.slug as reviewer, $r.occurred as occurred,
+             $r.verdict as verdict, $i.stance as stance, $r.reason as reason }
+    order { occurred asc, review asc }
+}
+
+query hypothesis_decisions($hypothesis: String)
+    @description("Trace each recorded decision to the specific review and claim that informed it.") {
+    match {
+        $h: Hypothesis { slug: $hypothesis }
+        $r interprets $h
+        $r assesses $c
+        $d followsReview $r
+        $d decidedBy $p
+    }
+    return { $d.slug as decision, $p.slug as person, $d.occurred as occurred,
+             $d.rationale as rationale, $r.slug as review, $c.slug as claim }
+    order { occurred asc, decision asc }
+}

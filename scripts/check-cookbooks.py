@@ -496,6 +496,11 @@ def check_archive_identity(env, read, agent, draft):
     for name, params, reason in [
         ("record_mapping", dict(link, slug="collision"), "unique"),
         ("record_mapping", dict(link, target="atlas"), "@card"),
+        ("record_mapping", dict(link, slot="other-slot"), "@card"),
+        ("record_edition", dict(slug="other-e1", record="other", version="replacement",
+                                artifact="catalog", locator="row=4"), "@card"),
+        ("record_sequence_revision", dict(slug="other-1", record="other", version=99, alphabet="rna",
+                                          topology="unknown", artifact="copy", locator="row=10"), "@card"),
         ("register_biological_record", dict(slug="collision", provider="Other", accession="A1"), "unique"),
         ("record_edition", dict(slug="collision", record="other", version="release-1",
                                 artifact="copy", locator="bad"), "unique"),
@@ -517,8 +522,237 @@ def check_archive_identity(env, read, agent, draft):
     assert len(read("entity_records", *draft, entity="atlas-protein")) == 2
 
 
+def check_study_design(write, read):
+    experiment = "repeat-scale"
+    # A declared control, a second camera, an empty level and a different
+    # variable with the same level label. A duplicate within one factor fails.
+    for slug, factor, level, role in [
+        ("baseline", "camera", "A", "control"), ("comparison", "camera", "B", "comparison"),
+        ("unused", "camera", "C", None), ("visit", "session", "A", None),
+    ]:
+        write("record_group", slug=slug, experiment=experiment, factor=factor, level=level,
+              role=role, unit_kind="slide")
+    write("record_group", slug="alias", experiment=experiment, factor="camera", level="A", ok=False)
+    write("record_group", slug="baseline", experiment=experiment, factor="camera", level="D", ok=False)
+    groups = read("study_groups", experiment=experiment)
+    assert [r["group_id"] for r in groups] == ["baseline", "comparison", "unused", "visit"]
+    assert [r.get("role") for r in groups] == ["control", "comparison", None, None]
+    assert not read("group_observations", group="unused")
+    assert not read("invalid_groups")
+
+    # The same local ID in two namespaces names two units. Keep the returned
+    # keys opaque, including when they contain punctuation and quotes.
+    units = []
+    for namespace in ("slides/A", "slides/B"):
+        write("register_unit", namespace=namespace, source_id='1"/x')
+        row, = read("study_units", namespace=namespace)
+        units.append(row["unit"])
+    assert units[0] != units[1]
+    write("register_unit", namespace="slides/A", source_id="", ok=False)
+    readings = [(units[0], "1"), (units[0], "2"), (units[1], "1"), (None, None), (None, "3")]
+    for i, (unit, repeat) in enumerate(readings, 1):
+        key = f"ref-{i}"
+        write("record_observation", slug=key, experiment=experiment, artifact="repeat-file",
+              finding="125 pixels", locator=f"row={20+i}", technical_repeat=repeat)
+        write("group_observation", observation=key, group="baseline")
+        if unit:
+            write("identify_unit", observation=key, unit=unit)
+    for _ in range(2):
+        write("group_observation", observation="ref-1", group="visit")
+        write("identify_unit", observation="ref-1", unit=units[0])
+    write("identify_unit", observation="ref-1", unit=units[1], ok=False)
+    write("identify_unit", observation="repeat-b", unit=units[0])  # no group
+    assert [r["observation"] for r in read("unit_observations", unit=units[0])] == [
+        "ref-1", "ref-2", "repeat-b"]
+    assert [(r["observation"], r["unit"]) for r in read("observed_units", experiment=experiment)] == [
+        ("ref-1", units[0]), ("ref-2", units[0]), ("ref-3", units[1]), ("repeat-b", units[0])]
+    assert [r.get("technical_repeat") for r in read("group_observations", group="baseline")] == [
+        "1", "2", "1", None, "3"]
+    assert len(read("group_observations")) == 6
+
+    # A reference in one result can be focal in another. Neither result
+    # becomes a member of the groups it compares.
+    for result, focal, reference in [("b-a", "comparison", "baseline"), ("a-b", "baseline", "comparison")]:
+        write("record_observation", slug=result, experiment=experiment, finding="No difference",
+              artifact="repeat-file", locator="contrast=" + result)
+        write("record_contrast_term", observation=result, group=focal, side="focal")
+        assert read("incomplete_comparisons") == [dict(observation=result, recorded_side="focal")]
+        write("record_contrast_term", observation=result, group=focal, side="reference", ok=False)
+        write("record_contrast_term", observation=result, group=reference, side="reference")
+    assert not read("incomplete_comparisons")
+    assert not read("misplaced_observations")
+    assert not read("group_observations", group="comparison")
+    assert not read("study_comparisons", experiment="scale")
+    assert [(r["observation"], r["side"], r["group_id"]) for r in read("study_comparisons")] == [
+        ("a-b", "focal", "baseline"), ("a-b", "reference", "comparison"),
+        ("b-a", "focal", "comparison"), ("b-a", "reference", "baseline")]
+    assert read("study_groups", experiment=experiment) == groups
+
+
+def check_study_review(env, read, agent):
+    # Invalid annotations can be staged for inspection. Keep this draft isolated.
+    branch = ("--branch", "invalid-study")
+    run(env, "branch", "create", branch[1], *agent, "--json")
+    for name, params in [
+        ("record_group", dict(slug="blank-factor", experiment="scale", factor="", level="A")),
+        ("group_observation", dict(observation="cam-a", group="baseline")),
+        ("record_contrast_term", dict(observation="cam-b", group="baseline", side="reference")),
+    ]:
+        run(env, "mutate", name, *agent, *branch, "--params", json.dumps(params), "--json")
+    assert read("invalid_groups", *branch) == [dict(group_id="blank-factor")]
+    assert read("misplaced_observations", *branch) == [
+        dict(observation=obs, experiment="scale", group_id="baseline", group_experiment="repeat-scale")
+        for obs in ("cam-a", "cam-b")]
+    assert read("incomplete_comparisons", *branch) == [dict(observation="cam-b", recorded_side="reference")]
+    assert not any(read(q) for q in ("invalid_groups", "misplaced_observations", "incomplete_comparisons"))
+
+
+def check_study_reasoning(env, read, agent, draft):
+    def write(operation, ok=True, **params):
+        return run(env, "mutate", operation, *agent, *draft, "--params", json.dumps(params), "--json", ok=ok)
+
+    def proposed(name, **params):
+        return read(name, *draft, **params)
+
+    write("record_hypothesis", slug="stable", statement="The reference reading is stable.")
+    write("record_hypothesis", slug="drift", statement="The reference reading drifts.")
+    assert [r["hypothesis"] for r in proposed("hypotheses")] == ["drift", "stable"]
+    assert not read("hypotheses")
+    assert not proposed("hypothesis_tests", hypothesis="drift")
+    for experiment in ("scale", "repeat-scale"):
+        write("test_hypothesis", experiment=experiment, hypothesis="stable")
+    assert [r["experiment"] for r in proposed("hypothesis_tests", hypothesis="stable")] == ["repeat-scale", "scale"]
+    check_study_design(write, proposed)
+    assert not read("group_observations")
+    assert not read("observed_units")
+
+    write("record_claim", slug="no-change", statement="No difference detected.", observation="ref-1",
+          outcome="negative")
+    write("cite_observation", claim="no-change", observation="ref-2")
+    write("record_claim", slug="unclear", statement="Drift could not be resolved.", observation="ref-3",
+          outcome="inconclusive")
+    results = proposed("experiment_results", experiment="repeat-scale")
+    assert [(r["claim"], r.get("outcome")) for r in results] == [
+        ("no-change", "negative"), ("repeat", None), ("unclear", "inconclusive")
+    ]
+    assert not proposed("hypothesis_evidence", hypothesis="stable")
+    # Two participants with the same display name must remain distinguishable.
+    write("record_person", slug="kim", name="Lee Park")
+    for person, stance, reason in [("lee", "supports", "Agreement across readings"),
+                                   ("kim", "inconclusive", "One slide measured twice")]:
+        write("record_review", slug=person+"-review", claim="no-change", person=person, verdict="accept",
+              occurred="2026-10-06T10:00:00Z", reason=reason)
+        write("interpret_evidence", review=person+"-review", hypothesis="stable", stance=stance)
+    write("interpret_evidence", review="lee-review", hypothesis="stable", stance="contradicts", ok=False)
+    reviews = proposed("hypothesis_evidence", hypothesis="stable")
+    assert [(r["reviewer"], r["outcome"], r["verdict"], r["stance"]) for r in reviews] == [
+        ("kim", "negative", "accept", "inconclusive"), ("lee", "negative", "accept", "supports")
+    ]
+    assert len(proposed("evidence", claim="no-change")) == 2
+    write("record_decision", slug="defer", review="kim-review", person="lee",
+          occurred="2026-10-07T10:00:00Z", rationale="Need independent evidence")
+    decision, = proposed("hypothesis_decisions", hypothesis="stable")
+    assert (decision["review"], decision["claim"], decision["rationale"]) == (
+        "kim-review", "no-change", "Need independent evidence")
+    assert not proposed("hypothesis_decisions", hypothesis="drift")
+    write("record_review", slug="drift-review", claim="no-change", person="lee", verdict="accept",
+          occurred="2026-10-08T10:00:00Z", reason="No drift detected")
+    write("interpret_evidence", review="drift-review", hypothesis="drift", stance="contradicts")
+    assert [r["stance"] for r in proposed("hypothesis_evidence", hypothesis="drift")] == ["contradicts"]
+    assert not proposed("hypothesis_decisions", hypothesis="drift")
+
+
+def check_execution_history(env, read, agent, draft):
+    def write(operation, ok=True, **params):
+        return run(env, "mutate", operation, *agent, *draft, "--params", json.dumps(params), "--json", ok=ok)
+
+    for file in ("notebook", "lock-1", "lock-2", "report-log"):
+        write("record_artifact", slug=file, uri=f"archive/repeat/v1/{file}")
+    params = dict(software="Notebook runner", release="1", occurred="2026-10-05T11:00:00Z",
+                  input="notebook", role="code", output="repeat-file")
+    write("record_execution", slug="missing-output", ok=False, **dict(params, output="absent"))
+    assert not read("consuming_executions", *draft, artifact="notebook")
+
+    # Distinct runs can share time, code and output. Environments remain run-specific.
+    for name, lock in [("run-a", "lock-1"), ("run-b", "lock-2")]:
+        write("record_execution", slug=name, **params)
+        write("add_execution_input", execution=name, artifact=lock, role="environment")
+        write("add_execution_input", execution=name, artifact="offset", role="data")
+    write("add_execution_input", execution="run-a", artifact="offset", role="data")
+    write("add_execution_input", execution="run-a", artifact="notebook", role="parameters")
+    write("add_execution_input", execution="run-a", artifact="gain", role="typo", ok=False)
+    write("add_execution_output", execution="run-a", artifact="report-log")
+    assert {(r["role"], r["artifact"]) for r in read("execution_inputs", *draft, execution="run-a")} == {
+        ("code", "notebook"), ("parameters", "notebook"), ("environment", "lock-1"), ("data", "offset")
+    }
+    assert [r["artifact"] for r in read("execution_outputs", *draft, execution="run-b")] == ["repeat-file"]
+    assert [r["execution"] for r in read("artifact_executions", *draft, artifact="repeat-file")] == [
+        "run-a", "run-b"
+    ]
+    assert [r["execution"] for r in read("artifact_executions", *draft, artifact="report-log")] == ["run-a"]
+    assert [r["execution"] for r in read("consuming_executions", *draft, artifact="offset")] == ["run-a", "run-b"]
+    assert read("execution_impact", *draft, artifact="lock-1") == [
+        dict(execution="run-a", role="environment", output="repeat-file",
+             observation="repeat-b", locator="row=2", claim="repeat")
+    ]
+    assert not read("derived_impact", *draft, artifact="lock-1")
+    assert not read("execution_impact", *draft, artifact="standard")
+    assert not read("artifact_executions", artifact="repeat-file")
+
+
+# Select declarations, never copy their bodies. A shared prerequisite such as
+# Person does not require bringing in every feature that refers to a person.
+LAB_MODULES = {
+    "evidence": ("Experiment Artifact Observation Claim",
+                 "experiments observations experiment_results evidence affected_claims source_impact "
+                 "claim_revisions corrections findings citations revisions record_experiment "
+                 "record_artifact record_observation record_claim cite_observation correct_observation revise_claim"),
+    "review": ("Person Review Decision",
+               "reviews affected_decisions judgments decisions record_person record_review record_decision"),
+    "study": ("StudyUnit StudyGroup", "register_unit study_units observed_units study_groups group_observations"),
+    "hypotheses": ("Hypothesis", "record_hypothesis test_hypothesis hypothesis_tests"),
+    "lineage": ("Execution", "record_execution record_derivation execution_impact derived_impact"),
+    "registry": ("BiologicalRecord RecordEdition RecordMapping BiologicalEntity SequenceRevision Analysis",
+                 "record_by_accession record_editions record_mappings sequence_provenance sequence_revisions"),
+    "stock": ("Person Material Location Container Sample StockEvent", "record_sample inventory stock_history"),
+    "projects": ("Person Project Document Instrument", "record_document affected_documents"),
+    "catalogue": ("Project Publication Reference", "publications publication_references"),
+}
+
+
+def lab_projection(schema, modules):
+    names = {name for module in modules for name in LAB_MODULES[module][0].split()}
+    # These two relations are optional even with both endpoints in scope.
+    owners = {"DerivedFrom": "lineage", "PerformedBy": "projects"}
+    blocks = re.split(r"(?=^(?:node|edge) )", schema, flags=re.M)
+    for edge, src, dst in re.findall(r"^edge (\w+): (\w+) -> (\w+)", schema, re.M):
+        if src in names and dst in names and (edge not in owners or owners[edge] in modules):
+            names.add(edge)
+    text = "".join(b for b in blocks if b and b.split()[1].rstrip(":") in names)
+    return text, names
+
+
+def check_lab_modules(env):
+    lab = ROOT / "lab-notebook"
+    schema = (lab / "schema.pg").read_text()
+    assert lab_projection(schema, LAB_MODULES)[0] == schema
+    bodies = {q.split("(")[0].split()[1]: q for file in (lab / "queries").glob("*.gq")
+              for q in re.split(r"(?=^query )", file.read_text(), flags=re.M) if q.startswith("query ")}
+    with tempfile.TemporaryDirectory() as directory:
+        pg, gq = Path(directory) / "subset.pg", Path(directory) / "subset.gq"
+        for module in LAB_MODULES:
+            chosen = {"evidence", module}
+            text, names = lab_projection(schema, chosen)
+            if module in ("evidence", "review"):
+                assert len(names) == (9 if module == "evidence" else 16)
+            pg.write_text(text)
+            gq.write_text("\n".join(bodies[name] for m in sorted(chosen) for name in LAB_MODULES[m][1].split()))
+            run(env, "lint", "--schema", str(pg), "--query", str(gq), "--json")
+
+
 def lab_notebook_journey(env):
     """Review a claim that cites observations from two experiments."""
+    check_lab_modules(env)
     agent = ("--target", target("act-agent"), "--graph", "lab")
     writer = ("--target", target("act-writer"), "--graph", "lab")
     draft = ("--branch", "review-scale")
@@ -621,12 +855,31 @@ def lab_notebook_journey(env):
         ("add_analysis_output", dict(analysis="new-check", artifact="log")),
         ("record_experiment", dict(slug="repeat-scale", question="Does the reading repeat?")),
         ("record_artifact", dict(slug="repeat-file", uri="archive/repeat/v1/repeat.csv")),
+        ("record_artifact", dict(slug="raw", uri="archive/repeat/v1/raw.csv")),
+        ("record_artifact", dict(slug="offset", uri="archive/repeat/v1/offset.csv")),
+        ("record_artifact", dict(slug="gain", uri="archive/repeat/v1/gain.csv")),
+        ("record_derivation", dict(output="offset", input="raw")),
+        ("record_derivation", dict(output="gain", input="raw")),
+        ("record_derivation", dict(output="repeat-file", input="offset")),
+        ("record_derivation", dict(output="repeat-file", input="gain")),
+        ("record_derivation", dict(output="repeat-file", input="gain")),
         ("record_observation", dict(slug="repeat-b", experiment="repeat-scale",
                                     finding="125 pixels", artifact="repeat-file", locator="row=2")),
         ("record_claim", dict(slug="repeat", statement="Camera B agrees across runs.", observation="cam-b")),
         ("cite_observation", dict(claim="repeat", observation="repeat-b")),
     ]:
         run(env, "mutate", query, *agent, *draft, "--params", json.dumps(params), "--json")
+    check_execution_history(env, read, agent, draft)
+    # Two paths to one finding, including a replayed input link.
+    assert [r["input"] for r in read("artifact_inputs", *draft, artifact="repeat-file")] == ["gain", "offset"]
+    assert [r["output"] for r in read("artifact_outputs", *draft, artifact="raw")] == ["gain", "offset"]
+    downstream = [dict(output="repeat-file", observation="repeat-b", locator="row=2", claim="repeat")]
+    assert read("derived_impact", *draft, artifact="raw") == downstream
+    assert read("derived_impact", *draft, artifact="gain") == downstream
+    assert read("source_impact", *draft, artifact="raw") == []
+    assert read("derived_impact", *draft, artifact="repeat-file") == []
+    assert read("derived_impact", *draft, artifact="standard") == []  # bibliography only
+    assert read("derived_impact", artifact="raw") == []
     correction = dict(slug="cam-b-v3", previous="cam-b-v2", experiment="scale",
                       finding="Rechecked <margin> </script>", artifact="repeat-file",
                       locator="row=3", reason="New export")
@@ -640,15 +893,6 @@ def lab_notebook_journey(env):
     assert [r["observation"] for r in read("observations", *draft, experiment="scale")] == [
         "cam-a", "cam-b", "cam-b-v2", "cam-b-v3"
     ]
-    with tempfile.TemporaryDirectory() as folder:
-        page = Path(folder) / "review.html"
-        subprocess.run([sys.executable, str(ROOT / "lab-notebook/client/explore.py"),
-                        *agent, *draft, str(page)], env=env, check=True, timeout=120)
-        html = page.read_text(encoding="utf-8")
-        assert "Use the corrected export." in html
-        assert "cam-b-v3" in html and "Hold the figure" in html
-        assert "Rechecked <margin>" not in html and html.count("</script>") == 2
-
     missing = dict(slug="missing-file", experiment="repeat-scale", finding="unverified",
                    artifact="absent", locator="row=1")
     run(env, "mutate", "record_observation", *agent, *draft, "--params",
@@ -664,18 +908,55 @@ def lab_notebook_journey(env):
         ("scale", "cam-b"), ("repeat-scale", "repeat-b")
     ], proposed
     assert evidence() == []
+    check_study_reasoning(env, read, agent, draft)
+    with tempfile.TemporaryDirectory() as folder:
+        page = Path(folder) / "review.html"
+        subprocess.run([sys.executable, str(ROOT / "lab-notebook/client/explore.py"),
+                        *agent, *draft, str(page)], env=env, check=True, timeout=120)
+        html = page.read_text(encoding="utf-8")
+        assert "Use the corrected export." in html
+        assert "cam-b-v3" in html and "Hold the figure" in html
+        assert "Rechecked <margin>" not in html and html.count("</script>") == 2
+        data = json.loads(html.split('<script id="data" type="application/json">', 1)[1].split("</script>", 1)[0])
+        assert {r["reviewer_id"] for r in data["judgments"]} == {"lee", "kim"}
+        assert {r["reviewer"] for r in data["judgments"]} == {"Lee Park"}
+        assert {r["person_id"] for r in data["decisions"]} == {"lee"}
+        assert {r["author_id"] for r in data["reported_claims"]} == {"lee"}
+        findings = {row["observation"]: row for row in data["findings"]}
+        assert len(findings) == len(data["findings"]) == len(read("findings", *draft))
+        assert findings["ref-1"]["source_id"] == '1"/x'
+        assert [g["factor"] for g in findings["ref-1"]["groups"]] == ["camera", "session"]
+        assert "source_id" not in findings["ref-5"] and findings["ref-5"]["technical_repeat"] == "3"
+        assert [(g["side"], g["level"]) for g in findings["b-a"]["groups"]] == [
+            ("focal", "B"), ("reference", "A")]
+    assert lab_proposal(env, writer, "review-scale", "check")["dry_run"]
     run(env, "branch", "merge", "review-scale", "--into", "main", *writer, "--json")
+    check_study_review(env, read, agent)
     assert evidence() == proposed
+    assert [r["decision"] for r in read("hypothesis_decisions", hypothesis="stable")] == ["defer"]
+    # The new study claims cite three additional rows of the same output.
+    expected = [dict(output="repeat-file", observation=f"ref-{i}", locator=f"row={20+i}", claim=claim)
+                for i, claim in enumerate(("no-change", "no-change", "unclear"), 1)] + downstream
+    assert read("derived_impact", artifact="raw") == expected
+    assert read("execution_impact", artifact="lock-2") == [
+        dict(row, execution="run-b", role="environment") for row in expected
+    ]
     assert [r["revision"] for r in read("claim_revisions", claim="caption")] == ["narrower"]
     assert [r["review"] for r in read("reviews", claim="caption")] == ["check"]
     assert not read("reviews", claim="narrower")
     assert [r["observation"] for r in read("evidence", claim="narrower")] == ["cam-b-v2"]
     assert len(read("record_editions", record="other")) == 2
 
-    # Independent branches replay the same source link. Only its qualifiers differ.
+    # Independent writers agree on a reading and its correction but add
+    # different source qualifiers. Their identical links must converge.
+    shared = dict(experiment="repeat-scale", artifact="repeat-file", finding="120 pixels")
     for side, isoform in [("left", "isoform"), ("right", "isoform-b")]:
         run(env, "branch", "create", side, *agent, "--json")
         for name, params in [
+            ("record_observation", dict(shared, slug="shared", locator="row=30")),
+            ("group_observation", dict(observation="shared", group="visit")),
+            ("correct_observation", dict(shared, slug="shared-v2", previous="shared", locator="row=31",
+                                          reason="Corrected row number")),
             ("record_mapping", dict(slug="common-link", slot="common", edition="other-e1",
                                     role="reference", target="transcript")),
             ("link_isoform", dict(mapping="common-link", isoform=isoform)),
@@ -685,6 +966,8 @@ def lab_notebook_journey(env):
         run(env, "branch", "merge", side, "--into", "main", *writer, "--json")
     assert [r["record"] for r in read("mapping_isoforms", mapping="common-link")] == ["isoform", "isoform-b"]
     assert len(read("record_mappings", edition="other-e1")) == 3
+    assert [r["observation"] for r in read("group_observations", group="visit")] == ["ref-1", "shared"]
+    assert [r["replacement"] for r in read("corrections") if r["original"] == "shared"] == ["shared-v2"]
 
     # A physical count belongs on main. Keep the receipt and debit together.
     debit = dict(slug="broken", delta=-1, reason="Cracked slide", sample="slides",
@@ -698,6 +981,299 @@ def lab_notebook_journey(env):
     assert "precondition" in stale.stdout + stale.stderr, stale
     assert [r["balance"] for r in read("inventory")] == [3]
     assert [r["delta"] for r in read("stock_history", sample="slides")] == [4, -1]
+
+    check_lot_evidence(env, read, writer)
+    check_lab_proposals(env, read, agent, writer)
+
+
+def lab_proposal(env, actor, branch, *args, error=None):
+    command = [sys.executable, str(ROOT / "lab-notebook/client/proposal.py"),
+               *actor, "--branch", branch, *args]
+    result = subprocess.run(command, env=dict(env, OMNIGRAPH_BIN=CLI),
+                            capture_output=True, text=True, timeout=180)
+    if error:
+        assert result.returncode and error in result.stderr, result
+    else:
+        assert not result.returncode, result.stderr
+        return json.loads(result.stdout)
+
+
+def check_lab_proposals(env, read, agent, writer):
+    def new(branch):
+        run(env, "branch", "create", branch, *agent, "--json")
+
+    def propose(branch, name, params, error=None):
+        lab_proposal(env, agent, branch, "write", name, "--params", json.dumps(params), error=error)
+
+    def raw(branch, name, **params):
+        run(env, "mutate", name, *agent, "--branch", branch, "--params", json.dumps(params), "--json")
+
+    def check(branch, error=None):
+        return lab_proposal(env, writer, branch, "check", error=error)
+
+    def merge(branch):
+        assert check(branch)["dry_run"]
+        run(env, "branch", "merge", branch, *writer, "--json")
+
+    def load(branch, rows, error=None):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "data.jsonl"
+            path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            lab_proposal(env, agent, branch, "import", str(path), error=error)
+
+    new("rewrite")
+    propose("rewrite", "record_artifact", dict(slug="export", uri="replacement"), "replace uri")
+    propose("rewrite", "register_biological_record",
+            dict(slug="atlas", provider="Demo", accession="A9"), "replace accession")
+    propose("rewrite", "cite_observation", dict(claim="caption", observation="cam-a"), "reviewed")
+    raw("rewrite", "record_artifact", slug="export", uri="replacement")
+    check("rewrite", "changes a known field")
+    check("invalid-study", "invalid_groups")
+    new("draft-count")
+    raw("draft-count", "record_stock_event", slug="unverified", sample="slides", person="lee",
+        delta=1, occurred="2026-10-20T00:00:00Z", reason="Unverified return")
+    check("draft-count", "physical stock")
+    assert not read("stock_events", ids=["unverified"])
+
+    # Updating the cited set alone needs a successor, even with identical prose.
+    new("new-basis")
+    text = next(r["statement"] for r in read("citations") if r["claim"] == "caption")
+    original = dict(slug="caption", statement=text, observation="cam-b")
+    propose("new-basis", "record_claim", dict(original, observation="cam-a"), "reviewed")
+    propose("new-basis", "record_claim", dict(original, outcome="positive"), "reviewed")
+    propose("new-basis", "record_claim", dict(original, statement="New conclusion"), "replace statement")
+    propose("new-basis", "revise_claim",
+            dict(original, slug="wider", previous="caption", reason="Include both readings"))
+    propose("new-basis", "cite_observation", dict(claim="wider", observation="cam-a"))
+    merge("new-basis")
+    assert len(read("evidence", claim="wider")) == 2 and not read("reviews", claim="wider")
+    assert [r["observation"] for r in read("evidence", claim="caption")] == ["cam-b"]
+    assert not read("affected_decisions", observation="cam-a")
+
+    # Full and sparse records must converge in both orders, for both entry points.
+    for first in ("sparse", "full"):
+        slug = "enrich-" + first
+        group = dict(slug=slug, experiment="scale", factor=slug, level="A")
+        finding = dict(slug=slug, experiment="scale", artifact="export", locator=slug, finding="17")
+        claim = dict(slug=slug, statement="Reported result", observation=slug)
+        link = dict(slug=slug, edition="atlas-e7", slot=slug, role="reference", target="transcript")
+        writes = [("record_group", group, dict(role="control", unit_kind="slide")),
+                  ("record_observation", finding, dict(technical_repeat="1")),
+                  ("record_claim", claim, dict(outcome="positive")),
+                  ("record_mapping", link, dict(version="2"))]
+        new(slug)
+        for full in (first == "full", first != "full"):
+            for name, params, extra in writes:
+                propose(slug, name, dict(params, **extra) if full else params)
+        propose(slug, "record_claim", dict(claim, outcome=None), "replace outcome")
+        propose(slug, "record_claim", dict(claim, outcome="negative"), "replace outcome")
+        merge(slug)
+        assert {"mapping": slug, "target_edition": "tx-2"} in read("resolved_mappings", edition="atlas-e7")
+        # Replaying a shorter JSONL export must preserve every populated property.
+        rows = [dict(type="Observation", data=dict(slug=slug, finding="17", locator=slug)),
+                dict(type="Claim", data=dict(slug=slug, statement=claim["statement"])),
+                {"edge": "GroupOf", "from": slug, "to": "scale", "data": dict(factor=slug, level="A")},
+                {"edge": "TargetsRecord", "from": slug, "to": "transcript"}]
+        load("partial-" + first, rows)
+        assert not run(env, "branch", "diff", "partial-" + first, *writer, "--json")["changes"]
+        check("partial-" + first)
+        load("conflict-" + first, [dict(type="Observation", data=dict(slug=slug, finding="18"))],
+             "replace finding")
+        # Start again under a fresh ID, with no stored mutation to supply missing links.
+        bulk = "bulk-" + first
+        for index, full in enumerate((first == "full", first != "full")):
+            metadata = [w[2] if full else {} for w in writes]
+            batch = [
+                dict(type="StudyGroup", data=dict(slug=bulk)),
+                dict(type="Observation", data=dict(slug=bulk, finding="17", locator=bulk, **metadata[1])),
+                dict(type="Claim", data=dict(slug=bulk, statement=claim["statement"], **metadata[2])),
+                dict(type="RecordMapping", data=dict(slug=bulk, role="reference")),
+            ]
+            for edge, to, data in [
+                ("GroupOf", "scale", dict(factor=bulk, level="A", **metadata[0])),
+                ("RecordedIn", "scale", {}), ("FromArtifact", "export", {}), ("Cites", bulk, {}),
+                ("ReportedIn", "atlas-e7", dict(slot=bulk)), ("TargetsRecord", "transcript", metadata[3]),
+            ]:
+                batch.append({"edge": edge, "from": bulk, "to": to, "data": data})
+            branch = bulk + str(index)
+            load(branch, batch)
+            merge(branch)
+        assert {"mapping": bulk, "target_edition": "tx-2"} in read("resolved_mappings", edition="atlas-e7")
+        for key in (slug, bulk):
+            outcome, = (r for r in read("experiment_results", experiment="scale") if r["claim"] == key)
+            observation, = (r for r in read("observations", experiment="scale") if r["observation"] == key)
+            group, = (r for r in read("study_groups", experiment="scale") if r["group_id"] == key)
+            assert (group["role"], group["unit_kind"], observation["technical_repeat"],
+                    outcome["outcome"]) == ("control", "slide", "1", "positive")
+
+    # Two valid proposals. Either one may land first. Neither second proposal
+    # can change what an existing or incoming reviewer saw.
+    for first, second in (("review", "cite"), ("cite", "review")):
+        claim = "enrich-" + ("full" if first == "review" else "sparse")
+        review = dict(slug="review-" + claim, claim=claim, person="lee", verdict="accept",
+                      reason="Checked", occurred="2026-10-20T00:00:00Z")
+        cite = dict(claim=claim, observation="cam-a")
+        for action, name, params in (("review", "record_review", review), ("cite", "cite_observation", cite)):
+            branch = first + "-" + action
+            new(branch)
+            propose(branch, name, params)
+            assert check(branch)["dry_run"]
+        new("late-" + first)
+        raw("late-" + first, "record_review", **review)
+        raw("late-" + first, "cite_observation", **cite)
+        check("late-" + first, "predates")
+        merge(first + "-" + first)
+        check(first + "-" + second, "reviewed")
+        assert len(read("evidence", claim=claim)) == (1 if first == "review" else 2)
+        assert len(read("reviews", claim=claim)) == (1 if first == "review" else 0)
+
+    for branch, src, dst in (("source-a", "catalog", "standard"), ("source-b", "standard", "catalog")):
+        new(branch)
+        raw(branch, "record_derivation", output=src, input=dst)
+        assert check(branch)["dry_run"]
+    merge("source-a")
+    check("source-b", "cycle")
+
+
+def check_lot_evidence(env, read, writer):
+    def write(name, ok=True, **params):
+        return run(env, "mutate", name, *writer, "--params", json.dumps(params), "--json", ok=ok)
+
+    assert not read("stock_transfers")
+    assert not read("sample_measurements", sample="slides")
+    write("record_container", slug="second-box", barcode="BX-002", location="cabinet")
+    write("record_sample", slug="reserve", material="glass", container="second-box", unit="slides")
+    write("record_sample", slug="weighed", material="glass", container="box", unit="mg")
+    write("record_sample", slug="unrelated", material="standard", container="box", unit="slides")
+    assert read("transfer_destinations", sample="slides") == [
+        dict(destination="reserve", barcode="BX-002", unit="slides")
+    ]
+    for event, sample, delta in [("sent", "slides", -2), ("arrived", "reserve", 2)]:
+        stock = run(env, "query", "inventory", *writer, "--json")
+        params = dict(slug=event, sample=sample, delta=delta, person="lee",
+                      occurred="2026-10-06T10:00:00Z", reason="Set aside for review")
+        run(env, "mutate", "record_stock_event", *writer, "--params", json.dumps(params),
+            "--if-commit", stock["graph_commit_id"], "--json")
+    before = read("inventory")
+    assert [(r["sample"], r["balance"]) for r in before] == [("reserve", 2), ("slides", 1)]
+    write("link_transfer", credit="arrived", debit="sent")
+    write("link_transfer", credit="arrived", debit="broken", ok=False)
+    write("link_transfer", credit="received", debit="sent", ok=False)
+    assert read("inventory") == before
+    assert read("stock_transfers") == [
+        dict(debit="sent", source="slides", source_material="glass", outgoing=-2, source_unit="slides",
+             credit="arrived", destination="reserve", destination_material="glass", incoming=2,
+             destination_unit="slides")
+    ]
+
+    # One experiment can use several lots. Never spread a result across all of them.
+    write("link_used_sample", experiment="scale", sample="reserve")
+    readings = [
+        ("1.250 mm", 1.25, "mm", dict(standard_uncertainty=0.005)),
+        ("1.25 mm", 1.25, "mm", {}),
+        ("1250 µm", 1250, "µm", dict(standard_uncertainty=0)),
+        ("<1500 um", 1500, "um", dict(comparator="lt")),
+    ]
+    for i, (finding, value, unit, extra) in enumerate(readings):
+        obs = f"width-{i}"
+        write("record_observation", slug=obs, experiment="scale", artifact="repeat-file",
+              finding=finding, locator=f"row={10+i}")
+        if i == 3:
+            write("record_measurement", observation=obs, sample="reserve", quantity="width",
+                  value=value, unit=unit, comparator="approx", ok=False)
+        write("record_measurement", observation=obs, sample="reserve", quantity="width",
+              value=value, unit=unit, **extra)
+    write("record_measurement", observation="width-0", sample="slides", quantity="width",
+          value=99, unit="cm", ok=False)
+    result = run(env, "query", "sample_measurements", *writer, "--json",
+                 "--params", json.dumps(dict(sample="reserve")))
+    rows = sorted(result["rows"], key=lambda r: r["observation"])
+    assert len(rows) == len(readings)
+    for i, (finding, value, unit, extra) in enumerate(readings):
+        assert rows[i] == dict(observation=f"width-{i}", experiment="scale", quantity="width",
+                               finding=finding, value=value, unit=unit, source="archive/repeat/v1/repeat.csv",
+                               locator=f"row={10+i}", **extra)
+    check_measurement_view(env, result)
+    assert not read("sample_measurements", sample="slides")
+    assert read("inventory") == before
+
+    # A missing credit endpoint must roll back the debit in the mutation itself.
+    def inventory():
+        return run(env, "query", "inventory", *writer, "--json")
+
+    commit = inventory()["graph_commit_id"]
+    bad = dict(debit="bad/debit", credit="bad/credit", source="reserve", destination="missing",
+               outgoing=-1, incoming=1, person="lee", occurred="2026-10-07T10:00:00Z", reason="Return")
+    write("record_transfer", ok=False, **bad)
+    assert read("stock_events", ids=[bad["debit"], bad["credit"]]) == []
+    assert inventory()["graph_commit_id"] == commit
+
+    def transfer(head, destination="slides", amount=1, unit="slides", error=None,
+                 source="reserve", identity="return"):
+        args = [sys.executable, str(ROOT / "lab-notebook/client/transfer.py"), *writer,
+                "--if-commit", head, "--id", identity, "--source", source,
+                "--destination", destination, "--amount", str(amount), "--unit", unit,
+                "--person", "lee", "--occurred", bad["occurred"], "--reason", "Return"]
+        result = subprocess.run(args, capture_output=True, text=True, env=env, timeout=120)
+        if error:
+            assert result.returncode and error in result.stderr, result
+        else:
+            assert result.returncode == 0, result.stderr
+            return json.loads(result.stdout)["commit"]["graph_commit_id"]
+
+    for destination in ("reserve", "weighed", "unrelated"):
+        transfer(commit, destination=destination, error="distinct lots")
+    transfer(commit, unit="mg", error="matching stock unit")
+    transfer(commit, amount=0, error="positive I64")
+    transfer(commit, amount=3, error="Insufficient")
+    assert inventory()["graph_commit_id"] == commit
+    posted = transfer(commit)
+    transfer(commit, error="Inventory changed")
+    transfer(posted, error="already recorded")
+    after = inventory()
+    assert after["graph_commit_id"] == posted
+    assert [(r["sample"], r["balance"]) for r in after["rows"]] == [("reserve", 1), ("slides", 2)]
+    assert [(r["debit"], r["credit"]) for r in read("stock_transfers")] == [
+        ("return/debit", "return/credit"), ("sent", "arrived")
+    ]
+    # A double rounds the first source up and the second one down.
+    for lot, delta in (("up", 2**53+3), ("down", 2**53+1), ("full", 2**63-2)):
+        write("record_sample", slug=lot, material="glass", unit="slides", container="box")
+        write("record_stock_event", slug=lot, sample=lot, delta=delta, reason="Opening count",
+              occurred=bad["occurred"], person="lee")
+    head = inventory()["graph_commit_id"]
+    transfer(head, source="up", amount=2**53+4, identity="over", error="Insufficient")
+    head = transfer(head, source="down", amount=2**53+1, identity="all")
+    head = transfer(head, source="up", destination="full", identity="fits")
+    transfer(head, source="up", destination="full", identity="limit", error="exceed I64")
+    assert sum(r["delta"] for r in read("stock_history", sample="full")) == 2**63-1
+    assert sum(r["delta"] for r in read("stock_history", sample="down")) == 0
+    assert inventory()["graph_commit_id"] == head
+
+
+def check_measurement_view(env, result):
+    def convert(unit, data):
+        args = [sys.executable, str(ROOT / "lab-notebook/client/measurement_view.py"),
+                "--quantity", "width", "--unit", unit]
+        return subprocess.run(args, input=json.dumps(data), capture_output=True, text=True, env=env, timeout=30)
+
+    projected = convert("um", result)
+    assert projected.returncode == 0, projected.stderr
+    data = json.loads(projected.stdout)
+    assert data["graph_commit_id"] == result["graph_commit_id"]
+    values = {r["observation"]: r.pop("converted") for r in data["rows"]}
+    assert data["rows"] == result["rows"]
+    assert [float(values[f"width-{i}"]["value"]) for i in range(4)] == [1250, 1250, 1250, 1500]
+    assert float(values["width-0"]["standard_uncertainty"]) == 5
+    assert "standard_uncertainty" not in values["width-1"]
+    assert float(values["width-2"]["standard_uncertainty"]) == 0
+    assert values["width-3"]["comparator"] == "lt"
+    for unit in ("mg", "px", "unknown"):
+        refusal = convert(unit, result)
+        assert refusal.returncode and not refusal.stdout
+    invalid = dict(result, rows=result["rows"] + [dict(result["rows"][0], standard_uncertainty=-1)])
+    refusal = convert("mm", invalid)
+    assert refusal.returncode and not refusal.stdout and "invalid standard_uncertainty" in refusal.stderr
 
 
 def agent_ops_journey(env):

@@ -10,7 +10,8 @@ query observations($experiment: String) @description("Find every observation in 
         $o recordedIn $e
         $o fromArtifact $a
     }
-    return { $o.slug as observation, $o.finding as finding, $a.uri as source, $o.locator as locator }
+    return { $o.slug as observation, $o.finding as finding, $a.uri as source, $o.locator as locator,
+             $o.technical_repeat as technical_repeat }
     order { observation asc }
 }
 
@@ -58,6 +59,63 @@ query sample_runs($sample: String) @description("Find experiments that used a pa
     order { experiment asc }
 }
 
+query sample_measurements($sample: String)
+    @description("Inspect each measured result on this lot with its original unit, experiment and source location.") {
+    match {
+        $s: Sample { slug: $sample }
+        $o $r:measured $s
+        $o recordedIn $e
+        $o fromArtifact $a
+    }
+    return { $o.slug as observation, $e.slug as experiment, $r.quantity as quantity,
+             $r.comparator as comparator, $r.value as value, $r.unit as unit,
+             $r.standard_uncertainty as standard_uncertainty, $o.finding as finding,
+             $a.uri as source, $o.locator as locator }
+    order { quantity asc, unit asc, observation asc }
+}
+
+query transfer_destinations($sample: String)
+    @description("Find other lots of the same material with exactly the same stock unit, including lots without events.") {
+    match {
+        $s: Sample { slug: $sample }
+        $s instanceOf $m
+        $t instanceOf $m
+        $t heldIn $b
+        $s.slug != $t.slug
+        $s.unit = $t.unit
+    }
+    return { $t.slug as destination, $b.barcode as barcode, $t.unit as unit }
+    order { destination asc }
+}
+
+query stock_transfers()
+    @description("Reconcile reported transfers. Compare both lots, material IDs, units and signed amounts.") {
+    match {
+        $c: StockEvent
+        $c transferredFrom $d
+        $c changesStock $t
+        $d changesStock $s
+        $s instanceOf $m
+        $t instanceOf $n
+    }
+    return { $d.slug as debit, $s.slug as source, $m.slug as source_material,
+             $d.delta as outgoing, $s.unit as source_unit,
+             $c.slug as credit, $t.slug as destination, $n.slug as destination_material,
+             $c.delta as incoming, $t.unit as destination_unit }
+    order { debit asc }
+}
+
+query stock_events($ids: [String])
+    @description("Locate event IDs across all lots before posting or after an uncertain transfer.") {
+    match {
+        $v: StockEvent
+        $v.slug in $ids
+        $v changesStock $s
+    }
+    return { $v.slug as event, $s.slug as sample, $v.delta as delta, $s.unit as unit }
+    order { event asc }
+}
+
 query stock_history($sample: String) @description("Inspect signed changes in occurrence order, including who handled each change.") {
     match { $s: Sample { slug: $sample } $v changesStock $s $v handledBy $p }
     return { $v.slug as event, $v.occurred as occurred, $v.delta as delta, $s.unit as unit,
@@ -65,7 +123,7 @@ query stock_history($sample: String) @description("Inspect signed changes in occ
     order { occurred asc, event asc }
 }
 
-query inventory() @description("Locate lots with recorded movements and sum each lot in its own unit.") {
+query inventory() @description("Locate lots with recorded movements. For exact counts at large balances, total the integer changes in stock_history.") {
     match {
         $v: StockEvent
         $v changesStock $s
@@ -82,6 +140,33 @@ query source_impact($artifact: String) @description("Trace a changed file revisi
     match { $a: Artifact { slug: $artifact } $o fromArtifact $a $c cites $o }
     return { $a.uri as uri, $o.slug as observation, $c.slug as claim }
     order { observation asc, claim asc }
+}
+
+query artifact_inputs($artifact: String)
+    @description("List the immediate inputs of a file revision. Follow each input to inspect earlier steps.") {
+    match { $a: Artifact { slug: $artifact } $a derivedFrom $i }
+    return { $i.slug as input, $i.uri as uri }
+    order { input asc }
+}
+
+query artifact_outputs($artifact: String)
+    @description("List immediate outputs, including intermediate files with no cited findings.") {
+    match { $a: Artifact { slug: $artifact } $f derivedFrom $a }
+    return { $f.slug as output, $f.uri as uri }
+    order { output asc }
+}
+
+query derived_impact($artifact: String)
+    @description("Find cited findings on files derived within eight steps of an input. Review each citation before changing a claim.") {
+    match {
+        $a: Artifact { slug: $artifact }
+        $f derivedFrom{1,8} $a
+        $o fromArtifact $f
+        $c cites $o
+        $f.slug != $a.slug
+    }
+    return { $f.slug as output, $o.slug as observation, $o.locator as locator, $c.slug as claim }
+    order { output asc, observation asc, claim asc }
 }
 
 query affected_documents($claim: String) @description("Find reports and their authors for a claim under review.") {
@@ -109,7 +194,7 @@ query reviews($claim: String) @description("Read judgments on a claim, including
     order { occurred asc, review asc }
 }
 
-query affected_decisions($observation: String) @description("Find decisions that followed a review of a claim citing this observation.") {
+query affected_decisions($observation: String) @description("Find decisions to revisit through current citations. These links alone cannot establish what a reviewer saw.") {
     match {
         $o: Observation { slug: $observation }
         $c cites $o
