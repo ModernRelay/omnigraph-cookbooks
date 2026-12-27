@@ -4,10 +4,13 @@
 {"type":"Claim","data":{"slug":"different-scales","statement":"The two images have different scales."}}
 {"type":"Claim","data":{"slug":"caption","statement":"The caption reporting 100 pixels for camera B needs revision."}}
 {"type":"Project","data":{"slug":"optics","title":"Image calibration"}}
+{"type":"Project","data":{"slug":"protein-atlas","title":"Protein atlas"}}
+{"type":"Hypothesis","data":{"slug":"equal","statement":"Both cameras use the same image scale."}}
 {"type":"Person","data":{"slug":"lee","name":"Lee Park"}}
 {"type":"Instrument","data":{"slug":"scope","label":"Imaging station"}}
 {"type":"Artifact","data":{"slug":"export","uri":"archive/calibration/v1/calibration.csv"}}
 {"type":"Document","data":{"slug":"figure","title":"Figure legend","body":"Check the camera B caption before release."}}
+{"type":"Document","data":{"slug":"atlas-notes","title":"Atlas release notes","body":"Label the images separately and check the missing catalogue label."}}
 {"type":"Artifact","data":{"slug":"standard","uri":"archive/optics/standard-v2.pdf"}}
 {"type":"Material","data":{"slug":"glass","label":"Glass reference slide"}}
 {"type":"Location","data":{"slug":"cabinet","label":"Optics cabinet"}}
@@ -16,6 +19,8 @@
 {"type":"StockEvent","data":{"slug":"received","delta":4,"reason":"Received","occurred":"2026-10-01T10:00:00Z"}}
 {"type":"Review","data":{"slug":"check","verdict":"revise","reason":"The caption disagrees with row 3.","occurred":"2026-10-03T10:00:00Z"}}
 {"type":"Decision","data":{"slug":"hold","rationale":"Hold the figure for correction.","occurred":"2026-10-04T10:00:00Z"}}
+{"type":"Review","data":{"slug":"compare","verdict":"accept","reason":"The same reference spans different pixel counts.","occurred":"2026-10-05T09:00:00Z"}}
+{"type":"Decision","data":{"slug":"label","rationale":"Use a separate scale bar for each image.","occurred":"2026-10-05T10:00:00Z"}}
 {"type":"BiologicalRecord","data":{"slug":"atlas","provider":"Demo","accession":"A1"}}
 {"type":"Artifact","data":{"slug":"catalog","uri":"archive/atlas/catalog-v1.tsv"}}
 {"type":"Artifact","data":{"slug":"audit-file","uri":"archive/atlas/check-v1.tsv"}}
@@ -40,6 +45,10 @@
 {"edge":"Cites","from":"caption","to":"cam-b","data":{}}
 {"edge":"FiledUnder","data":{},"from":"figure","to":"optics"}
 {"edge":"WrittenBy","data":{},"from":"figure","to":"lee"}
+{"edge":"FiledUnder","data":{},"from":"atlas-notes","to":"protein-atlas"}
+{"edge":"WrittenBy","data":{},"from":"atlas-notes","to":"lee"}
+{"edge":"ReportsClaim","data":{},"from":"atlas-notes","to":"different-scales"}
+{"edge":"ReportsClaim","data":{},"from":"atlas-notes","to":"missing-label"}
 {"edge":"StoredAt","data":{},"from":"box","to":"cabinet"}
 {"edge":"InstanceOf","data":{},"from":"slides","to":"glass"}
 {"edge":"HeldIn","data":{},"from":"slides","to":"box"}
@@ -47,6 +56,16 @@
 {"edge":"HandledBy","data":{},"from":"received","to":"lee"}
 {"edge":"Assesses","data":{},"from":"check","to":"caption"}
 {"edge":"ReviewedBy","data":{},"from":"check","to":"lee"}
+{"edge":"CheckedAgainst","from":"check","to":"standard","data":{"item":"Caption value","result":"fail","reason":"The caption says 100 pixels. The export says 125."}}
+{"edge":"CheckedAgainst","from":"check","to":"standard","data":{"item":"Original image","result":"unverifiable","reason":"The source image was missing from the review package."}}
+{"edge":"CheckedAgainst","from":"check","to":"standard","data":{"item":"Print size","result":"skipped","reason":"The figure was still a draft."}}
+{"edge":"Assesses","data":{},"from":"compare","to":"different-scales"}
+{"edge":"ReviewedBy","data":{},"from":"compare","to":"lee"}
+{"edge":"CheckedAgainst","from":"compare","to":"standard","data":{"item":"Reference length","result":"pass","reason":"Both rows refer to the same reference line."}}
+{"edge":"Tests","data":{},"from":"scale","to":"equal"}
+{"edge":"Interprets","data":{"stance":"contradicts"},"from":"compare","to":"equal"}
+{"edge":"FollowsReview","data":{},"from":"label","to":"compare"}
+{"edge":"DecidedBy","data":{},"from":"label","to":"lee"}
 {"edge":"FollowsReview","data":{},"from":"hold","to":"check"}
 {"edge":"DecidedBy","data":{},"from":"hold","to":"lee"}
 {"edge":"InProject","data":{},"from":"scale","to":"optics"}
@@ -64,7 +83,7 @@
 {"edge":"DescribesRevision","from":"atlas-e7","to":"atlas-1","data":{}}
 {"edge":"Analyzed","from":"audit","to":"atlas-1","data":{}}
 {"edge":"Produced","from":"audit","to":"audit-file","data":{}}
-{"edge":"InProject","from":"catalog-check","to":"optics","data":{}}
+{"edge":"InProject","from":"catalog-check","to":"protein-atlas","data":{}}
 {"edge":"RecordedIn","from":"blank","to":"catalog-check","data":{}}
 {"edge":"FromArtifact","from":"blank","to":"audit-file","data":{}}
 {"edge":"Cites","from":"missing-label","to":"blank","data":{}}

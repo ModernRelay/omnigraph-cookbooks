@@ -221,8 +221,8 @@ and exclude provably equivalent mutations with a reason.
 
 ## Implementation sequence and acceptance criteria
 
-1. **Orient.** The research checkout was ModernRelay/omnigraph-cookbooks
-   at 821468a on lab-notebook-cookbook. Verify the current branch and
+1. **Orient.** Start with [Biology R&D](../biology-rd/) in
+   ModernRelay/omnigraph-cookbooks. Verify the current branch and
    instructions. Read AGENTS.md, relevant cookbook guides, the pinned CLI's
    Omnigraph skill and its references, especially schema design. Inspect
    .omnigraph-version, docs/local-setup.md, scripts/check-cookbooks.py,
@@ -284,7 +284,7 @@ and reassignment tested missing cases. Do not claim full end-to-end replay.
 Earlier packages include a 16-pair test specification, not 16 scored passes.
 
 Sources and baseline
-- [Cookbook snapshot](https://github.com/ModernRelay/omnigraph-cookbooks/tree/821468a/lab-notebook)
+- [Research snapshot](https://github.com/ModernRelay/omnigraph-cookbooks/tree/821468a)
   and [PR 67](https://github.com/ModernRelay/omnigraph-cookbooks/pull/67)
 - [Levy notebooks](https://github.com/dattalab/spontaneous-behavior-reflects-individuality-not-estrous/tree/3579dcbb267f871b7d2dc50f112d4e129eb389cd)
   and [data](https://doi.org/10.5281/zenodo.7622958)

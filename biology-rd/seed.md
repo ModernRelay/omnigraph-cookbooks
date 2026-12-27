@@ -1,13 +1,17 @@
-# Camera calibration and sequence catalogue audit
+# Image calibration and Protein atlas
 
-One fictional experiment compares two images of the same reference line.
-The source locators illustrate rows in a lab export. No file is required.
+The two fictional projects share a reading. A correction changes what the
+imaging team knows. Both reports still cite the original. The atlas also
+records a catalogue audit. All source locations are illustrative.
 
 | Read | Input | Rows |
 |---|---|---|
 | experiments | none | catalog-check, scale |
-| hypotheses, invalid_groups, incomplete_comparisons, misplaced_observations | none | none in the seed |
-| hypothesis_tests, hypothesis_evidence, hypothesis_decisions | equal | none until the worked proposal |
+| hypotheses | none | equal |
+| hypothesis_tests | equal | scale |
+| hypothesis_evidence | equal | compare accepts different-scales and says it contradicts equal |
+| hypothesis_decisions | equal | label follows compare |
+| invalid_groups, incomplete_comparisons, misplaced_observations | none | none in the seed |
 | study_groups | scale | none until the worked proposal |
 | group_observations | scale-a | none until the worked proposal |
 | study_units | optics/slides | none until the worked proposal |
@@ -18,7 +22,8 @@ The source locators illustrate rows in a lab export. No file is required.
 | evidence | different-scales | cam-a and cam-b, rows 2 and 3 of calibration.csv |
 | affected_claims | cam-b | caption and different-scales |
 | affected_claims | cam-a | different-scales only |
-| project_experiments | optics | catalog-check, scale |
+| project_experiments | optics | scale |
+| project_experiments | protein-atlas | catalog-check |
 | contributors | scale | lee |
 | instrument_runs | scope | scale |
 | sample_runs | slides | scale |
@@ -32,12 +37,17 @@ The source locators illustrate rows in a lab export. No file is required.
 | execution_inputs, execution_outputs | run-a | none, the seed has no recorded executions |
 | artifact_executions, consuming_executions, execution_impact | audit-file | none, the sequence report alone does not establish a run |
 | source_impact | export | cam-a → different-scales, cam-b → caption and different-scales |
-| affected_documents | caption | figure by lee |
+| reported_claims | observation cam-b | figure in optics reports caption, atlas-notes in protein-atlas reports different-scales |
+| reported_claims | claim caption | figure by lee |
 | bibliography | figure | standard |
 | entries | optics | figure |
+| entries | protein-atlas | atlas-notes |
 | reviews | caption | check (revise) |
-| affected_decisions | cam-b | revisit hold via the current citation on caption and the review check |
-| affected_decisions | cam-a | none |
+| reviews | different-scales | compare (accept) |
+| review_checks | standard | check records a failed value, an unverifiable image and a skipped size check. The reference length passes on compare. |
+| affected_decisions | cam-b | hold via caption and label via different-scales |
+| affected_decisions | cam-a | label only |
+| reported_claims, affected_decisions | observation cam-b-v2 | none |
 | record_by_accession | Demo, A1 | atlas |
 | record_editions | atlas | editions 7 and 8 of the same record |
 | entity_records | atlas-protein | Demo A1 editions 7 and 8 |
@@ -58,9 +68,9 @@ The source locators illustrate rows in a lab export. No file is required.
 | corrections | none | cam-b-v2 corrects cam-b |
 | findings | none | blank, cam-a, cam-b, cam-b-v2 |
 | citations | none | 4 links, none to the corrected finding |
-| reported_claims | none | figure reports caption |
-| judgments | none | check requests revision of caption |
-| decisions | none | hold follows check |
+| reported_claims | none | figure reports caption, atlas-notes reports different-scales and missing-label |
+| judgments | none | check requests revision of caption, compare accepts different-scales |
+| decisions | none | hold follows check, label follows compare |
 | revisions | none | none |
 | claim_revisions | caption | none |
 | publications | unimported project | none |
@@ -68,8 +78,9 @@ The source locators illustrate rows in a lab export. No file is required.
 | title_counts | unimported project | none |
 | citing_publications | unimported project, any title | none |
 
-Camera B has a second export excluding the margin. The reference belongs to the
-figure entry. The count is the sum of events, independent of experiment links.
+Camera B has a second export excluding the margin. The figure cites the
+standard. Both reviews reference items in that revision of the standard.
+The stock count sums events independently of experiment links.
 
 The [group proposal](AGENTS.md#read-groups-units-and-comparisons) adds
 four memberships to two original readings of one slide. Its separate

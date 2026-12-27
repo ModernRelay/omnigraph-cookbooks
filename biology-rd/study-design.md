@@ -80,10 +80,9 @@ factor registry, membership node or comparison object beyond a result row.
   in reverse. Replaying all 4,245 records also preserves the answers. In
   both merge orders, identical links converge, independent groups accumulate
   and conflicting units or sides fail without changing the first merge.
-- **Evolution.** The study changes alone applied cleanly to a copy of the
-  seed at `821468a`. The keys needed for independent imports require a
-  [rebuild](AGENTS.md#earlier-draft-graphs). The single-group prototype also
-  needs source information to recover the missing factors.
+- **Evolution.** A source that combines two grouping variables into one
+  label may lose the information needed to recover each variable. Keeping
+  factors separate lets a study add a new one without relabelling the old.
 - **Economy.** Revisit the design if the workload needs planned assignments
   without observations, nested units, weighted contrasts or independent
   sources for each membership. The current evidence does not establish
@@ -159,11 +158,6 @@ replace that value. Including the version on EditionOf and RevisionOf and
 the slot on ReportedIn makes reassignment a second link, rejected by the
 single-link constraint. A missing target version on TargetsRecord remains
 eligible for enrichment.
-
-The [migration](AGENTS.md#earlier-draft-graphs) requires a new graph.
-Rebuilding the PR seed, public archive projection and controls preserved
-17,709 nodes, 20,148 links and 17 checked query results. The six changed
-keys regenerated 8,805 edge IDs. Preserve the old graph for its history.
 
 The [cookbook checker](../scripts/check-cookbooks.py) exercises the smaller
 fictional regressions. The public studies are evaluation data only. The

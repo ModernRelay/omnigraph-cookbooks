@@ -3,16 +3,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>Evidence explorer · Lab notebook</title>
+<title>Evidence explorer · Biology R&amp;D</title>
 <style>
 * { box-sizing:border-box }
 body { margin:0; background:#f7f8f5; color:#192f31; font:15px/1.5 system-ui; overflow-wrap:anywhere }
 header { background:#12383a; color:white; display:flex; align-items:center; gap:14px; padding:19px 4% }
-header strong { font-size:18px; letter-spacing:-.5px }
+header strong { font-size:18px; letter-spacing:-.5px; white-space:nowrap }
 header code { margin-left:auto; color:#c1e6da }
 main { display:grid; grid-template-columns:305px minmax(0,1fr); max-width:1240px; margin:36px auto; padding:0 4%; gap:5% }
 h1 { font:normal 34px/1.18 Georgia,serif; margin:10px 0 22px; text-wrap:balance }
-h2 { font-size:17px; margin:0 0 14px }
+h2 { font-size:17px; margin:0 0 14px; text-wrap:balance }
 p { margin:8px 0 }
 small,code { font:13px/1.5 ui-monospace,monospace; color:#526869 }
 label { font-weight:650 }
@@ -26,9 +26,20 @@ article { border:1px solid #dbe1dc; padding:20px 24px; background:white; margin:
 aside { background:#fff3da; border-left:3px solid #c08429; padding:14px 18px; margin:18px 0 28px }
 aside button, .jump { color:#12635d; background:none; border:0; padding:0; width:auto; text-decoration:underline; font-size:14px }
 section>small, article>small { color:#146960; text-transform:uppercase; letter-spacing:1px }
-article p { font-size:17px }
+article p { font-size:17px; text-wrap:pretty }
+.jump, aside button { text-wrap:pretty }
 .line { margin:12px 0 0 4px; border-left:2px solid #abcfc5; padding-left:15px }
 .line div { padding:4px 0 }
+.report { color:#12635d; font-weight:600 }
+.review { margin-top:8px }
+summary { cursor:pointer; color:#12635d; font-weight:600; padding:5px 0 }
+details { margin:3px 0 }
+details ul { margin:0; padding:0; list-style:none }
+details li { margin:0 0 6px; background:#f4f7f5; padding:10px 12px; border-radius:6px }
+details code { display:block; margin-top:3px }
+.fail,.unverifiable { color:#883d1a }
+.pass { color:#12635d }
+.skipped { color:#526869 }
 #count { display:block; margin:14px 0 5px }
 @media(min-width:761px) {
   main>div { position:sticky; top:18px; align-self:start }
@@ -38,6 +49,7 @@ article p { font-size:17px }
   main { display:block; margin:18px auto }
   nav { max-height:220px; overflow:auto; margin-bottom:28px }
   h1 { font-size:27px }
+  header { gap:9px; font-size:14px }
   header code { display:none }
   article { padding:16px }
 }
@@ -47,15 +59,17 @@ article p { font-size:17px }
 <path d="M6 6V24L23 15Z" stroke="#a5efd2" stroke-width="2" fill="none"/>
 <circle cx="6" cy="6" r="4"/><circle cx="6" cy="24" r="4"/><circle cx="23" cy="15" r="5"/>
 </svg>
-<strong>Lab notebook</strong> / Evidence explorer <code id="version"></code>
+<strong>Biology R&amp;D</strong> / Evidence explorer <code id="version"></code>
 </header>
 <main>
 <div>
 <label for="search">Find observations</label>
-<input type="search" id="search" placeholder="Search findings, units or groups">
+<input type="search" id="search" placeholder="Finding, project, accession or unit">
 <select id="filter" aria-label="Filter observations">
 <option value="all">All observations</option>
 <option value="changed">Superseded observations</option>
+<option value="shared">Used across projects</option>
+<option value="missing">Missing review evidence</option>
 <option value="uncited">Uncited observations</option>
 <option value="comparison">Reported comparisons</option>
 <option value="unidentified">Without a unit ID</option>
@@ -72,7 +86,32 @@ const search = document.querySelector('#search'), filter = document.querySelecto
 const findings = new Map(db.findings.map(o => [o.observation, o]));
 const newer = new Map(db.corrections.map(c => [c.original, c]));
 const older = new Map(db.corrections.map(c => [c.replacement, c]));
-const cited = new Set(db.citations.map(c => c.observation));
+function index(rows, key) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!groups.has(row[key])) groups.set(row[key], []);
+    groups.get(row[key]).push(row);
+  }
+  return id => groups.get(id) || [];
+}
+const claimsFor = index(db.citations, 'observation');
+const evidenceFor = index(db.citations, 'claim');
+const reportsFor = index(db.reported_claims, 'claim');
+const featuresFor = index(db.sequence_features, 'claim');
+const reviewsFor = index(db.judgments, 'claim');
+const decisionsFor = index(db.decisions, 'review');
+const outcomes = {pass:'Passed', fail:'Failed', unverifiable:'Missing evidence', skipped:'Skipped'};
+
+// Count the projects that filed reports. Experiment membership is independent.
+function impact(id) {
+  const claims = claimsFor(id);
+  const reports = claims.flatMap(c => reportsFor(c.claim));
+  const reviews = claims.flatMap(c => reviewsFor(c.claim));
+  const projects = new Set(reports.map(r => r.project));
+  const decisions = reviews.flatMap(r => decisionsFor(r.review));
+  const missing = reviews.some(r => r.checks?.some(c => c.result === 'unverifiable'));
+  return {claims, reports, projects, decisions, missing};
+}
 const version = document.querySelector('#version');
 version.textContent = 'Read-only snapshot · ' + db.commit.slice(-10);
 version.title = db.commit;
@@ -100,11 +139,16 @@ function render() {
   const term = search.value.toLowerCase().trim();
   const rows = db.findings.filter(o => {
     if (filter.value === 'changed' && !newer.has(o.observation)) return false;
-    if (filter.value === 'uncited' && cited.has(o.observation)) return false;
+    if (filter.value === 'uncited' && claimsFor(o.observation).length) return false;
     if (filter.value === 'comparison' && !o.groups?.some(g => g.side)) return false;
     if (filter.value === 'unidentified' && o.source_id) return false;
+    if (term === '' && !['shared', 'missing'].includes(filter.value)) return true;
+    const {claims, reports, projects, missing} = impact(o.observation);
+    if (filter.value === 'shared' && projects.size < 2) return false;
+    if (filter.value === 'missing' && !missing) return false;
     const {groups = [], ...fields} = o;
-    return [...Object.values(fields), ...groups.flatMap(g => Object.values(g))]
+    const features = claims.flatMap(c => featuresFor(c.claim));
+    return [fields, ...groups, ...reports, ...features, ...claims].flatMap(Object.values)
       .join(' ').toLowerCase().includes(term);
   });
   if (!rows.some(o => o.observation === selected)) selected = rows[0]?.observation;
@@ -130,6 +174,40 @@ function render() {
 function participant(name, id) {
   return name + ' (' + id + ')';
 }
+
+function showReview(parent, r) {
+  const review = add(parent, 'div');
+  review.className = 'review';
+  add(review, 'small', 'Review ' + r.review + ' · ' + r.occurred.slice(0,10) + ' · ' +
+      participant(r.reviewer, r.reviewer_id));
+  add(review, 'div', 'Verdict · ' + r.verdict + ' — ' + r.reason);
+  if (r.hypothesis) {
+    const stance = {supports:'Supports', contradicts:'Contradicts', inconclusive:'Inconclusive for'};
+    add(review, 'div', stance[r.stance] + ' the hypothesis “' + r.explanation + '”');
+  }
+  if (r.checks) {
+    const details = add(review, 'details');
+    add(details, 'summary', 'Recorded checks · ' + r.checks.length);
+    const list = add(details, 'ul');
+    for (const c of r.checks) {
+      const item = add(list, 'li');
+      add(item, 'strong', outcomes[c.result] + ' · ' + c.item).className = c.result;
+      add(item, 'div', c.reason);
+      add(item, 'code', c.uri);
+    }
+  }
+  for (const d of decisionsFor(r.review)) {
+    const decision = add(review, 'div');
+    add(decision, 'small', 'Decision ' + d.decision + ' · ' + d.occurred.slice(0,10) + ' · ' +
+        participant(d.person, d.person_id));
+    add(decision, 'div', d.rationale);
+  }
+}
+
+function count(n, label) {
+  return n + ' ' + label + (n === 1 ? '' : 's');
+}
+
 function detail() {
   panel.replaceChildren();
   const o = findings.get(selected);
@@ -158,15 +236,17 @@ function detail() {
     add(note, 'p', link.reason);
     jump(note, id, findings.get(id).finding + ' →');
   }
-  const claims = db.citations.filter(c => c.observation === selected);
-  add(panel, 'h2', 'Claims citing this finding · ' + claims.length);
+  const {claims, projects, decisions} = impact(selected);
+  add(panel, 'h2', [count(claims.length, 'claim'), count(projects.size, 'project'),
+                    count(decisions.length, 'decision')].join(' · '));
   if (!claims.length) add(panel, 'p', 'No claim cites this observation.');
   for (const c of claims) {
     const card = add(panel, 'article');
     add(card, 'small', c.claim);
     add(card, 'p', c.statement);
-    for (const other of db.citations.filter(x => x.claim === c.claim && x.observation !== selected))
-      jump(add(card, 'div'), other.observation, 'Also cites ' + other.observation + ' →');
+    for (const other of evidenceFor(c.claim))
+      if (other.observation !== selected)
+        jump(add(card, 'div'), other.observation, 'Also cites ' + other.observation + ' →');
     const line = add(card, 'div');
     line.className = 'line';
     for (const r of db.revisions) {
@@ -174,17 +254,14 @@ function detail() {
       const prior = r.revision === c.claim;
       const id = prior ? r.original : r.revision;
       add(line, 'div', (prior ? 'Revises ' : 'Revised by ') + id + ' · ' + r.reason);
-      for (const ref of db.citations.filter(x => x.claim === id))
+      for (const ref of evidenceFor(id))
         jump(line, ref.observation, 'Evidence for ' + id + ' · ' + ref.observation + ' →');
     }
-    for (const d of db.reported_claims.filter(d => d.claim === c.claim))
-      add(line, 'div', 'Report · ' + d.title + ' — ' + participant(d.author, d.author_id));
-    for (const r of db.judgments.filter(r => r.claim === c.claim)) {
-      add(line, 'small', r.occurred.slice(0,10) + ' · ' + participant(r.reviewer, r.reviewer_id));
-      add(line, 'div', 'Review · ' + r.verdict + ' — ' + r.reason);
-      for (const d of db.decisions.filter(d => d.review === r.review))
-        add(line, 'div', 'Decision · ' + participant(d.person, d.person_id) + ' — ' + d.rationale);
-    }
+    for (const f of featuresFor(c.claim))
+      add(line, 'div', [f.provider + ' ' + f.accession, 'version ' + f.version, f.category, f.locator].join(' · '));
+    for (const d of reportsFor(c.claim))
+      add(line, 'div', d.project_title + ' / ' + d.title + ' — ' + participant(d.author, d.author_id)).className = 'report';
+    for (const r of reviewsFor(c.claim)) showReview(line, r);
   }
 }
 search.oninput = filter.onchange = render;

@@ -83,11 +83,17 @@ query sequence_references($revision: String)
     order { record asc, version asc }
 }
 
-query sequence_features($revision: String)
-    @description("Inspect feature annotations with their claim IDs for evidence and review.") {
-    match { $r: SequenceRevision { slug: $revision } $c $f:annotates $r }
-    return { $c.slug as claim, $c.statement as statement, $f.category as category, $f.locator as locator }
-    order { claim asc, category asc, locator asc }
+query sequence_features($revision: String?)
+    @description("Find annotations on an exact archive revision. Omit the ID to list all annotated revisions.") {
+    match {
+        $r: SequenceRevision
+        $r.slug = $revision or $revision is null
+        $r $v:revisionOf $b
+        $c $f:annotates $r
+    }
+    return { $r.slug as revision, $b.provider as provider, $b.accession as accession, $v.version as version,
+             $c.slug as claim, $c.statement as statement, $f.category as category, $f.locator as locator }
+    order { revision asc, claim asc, category asc, locator asc }
 }
 
 query sequence_experiments($revision: String)

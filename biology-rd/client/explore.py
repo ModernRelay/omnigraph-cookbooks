@@ -1,4 +1,4 @@
-"""Export a read-only evidence explorer from one lab graph commit."""
+"""Export a read-only evidence explorer from one Biology R&D graph commit."""
 
 import argparse
 import json
@@ -7,8 +7,13 @@ from pathlib import Path
 import subprocess
 
 HERE = Path(__file__).resolve().parent
-READS = ("findings", "corrections", "citations", "reported_claims", "judgments", "decisions", "revisions")
-STUDY = ("observed_units", "group_observations", "study_comparisons")
+READS = {
+    "explorer.gq": ("findings", "corrections", "citations", "reported_claims", "judgments",
+                    "review_checks", "decisions", "revisions"),
+    "study.gq": ("observed_units", "group_observations", "study_comparisons"),
+    "hypotheses.gq": ("hypothesis_evidence",),
+    "sequences.gq": ("sequence_features",),
+}
 
 
 def snapshot(target, graph, branch):
@@ -16,20 +21,25 @@ def snapshot(target, graph, branch):
     if graph:
         args += ["--graph", graph]
     data = {}
-    for name in READS + STUDY:
-        scope = ["--snapshot", data["commit"]] if data else ["--branch", branch]
-        if not graph:
-            file = "study.gq" if name in STUDY else "explorer.gq"
-            scope += ["--query", str(HERE.parent / "queries" / file)]
-        result = subprocess.check_output(
-            [os.getenv("OMNIGRAPH_BIN", "omnigraph"), "query", name, *args, *scope],
-            timeout=120,
-        )
-        result = json.loads(result)
-        commit = result["graph_commit_id"]
-        if not commit or data.setdefault("commit", commit) != commit:
-            raise ValueError("Cannot combine reads from different graph commits")
-        data[name] = result["rows"]
+    for file, names in READS.items():
+        for name in names:
+            scope = ["--snapshot", data["commit"]] if data else ["--branch", branch]
+            if not graph:
+                scope += ["--query", str(HERE.parent / "queries" / file)]
+            result = subprocess.check_output(
+                [os.getenv("OMNIGRAPH_BIN", "omnigraph"), "query", name, *args, *scope],
+                timeout=120,
+            )
+            result = json.loads(result)
+            commit = result["graph_commit_id"]
+            if not commit or data.setdefault("commit", commit) != commit:
+                raise ValueError("Cannot combine reads from different graph commits")
+            data[name] = result["rows"]
+    reviews = {r["review"]: r for r in data["judgments"]}
+    for row in data.pop("hypothesis_evidence"):
+        reviews[row["review"]].update({k: row[k] for k in ("hypothesis", "explanation", "stance")})
+    for row in data.pop("review_checks"):
+        reviews[row.pop("review")].setdefault("checks", []).append(row)
     # Keep the evidence once. Several memberships must not multiply findings.
     findings = {o["observation"]: o for o in data["findings"]}
     for row in data.pop("observed_units"):

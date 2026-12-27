@@ -1,4 +1,4 @@
-query experiments() @description("List the questions in the notebook and their experiment IDs.") {
+query experiments() @description("List research questions and their experiment IDs.") {
     match { $e: Experiment }
     return { $e.slug as experiment, $e.question as question }
     order { experiment asc }
@@ -167,12 +167,6 @@ query derived_impact($artifact: String)
     }
     return { $f.slug as output, $o.slug as observation, $o.locator as locator, $c.slug as claim }
     order { output asc, observation asc, claim asc }
-}
-
-query affected_documents($claim: String) @description("Find reports and their authors for a claim under review.") {
-    match { $c: Claim { slug: $claim } $d reportsClaim $c $d writtenBy $p }
-    return { $d.slug as document, $d.title as title, $p.slug as author }
-    order { document asc }
 }
 
 query bibliography($document: String) @description("Find the references cited in a notebook entry.") {

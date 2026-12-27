@@ -27,15 +27,17 @@ query hypothesis_tests($hypothesis: String)
     order { experiment asc }
 }
 
-query hypothesis_evidence($hypothesis: String)
-    @description("Compare reviewers' interpretations and claim outcomes. Follow each claim through evidence to see its cited findings.") {
+query hypothesis_evidence($hypothesis: String?)
+    @description("Compare how reviewers interpret a claim against one hypothesis, or omit the ID to see all interpretations.") {
     match {
-        $h: Hypothesis { slug: $hypothesis }
+        $h: Hypothesis
+        $h.slug = $hypothesis or $hypothesis is null
         $r $i:interprets $h
         $r assesses $c
         $r reviewedBy $p
     }
-    return { $c.slug as claim, $c.statement as statement, $c.outcome as outcome,
+    return { $h.slug as hypothesis, $h.statement as explanation,
+             $c.slug as claim, $c.statement as statement, $c.outcome as outcome,
              $r.slug as review, $p.slug as reviewer, $r.occurred as occurred,
              $r.verdict as verdict, $i.stance as stance, $r.reason as reason }
     order { occurred asc, review asc }

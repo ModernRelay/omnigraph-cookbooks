@@ -42,10 +42,10 @@ COOKBOOKS = {
     "health-record": ("health", "latest_results"),
     "agent-ops": ("agents", "workflows"),
     "code-graph": ("code", "most_referenced"),
-    "lab-notebook": ("lab", "experiments"),
+    "biology-rd": ("bio", "experiments"),
 }
 # Cookbooks whose policy lets act-agent write only on unprotected branches.
-BRANCH_ONLY_AGENTS = {"company-brain", "hardware-program", "health-record", "agent-ops", "code-graph", "lab-notebook"}
+BRANCH_ONLY_AGENTS = {"company-brain", "hardware-program", "health-record", "agent-ops", "code-graph", "biology-rd"}
 # act-executor has a role only in agent-ops; elsewhere its token authorizes nothing.
 ACTORS = ("act-admin", "act-writer", "act-reader", "act-agent", "act-executor")
 TOKENS = {actor: f"cookbook-test-{actor}" for actor in ACTORS}
@@ -257,8 +257,8 @@ def qualify(name, graph, stored_query, workspace, env):
                 health_record_journey(env)
             if name == "agent-ops":
                 agent_ops_journey(env)
-            if name == "lab-notebook":
-                lab_notebook_journey(env)
+            if name == "biology-rd":
+                biology_journey(env)
             if name == "code-graph":
                 code_graph_journey(env)
             assert process.poll() is None
@@ -616,8 +616,8 @@ def check_study_reasoning(env, read, agent, draft):
 
     write("record_hypothesis", slug="stable", statement="The reference reading is stable.")
     write("record_hypothesis", slug="drift", statement="The reference reading drifts.")
-    assert [r["hypothesis"] for r in proposed("hypotheses")] == ["drift", "stable"]
-    assert not read("hypotheses")
+    assert [r["hypothesis"] for r in proposed("hypotheses")] == ["drift", "equal", "stable"]
+    assert [r["hypothesis"] for r in read("hypotheses")] == ["equal"]
     assert not proposed("hypothesis_tests", hypothesis="drift")
     for experiment in ("scale", "repeat-scale"):
         write("test_hypothesis", experiment=experiment, hypothesis="stable")
@@ -661,6 +661,23 @@ def check_study_reasoning(env, read, agent, draft):
     assert [r["stance"] for r in proposed("hypothesis_evidence", hypothesis="drift")] == ["contradicts"]
     assert not proposed("hypothesis_decisions", hypothesis="drift")
 
+    # A missing answer, a documented omission and a failed check are different.
+    assert not proposed("review_checks", review="lee-review")
+    answer = dict(review="lee-review", artifact="standard", item="Caption value",
+                  result="fail", reason="A different number was printed.")
+    write("record_review_check", **answer)
+    write("record_review_check", **answer)
+    write("record_review_check", ok=False, **dict(answer, result="pass"))
+    write("record_review_check", ok=False, **dict(answer, reason="A new explanation."))
+    write("record_review_check", ok=False, **dict(answer, item="Other", result="typo"))
+    write("record_artifact", slug="next-standard", uri="archive/optics/standard-v3.pdf")
+    write("record_review_check", **dict(answer, artifact="next-standard", result="pass",
+                                        reason="The revised guide permits rounding."))
+    assert [(r["artifact"], r["result"]) for r in proposed("review_checks", review="lee-review")] == [
+        ("next-standard", "pass"), ("standard", "fail")]
+    assert not proposed("review_checks", review="kim-review", artifact="standard")
+    assert not read("review_checks", review="lee-review")
+
 
 def check_execution_history(env, read, agent, draft):
     def write(operation, ok=True, **params):
@@ -702,26 +719,27 @@ def check_execution_history(env, read, agent, draft):
 
 # Select declarations, never copy their bodies. A shared prerequisite such as
 # Person does not require bringing in every feature that refers to a person.
-LAB_MODULES = {
+BIOLOGY = ROOT / "biology-rd"
+BIO_MODULES = {
     "evidence": ("Experiment Artifact Observation Claim",
                  "experiments observations experiment_results evidence affected_claims source_impact "
                  "claim_revisions corrections findings citations revisions record_experiment "
                  "record_artifact record_observation record_claim cite_observation correct_observation revise_claim"),
-    "review": ("Person Review Decision",
-               "reviews affected_decisions judgments decisions record_person record_review record_decision"),
+    "review": ("Person Review Decision", "reviews affected_decisions judgments decisions review_checks "
+               "record_person record_review record_decision record_review_check"),
     "study": ("StudyUnit StudyGroup", "register_unit study_units observed_units study_groups group_observations"),
     "hypotheses": ("Hypothesis", "record_hypothesis test_hypothesis hypothesis_tests"),
     "lineage": ("Execution", "record_execution record_derivation execution_impact derived_impact"),
     "registry": ("BiologicalRecord RecordEdition RecordMapping BiologicalEntity SequenceRevision Analysis",
                  "record_by_accession record_editions record_mappings sequence_provenance sequence_revisions"),
     "stock": ("Person Material Location Container Sample StockEvent", "record_sample inventory stock_history"),
-    "projects": ("Person Project Document Instrument", "record_document affected_documents"),
+    "projects": ("Person Project Document Instrument", "record_document reported_claims"),
     "catalogue": ("Project Publication Reference", "publications publication_references"),
 }
 
 
-def lab_projection(schema, modules):
-    names = {name for module in modules for name in LAB_MODULES[module][0].split()}
+def bio_projection(schema, modules):
+    names = {name for module in modules for name in BIO_MODULES[module][0].split()}
     # These two relations are optional even with both endpoints in scope.
     owners = {"DerivedFrom": "lineage", "PerformedBy": "projects"}
     blocks = re.split(r"(?=^(?:node|edge) )", schema, flags=re.M)
@@ -732,29 +750,28 @@ def lab_projection(schema, modules):
     return text, names
 
 
-def check_lab_modules(env):
-    lab = ROOT / "lab-notebook"
-    schema = (lab / "schema.pg").read_text()
-    assert lab_projection(schema, LAB_MODULES)[0] == schema
-    bodies = {q.split("(")[0].split()[1]: q for file in (lab / "queries").glob("*.gq")
+def check_bio_modules(env):
+    schema = (BIOLOGY / "schema.pg").read_text()
+    assert bio_projection(schema, BIO_MODULES)[0] == schema
+    bodies = {q.split("(")[0].split()[1]: q for file in (BIOLOGY / "queries").glob("*.gq")
               for q in re.split(r"(?=^query )", file.read_text(), flags=re.M) if q.startswith("query ")}
     with tempfile.TemporaryDirectory() as directory:
         pg, gq = Path(directory) / "subset.pg", Path(directory) / "subset.gq"
-        for module in LAB_MODULES:
+        for module in BIO_MODULES:
             chosen = {"evidence", module}
-            text, names = lab_projection(schema, chosen)
+            text, names = bio_projection(schema, chosen)
             if module in ("evidence", "review"):
-                assert len(names) == (9 if module == "evidence" else 16)
+                assert len(names) == (9 if module == "evidence" else 17)
             pg.write_text(text)
-            gq.write_text("\n".join(bodies[name] for m in sorted(chosen) for name in LAB_MODULES[m][1].split()))
+            gq.write_text("\n".join(bodies[name] for m in sorted(chosen) for name in BIO_MODULES[m][1].split()))
             run(env, "lint", "--schema", str(pg), "--query", str(gq), "--json")
 
 
-def lab_notebook_journey(env):
-    """Review a claim that cites observations from two experiments."""
-    check_lab_modules(env)
-    agent = ("--target", target("act-agent"), "--graph", "lab")
-    writer = ("--target", target("act-writer"), "--graph", "lab")
+def biology_journey(env):
+    """Check registry, research, review and inventory on a single graph."""
+    check_bio_modules(env)
+    agent = ("--target", target("act-agent"), "--graph", "bio")
+    writer = ("--target", target("act-writer"), "--graph", "bio")
     draft = ("--branch", "review-scale")
 
     def read(name, *extra, **params):
@@ -770,9 +787,20 @@ def lab_notebook_journey(env):
     assert [(r["observation"], r["claim"]) for r in impact] == [
         ("cam-a", "different-scales"), ("cam-b", "caption"), ("cam-b", "different-scales")
     ], impact
-    assert [r["decision"] for r in read("affected_decisions", observation="cam-b")] == ["hold"]
-    assert read("affected_decisions", observation="cam-a") == []
-    assert [r["document"] for r in read("affected_documents", claim="caption")] == ["figure"]
+    assert [r["decision"] for r in read("affected_decisions", observation="cam-b")] == ["hold", "label"]
+    assert [r["decision"] for r in read("affected_decisions", observation="cam-a")] == ["label"]
+    assert not read("affected_decisions", observation="cam-b-v2")
+    assert [r["document"] for r in read("reported_claims", claim="caption")] == ["figure"]
+    assert [(r["project"], r["document"], r["claim"]) for r in read("reported_claims", observation="cam-b")] == [
+        ("optics", "figure", "caption"), ("protein-atlas", "atlas-notes", "different-scales")]
+    assert not read("reported_claims", observation="cam-a", claim="caption")
+    assert not read("reported_claims", observation="cam-b-v2")
+    assert len(read("reported_claims", claim="different-scales")) == 1
+    assert [r["experiment"] for r in read("hypothesis_tests", hypothesis="equal")] == ["scale"]
+    assert [r["decision"] for r in read("hypothesis_decisions", hypothesis="equal")] == ["label"]
+    assert [(r["review"], r["item"], r["result"]) for r in read("review_checks", artifact="standard")] == [
+        ("check", "Caption value", "fail"), ("check", "Original image", "unverifiable"),
+        ("check", "Print size", "skipped"), ("compare", "Reference length", "pass")]
 
     assert [r["version"] for r in read("sequence_revisions", record="atlas")] == [1, 2]
     assert [r["claim"] for r in read("sequence_features", revision="atlas-1")] == ["missing-label"]
@@ -802,7 +830,7 @@ def lab_notebook_journey(env):
                 '<p>1. “Shared”</p><p>2. Unknown</p><p>3. “Shared”</p>', encoding="utf-8")
         batch = root / "batch.jsonl"
         with batch.open("wb") as out:
-            subprocess.run([sys.executable, str(ROOT / "lab-notebook/sources/conjectures.py"),
+            subprocess.run([sys.executable, str(BIOLOGY / "sources/conjectures.py"),
                             folder, "--captured", "2026-10-01T00:00:00+00:00"],
                            stdout=out, check=True)
         run(env, "load", *agent, *draft, "--mode", "append", "--data", str(batch), "--json")
@@ -911,7 +939,7 @@ def lab_notebook_journey(env):
     check_study_reasoning(env, read, agent, draft)
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "review.html"
-        subprocess.run([sys.executable, str(ROOT / "lab-notebook/client/explore.py"),
+        subprocess.run([sys.executable, str(BIOLOGY / "client/explore.py"),
                         *agent, *draft, str(page)], env=env, check=True, timeout=120)
         html = page.read_text(encoding="utf-8")
         assert "Use the corrected export." in html
@@ -922,6 +950,16 @@ def lab_notebook_journey(env):
         assert {r["reviewer"] for r in data["judgments"]} == {"Lee Park"}
         assert {r["person_id"] for r in data["decisions"]} == {"lee"}
         assert {r["author_id"] for r in data["reported_claims"]} == {"lee"}
+        assert {r["project"] for r in data["reported_claims"]} == {"optics", "protein-atlas"}
+        by_review = {r["review"]: r for r in data["judgments"]}
+        assert by_review["compare"]["hypothesis"] == "equal" and by_review["compare"]["stance"] == "contradicts"
+        assert [a["result"] for a in by_review["check"]["checks"]] == ["fail", "unverifiable", "skipped"]
+        assert "checks" not in by_review["kim-review"]
+        assert [(r["provider"], r["accession"], r["version"], r["revision"], r["locator"])
+                for r in data["sequence_features"] if r["claim"] == "missing-label"] == [
+            ("Demo", "A1", 1, "atlas-1", "feature=F1"),
+            ("Other", "A1", 1, "other-1", "feature=F2"),
+        ]
         findings = {row["observation"]: row for row in data["findings"]}
         assert len(findings) == len(data["findings"]) == len(read("findings", *draft))
         assert findings["ref-1"]["source_id"] == '1"/x'
@@ -929,7 +967,7 @@ def lab_notebook_journey(env):
         assert "source_id" not in findings["ref-5"] and findings["ref-5"]["technical_repeat"] == "3"
         assert [(g["side"], g["level"]) for g in findings["b-a"]["groups"]] == [
             ("focal", "B"), ("reference", "A")]
-    assert lab_proposal(env, writer, "review-scale", "check")["dry_run"]
+    assert bio_proposal(env, writer, "review-scale", "check")["dry_run"]
     run(env, "branch", "merge", "review-scale", "--into", "main", *writer, "--json")
     check_study_review(env, read, agent)
     assert evidence() == proposed
@@ -983,11 +1021,11 @@ def lab_notebook_journey(env):
     assert [r["delta"] for r in read("stock_history", sample="slides")] == [4, -1]
 
     check_lot_evidence(env, read, writer)
-    check_lab_proposals(env, read, agent, writer)
+    check_bio_proposals(env, read, agent, writer)
 
 
-def lab_proposal(env, actor, branch, *args, error=None):
-    command = [sys.executable, str(ROOT / "lab-notebook/client/proposal.py"),
+def bio_proposal(env, actor, branch, *args, error=None):
+    command = [sys.executable, str(BIOLOGY / "client/proposal.py"),
                *actor, "--branch", branch, *args]
     result = subprocess.run(command, env=dict(env, OMNIGRAPH_BIN=CLI),
                             capture_output=True, text=True, timeout=180)
@@ -998,18 +1036,18 @@ def lab_proposal(env, actor, branch, *args, error=None):
         return json.loads(result.stdout)
 
 
-def check_lab_proposals(env, read, agent, writer):
+def check_bio_proposals(env, read, agent, writer):
     def new(branch):
         run(env, "branch", "create", branch, *agent, "--json")
 
     def propose(branch, name, params, error=None):
-        lab_proposal(env, agent, branch, "write", name, "--params", json.dumps(params), error=error)
+        bio_proposal(env, agent, branch, "write", name, "--params", json.dumps(params), error=error)
 
     def raw(branch, name, **params):
         run(env, "mutate", name, *agent, "--branch", branch, "--params", json.dumps(params), "--json")
 
     def check(branch, error=None):
-        return lab_proposal(env, writer, branch, "check", error=error)
+        return bio_proposal(env, writer, branch, "check", error=error)
 
     def merge(branch):
         assert check(branch)["dry_run"]
@@ -1019,7 +1057,7 @@ def check_lab_proposals(env, read, agent, writer):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "data.jsonl"
             path.write_text("".join(json.dumps(r) + "\n" for r in rows))
-            lab_proposal(env, agent, branch, "import", str(path), error=error)
+            bio_proposal(env, agent, branch, "import", str(path), error=error)
 
     new("rewrite")
     propose("rewrite", "record_artifact", dict(slug="export", uri="replacement"), "replace uri")
@@ -1048,7 +1086,53 @@ def check_lab_proposals(env, read, agent, writer):
     merge("new-basis")
     assert len(read("evidence", claim="wider")) == 2 and not read("reviews", claim="wider")
     assert [r["observation"] for r in read("evidence", claim="caption")] == ["cam-b"]
-    assert not read("affected_decisions", observation="cam-a")
+    assert [r["decision"] for r in read("affected_decisions", observation="cam-a")] == ["label"]
+
+    # Independent transcripts of one answer converge. A discrepancy on either
+    # the answer or its justification is a conflict even across branches.
+    answer = dict(review="compare", artifact="standard", item="Source table",
+                  result="pass", reason="Both references are present.")
+    for branch, changes in [("copy-a", {}), ("copy-b", {}), ("other-result", {"result": "fail"}),
+                            ("other-reason", {"reason": "The references agree."})]:
+        new(branch)
+        raw(branch, "record_review_check", **(answer | changes))
+    merge("copy-a")
+    merge("copy-b")
+    for branch in ("other-result", "other-reason"):
+        refused(run(env, "branch", "merge", branch, *writer, "--json", ok=False), code="conflict")
+    assert [r for r in read("review_checks", review="compare") if r["item"] == "Source table"] == [
+        dict(answer, uri="archive/optics/standard-v2.pdf")]
+
+    # A second project files a report while the source owner corrects the
+    # finding. Neither merge order should move a citation to the replacement.
+    for obs, experiment, file, first in [("cam-a", "scale", "revised", "report"),
+                                         ("blank", "catalog-check", "new-audit", "correction")]:
+        report, correction = "report-" + obs, "correction-" + obs
+        original = run(env, "query", "reported_claims", *agent, "--json",
+                       "--params", json.dumps({"observation": obs}))
+        assert [r["project"] for r in original["rows"]] == ["protein-atlas"]
+        decisions = read("affected_decisions", observation=obs)
+        new(report)
+        new(correction)
+        raw(report, "record_claim", slug=report, observation=obs, statement="Confirm the export with its author.")
+        raw(report, "record_document", slug=report, project="optics", author="lee",
+            title="Export review", body="Check the source before publication.")
+        raw(report, "link_reports_claim", document=report, claim=report)
+        raw(report, "record_review", slug=report, claim=report, person="lee", verdict="accept",
+            reason="The source needs confirmation.", occurred="2026-10-14T09:00:00Z")
+        raw(report, "record_decision", slug=report, review=report, person="lee",
+            rationale="Request confirmation.", occurred="2026-10-14T10:00:00Z")
+        raw(correction, "correct_observation", slug=correction, previous=obs, experiment=experiment,
+            artifact=file, finding="Correction on file.", locator="row=2", reason="Source revised.")
+        assert read("reported_claims", "--branch", correction, observation=obs) == original["rows"]
+        for branch in ((report, correction) if first == "report" else (correction, report)):
+            merge(branch)
+        assert [r["project"] for r in read("reported_claims", observation=obs)] == ["optics", "protein-atlas"]
+        assert [r["decision"] for r in read("affected_decisions", observation=obs)] == [
+            r["decision"] for r in decisions] + [report]
+        assert read("reported_claims", "--snapshot", original["graph_commit_id"], observation=obs) == original["rows"]
+        assert not read("reported_claims", observation=correction)
+        assert not read("affected_decisions", observation=correction)
 
     # Full and sparse records must converge in both orders, for both entry points.
     for first in ("sparse", "full"):
@@ -1210,7 +1294,7 @@ def check_lot_evidence(env, read, writer):
 
     def transfer(head, destination="slides", amount=1, unit="slides", error=None,
                  source="reserve", identity="return"):
-        args = [sys.executable, str(ROOT / "lab-notebook/client/transfer.py"), *writer,
+        args = [sys.executable, str(BIOLOGY / "client/transfer.py"), *writer,
                 "--if-commit", head, "--id", identity, "--source", source,
                 "--destination", destination, "--amount", str(amount), "--unit", unit,
                 "--person", "lee", "--occurred", bad["occurred"], "--reason", "Return"]
@@ -1253,7 +1337,7 @@ def check_lot_evidence(env, read, writer):
 
 def check_measurement_view(env, result):
     def convert(unit, data):
-        args = [sys.executable, str(ROOT / "lab-notebook/client/measurement_view.py"),
+        args = [sys.executable, str(BIOLOGY / "client/measurement_view.py"),
                 "--quantity", "width", "--unit", unit]
         return subprocess.run(args, input=json.dumps(data), capture_output=True, text=True, env=env, timeout=30)
 

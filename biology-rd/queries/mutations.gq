@@ -114,6 +114,11 @@ query record_review($slug: String, $verdict: String, $reason: String, $occurred:
     insert ReviewedBy { from: $slug, to: $person }
 }
 
+query record_review_check($review: String, $artifact: String, $item: String, $result: String, $reason: String)
+    @description("Record one documented checklist answer. Give a new review its own answers.") {
+    insert CheckedAgainst { from: $review, to: $artifact, item: $item, result: $result, reason: $reason }
+}
+
 query record_decision($slug: String, $rationale: String, $occurred: DateTime, $review: String, $person: String)
     @description("Record the decision made after a review.") {
     insert Decision { slug: $slug, rationale: $rationale, occurred: $occurred }

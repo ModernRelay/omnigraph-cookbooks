@@ -1,0 +1,22 @@
+{
+  "order": 12,
+  "name": "Biology R&D",
+  "category": "Research",
+  "blurb": "A shared record of hypotheses, biological identities, samples, results and decisions across research projects.",
+  "about": "A shared research graph for biology teams. Connect hypotheses and experiments to registered molecules, sample lots, findings and decisions. Researchers and agents can see where a result was used across projects and propose changes for review.",
+  "sample": "Two projects still cite the original reading after a correction. A protein atlas also records a missing label on one archive revision.",
+  "questions": [
+    {"q": "Which projects used this finding in a report?", "query": "reported_claims", "params": {"observation": "cam-b"}},
+    {"q": "Which claims cite this observation?", "query": "affected_claims", "params": {"observation": "cam-b"}},
+    {"q": "What did we observe in this experiment?", "query": "observations", "params": {"experiment": "scale"}},
+    {"q": "Which decisions should we revisit if this observation changes?", "query": "affected_decisions", "params": {"observation": "cam-b"}},
+    {"q": "Where are the lots with recorded stock changes and how much remains?", "query": "inventory"}
+  ],
+  "search": {"title": "Biology R&D software for research teams and AI agents", "keywords": ["knowledge graph"], "heading": "From lab notebook and registry to research decisions"},
+  "use_case": "usecase:research-substrate",
+  "needs": [],
+  "capabilities": [
+    {"capability": "cap:branch-per-agent", "shown_in": "Branching and merging"},
+    {"capability": "cap:three-way-merge", "shown_in": "Branching and merging"}
+  ]
+}

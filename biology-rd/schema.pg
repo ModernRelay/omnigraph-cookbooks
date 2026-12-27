@@ -162,6 +162,16 @@ node Review {
 edge Assesses: Review -> Claim @card(1..1)
 edge ReviewedBy: Review -> Person @card(1..1)
 
+// Coalesce exact transcripts, including concurrent imports. A different
+// answer for the same item must conflict instead of overwriting the first.
+edge CheckedAgainst: Review -> Artifact {
+    item: String @description("Item identifier within this checklist revision.")
+    result: enum(pass, fail, unverifiable, skipped)
+    reason: String @description("Short source explanation, including any missing evidence. Appears in the edge ID.")
+    @key(@src, @dst, item, result, reason)
+    @unique(@src, @dst, item)
+}
+
 // A proposal can predate any evidence. Each interpretation belongs to one
 // attributed review of one version of a claim.
 node Hypothesis {

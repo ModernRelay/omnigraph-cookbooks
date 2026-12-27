@@ -18,11 +18,33 @@ query citations() @description("List which findings each claim cites.") {
     order { claim asc, observation asc }
 }
 
-query reported_claims() @description("Locate the documents that report each claim.") {
-    match { $d: Document $d reportsClaim $c $d writtenBy $p }
-    return { $c.slug as claim, $d.title as title, $d.slug as document,
-             $p.slug as author_id, $p.name as author }
-    order { claim asc, document asc }
+query reported_claims($observation: String?, $claim: String?)
+    @description("Find reports and their projects through the claims they cite. Filter by finding or claim, or omit both for all reports with claims.") {
+    match {
+        $d: Document
+        $d filedUnder $p
+        $d writtenBy $a
+        $d reportsClaim $c
+        $c.slug = $claim or $claim is null
+        $c cites $o
+        $o.slug = $observation or $observation is null
+    }
+    return distinct { $p.slug as project, $p.title as project_title, $d.slug as document,
+                      $d.title as title, $c.slug as claim, $a.slug as author_id, $a.name as author }
+    order { project asc, document asc, claim asc }
+}
+
+query review_checks($review: String?, $artifact: String?)
+    @description("List recorded checklist answers by review or checklist revision. An absent answer leaves the item unknown.") {
+    match {
+        $r: Review
+        $r.slug = $review or $review is null
+        $r $check:checkedAgainst $a
+        $a.slug = $artifact or $artifact is null
+    }
+    return { $r.slug as review, $a.slug as artifact, $a.uri as uri, $check.item as item,
+             $check.result as result, $check.reason as reason }
+    order { review asc, artifact asc, item asc }
 }
 
 query judgments() @description("Read each judgment with its claim and reviewer, including unresolved reviews.") {

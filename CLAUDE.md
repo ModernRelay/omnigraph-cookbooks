@@ -9,9 +9,9 @@ These are self-contained Omnigraph bundles: schemas, seed data,
 stored queries and applied policies. The only application code is the beads
 cookbook's `ob` client in `beads/client/`, the code-graph cookbook's `cg`
 client in `code-graph/client/` and its seed tools in `code-graph/sources/`,
-the lab notebook’s proposal client, evidence explorer, measurement view and
-stock transfer client in `lab-notebook/client/`, its catalogue converter in
-`lab-notebook/sources/`, and the local HTTPS gateway
+the Biology R&D proposal client, evidence explorer, measurement view and
+stock transfer client in `biology-rd/client/`, its catalogue converter in
+`biology-rd/sources/`, and the local HTTPS gateway
 `scripts/local-tls-gateway.py`. The root
 [README](README.md) is the landing page for the collection.
 [docs/local-setup.md](docs/local-setup.md) owns serving a cookbook locally,
@@ -31,7 +31,7 @@ and worked queries.
 | `health-record` | `health` |
 | `agent-ops` | `agents` |
 | `code-graph` | `code` |
-| `lab-notebook` | `lab` |
+| `biology-rd` | `bio` |
 
 The graph ID is the key in `cluster.yaml`, not the folder name. Configurations
 omit `storage`, so local roots default to their directory. Explicit storage
@@ -185,7 +185,7 @@ Moving a cookbook to the template changes its README, its `CLAUDE.md` and its
   the nearest one. If it lacks a link the cookbook shows, leave that need or
   capability out. Leave `search.keywords` as they are.
 - **Roles.** Only company-brain, hardware-program, health-record, agent-ops,
-  code-graph and lab-notebook have an agent role that is kept to branches. For any other
+  code-graph and biology-rd have an agent role that is kept to branches. For any other
   cookbook, read the graph policy named in `cluster.yaml` and say who can write `main` and
   who can merge. Where nothing keeps an agent on a branch, say that review of
   its work is a practice there and not enforced. Do not add or change a role.
@@ -448,7 +448,7 @@ need only `main` live. Adoption, missing-root recreation and out-of-band schema
 changes are refused.
 
 All bundles include `act-admin`, `act-writer`, `act-reader` role policies.
-company-brain, hardware-program, health-record, agent-ops, code-graph and lab-notebook add `act-agent`
+company-brain, hardware-program, health-record, agent-ops, code-graph and biology-rd add `act-agent`
 (company-brain also named agents; in code-graph it is the pull-request
 indexer), which write only on unprotected branches and cannot merge or delete
 branches. agent-ops also has `act-executor`, which records runs on `main` and
