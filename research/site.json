@@ -1,0 +1,26 @@
+{
+  "order": 13,
+  "name": "Research",
+  "category": "Research",
+  "blurb": "A shared record of hypotheses, experiments, findings and reviews. Researchers and agents can check a conclusion against results from every recorded test.",
+  "about": "A shared research record for teams testing a hypothesis across experiments. Ask an AI agent to find results that earlier claims left out and show the exact source for each one. Researchers review what the evidence means and record which decisions they made on that basis.",
+  "sample": "Two tests of a memory management policy, two reviewers and a decision made before the second set of results arrived.",
+  "questions": [
+    {"q": "Which results from testing this hypothesis are still uncited?", "query": "uncited_findings", "params": {"hypothesis": "fifo-capacity"}},
+    {"q": "Which experiments tested the hypothesis?", "query": "hypothesis_tests", "params": {"hypothesis": "fifo-capacity"}},
+    {"q": "Which source rows did the author cite for this claim?", "query": "evidence", "params": {"claim": "cycle-improvement"}},
+    {"q": "How did reviewers interpret the findings?", "query": "hypothesis_evidence", "params": {"hypothesis": "fifo-capacity"}},
+    {"q": "Which decisions followed those reviews?", "query": "hypothesis_decisions", "params": {"hypothesis": "fifo-capacity"}}
+  ],
+  "search": {
+    "title": "Research records for experiments and evidence review",
+    "heading": "Compare findings across experiments with AI agents",
+    "keywords": ["knowledge graph"]
+  },
+  "use_case": "usecase:research-substrate",
+  "needs": [],
+  "capabilities": [
+    {"capability": "cap:branch-per-agent", "shown_in": "Branching and merging"},
+    {"capability": "cap:three-way-merge", "shown_in": "Branching and merging"}
+  ]
+}

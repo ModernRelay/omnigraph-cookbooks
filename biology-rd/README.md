@@ -76,6 +76,11 @@ earlier value. A revised claim needs its own citations and review.
 | Results and reports | `Observation`, `Reading`, `Claim`, `Document` | Findings, numeric readings, interpretations and the versions of notebook entries or reports that present them |
 | Review | `Review`, `Decision` | A reviewer's verdict, checklist answers and interpretation of a hypothesis, plus any subsequent decision |
 
+The [Research cookbook](../research/) covers experiments through decisions
+without a lab registry. Biology R&D includes those same records and queries.
+One finding can support a claim and identify the physical lot measured.
+Use the Biology R&D bundle alone for that workflow.
+
 The [field guide](AGENTS.md#how-the-records-fit-together) shows the links
 between these records, including the separate histories of archive
 entries and sequence versions.
@@ -127,7 +132,7 @@ the last report and access to the relevant sources.
 | Capture | Document a completed analysis | Match the run log to the input and output files. Link a finding to its location in the output. | `record_execution`, `add_execution_input`, `add_execution_output`, `record_observation` |
 | Maintain | Check what was tested | Follow a sequence version to the lots used in each experiment. Identify the lot explicitly named in each measurement. | `sequence_experiments`, `sample_runs`, `measurements`, `sample_measurements` |
 | Maintain | Compare studies | Identify repeated observations of a subject. Check which groups appear on each side of a comparison and flag missing sides. | `observed_units`, `group_observations`, `study_comparisons`, `incomplete_comparisons` |
-| Maintain | Find overlooked results | Compare the findings with claims and earlier reviews. Show the scientist uncited observations and conflicting interpretations. | `uncorrected_observations`, `citations`, `experiment_results`, `hypothesis_evidence` |
+| Maintain | Find overlooked results | Compare the findings with claims and earlier reviews. Show the scientist uncited observations and conflicting interpretations. | `uncited_findings`, `citations`, `experiment_results`, `hypothesis_evidence` |
 | Capture | Draft a report | Propose claims with citations. Once the author confirms the wording, link the report to the claims it presents. | `record_claim`, `cite_observation`, `record_document`, `link_reports_claim` |
 | Maintain | Check a draft | Read the text and the cited sources. Flag unsupported statements, reversed comparisons and values that have since been corrected. | `entries`, `reported_claims`, `evidence`, `citations_with_corrections` |
 | Capture | Document a decision | Record the scientist's verdict, checklist answers, interpretation and decision from the review notes. | `record_review`, `record_review_check`, `interpret_evidence`, `record_decision` |
@@ -220,8 +225,9 @@ values differed and asked Lee to specify which pair the report meant.
 The decision to use separate scale bars followed Lee's review.
 
 On October 7 the atlas team recorded 80 pixels on both cameras in
-the first version of its notebook entry. The `experiment_results` query
-returns no claims citing findings from that experiment.
+the first version of its notebook entry. The `uncited_findings` query
+returns both lengths, the image width and the corrected calibration.
+Only the two lengths bear directly on the comparison in the atlas.
 The word **always** goes beyond the evidence. A reviewer who reads only
 the reports will miss this second comparison.
 

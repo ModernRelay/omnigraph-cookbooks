@@ -1,0 +1,65 @@
+query record_review($slug: String, $verdict: String, $reason: String, $occurred: DateTime, $claim: String, $person: String)
+    @description("Record a judgment on a claim and the reason for it.") {
+    insert Review { slug: $slug, verdict: $verdict, reason: $reason, occurred: $occurred }
+    insert Assesses { from: $slug, to: $claim }
+    insert ReviewedBy { from: $slug, to: $person }
+}
+
+query record_review_check($review: String, $artifact: String, $item: String, $result: String, $reason: String)
+    @description("Record one documented checklist answer. Give a new review its own answers.") {
+    insert CheckedAgainst { from: $review, to: $artifact, item: $item, result: $result, reason: $reason }
+}
+
+query record_decision($slug: String, $rationale: String, $occurred: DateTime, $review: String, $person: String)
+    @description("Record the decision made after a review.") {
+    insert Decision { slug: $slug, rationale: $rationale, occurred: $occurred }
+    insert FollowsReview { from: $slug, to: $review }
+    insert DecidedBy { from: $slug, to: $person }
+}
+
+query reviews($claim: String) @description("Read judgments on a claim, including reviews without a decision.") {
+    match { $c: Claim { slug: $claim } $r assesses $c $r reviewedBy $p }
+    return { $r.slug as review, $r.occurred as occurred, $p.slug as reviewer,
+             $r.verdict as verdict, $r.reason as reason }
+    order { occurred asc, review asc }
+}
+
+query review_checks($review: String?, $artifact: String?)
+    @description("List recorded checklist answers by review or checklist revision. An absent answer leaves the item unknown.") {
+    match {
+        $r: Review
+        $r.slug = $review or $review is null
+        $r $check:checkedAgainst $a
+        $a.slug = $artifact or $artifact is null
+    }
+    return { $r.slug as review, $a.slug as artifact, $a.uri as uri, $check.item as item,
+             $check.result as result, $check.reason as reason }
+    order { review asc, artifact asc, item asc }
+}
+
+query judgments() @description("Read each judgment with its claim and reviewer, including unresolved reviews.") {
+    match { $r: Review $r assesses $c $r reviewedBy $p }
+    return { $r.slug as review, $c.slug as claim, $r.reason as reason,
+             $p.slug as reviewer_id, $p.name as reviewer, $r.verdict as verdict, $r.occurred as occurred }
+    order { occurred asc, review asc }
+}
+
+query decisions() @description("List the decisions following each review.") {
+    match { $d: Decision $d followsReview $r $d decidedBy $p }
+    return { $d.slug as decision, $r.slug as review, $p.slug as person_id, $p.name as person,
+             $d.rationale as rationale, $d.occurred as occurred }
+    order { occurred asc, decision asc }
+}
+
+query affected_decisions($observation: String) @description("Find decisions to revisit through current citations. These links alone cannot establish what a reviewer saw.") {
+    match {
+        $o: Observation { slug: $observation }
+        $c cites $o
+        $r assesses $c
+        $d followsReview $r
+        $d decidedBy $p
+    }
+    return { $c.slug as claim, $r.slug as review, $d.slug as decision,
+             $d.rationale as rationale, $p.slug as person, $d.occurred as occurred }
+    order { occurred asc, decision asc }
+}

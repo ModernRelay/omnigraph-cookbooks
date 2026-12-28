@@ -13,6 +13,7 @@ the graph. The catalogue, audit and checklist paths are illustrative.
 | experiments | none | atlas-image, catalog-check, scale |
 | hypotheses | none | equal |
 | hypothesis_tests | equal | atlas-image and scale |
+| uncited_findings | equal | atlas-a, atlas-b, frame-width and cam-b-v2 |
 | hypothesis_evidence | equal | compare accepts different-scales and says it contradicts equal |
 | hypothesis_decisions | equal | label follows compare |
 | invalid_groups, incomplete_comparisons, misplaced_observations | none | none in the seed |

@@ -1,0 +1,6 @@
+aliases:
+  research-tests: {target: local-reader, graph: research, query: hypothesis_tests}
+  research-uncited: {target: local-reader, graph: research, query: uncited_findings}
+  research-evidence: {target: local-reader, graph: research, query: evidence}
+  research-reviews: {target: local-reader, graph: research, query: hypothesis_evidence}
+  research-decisions: {target: local-reader, graph: research, query: hypothesis_decisions}

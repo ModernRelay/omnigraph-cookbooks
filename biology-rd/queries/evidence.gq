@@ -1,16 +1,33 @@
-query corrections() @description("Compare corrected observations with their predecessors and see why each changed.") {
-    match { $new: Observation $new $c:corrects $old }
-    return { $new.slug as replacement, $old.slug as original, $c.reason as reason }
-    order { original asc }
+query record_claim($slug: String, $statement: String, $observation: String, $outcome: String?)
+    @description("Record an interpretation together with its first citation.")
+    @instruction("Use a fresh ID for a new interpretation. To change a reviewed claim, use revise_claim with a fresh ID and repeat all the citations that still apply.") {
+    insert Claim { slug: $slug, statement: $statement, outcome: $outcome }
+    insert Cites { from: $slug, to: $observation }
 }
 
-query findings() @description("Read every finding with its research question and exact source.") {
-    match { $o: Observation $o recordedIn $e $o fromArtifact $a }
-    return { $o.slug as observation, $o.finding as finding, $o.locator as locator,
-             $a.uri as source, $e.slug as experiment, $e.question as question,
-             $o.observed_at as observed_at, $a.available_at as available_at,
-             $o.technical_repeat as technical_repeat }
-    order { experiment asc, observation asc }
+query cite_observation($claim: String, $observation: String)
+    @description("Add a citation while drafting a claim.")
+    @instruction("Check reviews before adding a citation. If anyone has reviewed the claim, use revise_claim and cite the evidence on that revision instead.") {
+    insert Cites { from: $claim, to: $observation }
+}
+
+query revise_claim($slug: String, $previous: String, $statement: String,
+                   $observation: String, $reason: String, $outcome: String?)
+    @description("Propose new wording with its own evidence. Prior reviews remain with the earlier wording.") {
+    insert Claim { slug: $slug, statement: $statement, outcome: $outcome }
+    insert Cites { from: $slug, to: $observation }
+    insert Revises { from: $slug, to: $previous, reason: $reason }
+}
+
+query evidence($claim: String) @description("Trace a claim to the observations it cites and their original sources.") {
+    match {
+        $c: Claim { slug: $claim }
+        $c cites $o
+        $o recordedIn $e
+        $o fromArtifact $a
+    }
+    return { $e.slug as experiment, $o.slug as observation, $o.finding as finding, $a.uri as source, $o.locator as locator }
+    order { observation asc }
 }
 
 query citations() @description("List which findings each claim cites.") {
@@ -19,47 +36,46 @@ query citations() @description("List which findings each claim cites.") {
     order { claim asc, observation asc }
 }
 
-query reported_claims($observation: String?, $claim: String?)
-    @description("Find reports and their projects through the claims they cite. Filter by finding or claim, or omit both for all reports with claims.") {
+query experiment_results($experiment: String)
+    @description("Find claims citing findings from this experiment, including unreviewed results and unclassified claims.") {
+    match { $e: Experiment { slug: $experiment } $o recordedIn $e $c cites $o }
+    return distinct { $c.slug as claim, $c.statement as statement, $c.outcome as outcome }
+    order { claim asc }
+}
+
+query affected_claims($observation: String) @description("List claims that directly cite an observation so a reviewer can check them when the source changes.") {
     match {
-        $d: Document
-        $d filedUnder $p
-        $d writtenBy $a
-        $d reportsClaim $c
-        $c.slug = $claim or $claim is null
+        $o: Observation { slug: $observation }
         $c cites $o
-        $o.slug = $observation or $observation is null
     }
-    return distinct { $p.slug as project, $p.title as project_title, $d.slug as document,
-                      $d.title as title, $c.slug as claim, $a.slug as author_id, $a.name as author }
-    order { project asc, document asc, claim asc }
+    return { $c.slug as claim, $c.statement as statement }
+    order { claim asc }
 }
 
-query review_checks($review: String?, $artifact: String?)
-    @description("List recorded checklist answers by review or checklist revision. An absent answer leaves the item unknown.") {
+query citations_with_corrections($experiment: String)
+    @description("Find claims still citing a corrected observation. Compare the replacement source date with the review date before drawing conclusions.") {
     match {
-        $r: Review
-        $r.slug = $review or $review is null
-        $r $check:checkedAgainst $a
-        $a.slug = $artifact or $artifact is null
+        $e: Experiment { slug: $experiment }
+        $old recordedIn $e
+        $new $r:corrects $old
+        $new fromArtifact $a
+        $c cites $old
     }
-    return { $r.slug as review, $a.slug as artifact, $a.uri as uri, $check.item as item,
-             $check.result as result, $check.reason as reason }
-    order { review asc, artifact asc, item asc }
+    return { $c.slug as claim, $old.slug as original, $new.slug as replacement, $r.reason as reason,
+             $a.uri as source, $new.locator as locator, $a.available_at as available_at }
+    order { claim asc, original asc }
 }
 
-query judgments() @description("Read each judgment with its claim and reviewer, including unresolved reviews.") {
-    match { $r: Review $r assesses $c $r reviewedBy $p }
-    return { $r.slug as review, $c.slug as claim, $r.reason as reason,
-             $p.slug as reviewer_id, $p.name as reviewer, $r.verdict as verdict, $r.occurred as occurred }
-    order { occurred asc, review asc }
+query source_impact($artifact: String) @description("Trace a changed file revision to each cited finding and claim, even before a report exists.") {
+    match { $a: Artifact { slug: $artifact } $o fromArtifact $a $c cites $o }
+    return { $a.uri as uri, $o.slug as observation, $c.slug as claim }
+    order { observation asc, claim asc }
 }
 
-query decisions() @description("List the decisions following each review.") {
-    match { $d: Decision $d followsReview $r $d decidedBy $p }
-    return { $d.slug as decision, $r.slug as review, $p.slug as person_id, $p.name as person,
-             $d.rationale as rationale, $d.occurred as occurred }
-    order { occurred asc, decision asc }
+query claim_revisions($claim: String) @description("Find proposed successors and the reason each author changed the wording.") {
+    match { $old: Claim { slug: $claim } $new $change:revises $old }
+    return { $new.slug as revision, $new.statement as statement, $change.reason as reason }
+    order { revision asc }
 }
 
 query revisions() @description("Trace changes in claim wording across observations.") {

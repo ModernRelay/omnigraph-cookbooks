@@ -44,10 +44,12 @@ COOKBOOKS = {
     "health-record": ("health", "latest_results"),
     "agent-ops": ("agents", "workflows"),
     "code-graph": ("code", "most_referenced"),
+    "research": ("research", "hypotheses"),
     "biology-rd": ("bio", "experiments"),
 }
 # Cookbooks whose policy lets act-agent write only on unprotected branches.
-BRANCH_ONLY_AGENTS = {"company-brain", "hardware-program", "health-record", "agent-ops", "code-graph", "biology-rd"}
+BRANCH_ONLY_AGENTS = {"company-brain", "hardware-program", "health-record", "agent-ops",
+                      "code-graph", "biology-rd", "research"}
 # act-executor has a role only in agent-ops; elsewhere its token authorizes nothing.
 ACTORS = ("act-admin", "act-writer", "act-reader", "act-agent", "act-executor")
 TOKENS = {actor: f"cookbook-test-{actor}" for actor in ACTORS}
@@ -261,6 +263,12 @@ def qualify(name, graph, stored_query, workspace, env):
                 agent_ops_journey(env)
             if name == "biology-rd":
                 biology_journey(env)
+                # Adding the lab types must preserve the same legal writes and
+                # answers, even with other experiments already in the graph.
+                run(env, "load", *scope("act-writer"), "--data", str(RESEARCH / "seed.jsonl"),
+                    "--mode", "append", "--json")
+            if name in ("research", "biology-rd"):
+                research_journey(env, graph)
             if name == "code-graph":
                 code_graph_journey(env)
             assert process.poll() is None
@@ -272,6 +280,7 @@ def qualify(name, graph, stored_query, workspace, env):
                   + (", review gate" if name == "hardware-program" else "")
                   + (", intake review" if name == "health-record" else "")
                   + (", run claims and revision review" if name == "agent-ops" else "")
+                  + (", replay and evidence review" if name in ("research", "biology-rd") else "")
                   + (", pull request diff, cg client" if name == "code-graph" else ""), flush=True)
         finally:
             gateway.terminate()
@@ -726,9 +735,121 @@ def check_execution_history(env, read, agent, draft):
     assert not read("artifact_executions", artifact="repeat-file")
 
 
+RESEARCH = ROOT / "research"
+BIOLOGY = ROOT / "biology-rd"
+
+
+def check_research_sources():
+    """Cluster configs cannot import from a sibling folder. Keep the copies exact."""
+    shared = (RESEARCH / "schema.pg").read_bytes()
+    assert (BIOLOGY / "schema.pg").read_bytes().startswith(shared + b"\n// Biology R&D extensions\n"), \
+        "Refresh the Research prefix in biology-rd/schema.pg as described in CLAUDE.md"
+    for source in (RESEARCH / "queries").glob("*.gq"):
+        dest = BIOLOGY / "queries" / source.name
+        assert dest.read_bytes() == source.read_bytes(), f"Refresh {dest} from {source}"
+
+
+def research_journey(env, graph):
+    """Reproduce the observations, then review a counterexample on competing branches."""
+    agent = ("--target", target("act-agent"), "--graph", graph)
+    writer = ("--target", target("act-writer"), "--graph", graph)
+    reader = ("--target", target("act-reader"), "--graph", graph)
+
+    def read(name, *where, **params):
+        return run(env, "query", name, *reader, *where, "--params", json.dumps(params), "--json")["rows"]
+
+    def write(name, *where, **params):
+        result = run(env, "mutate", name, *where, "--params", json.dumps(params), "--json")
+        return result["commit"]["graph_commit_id"]
+
+    hypothesis = {"hypothesis": "fifo-capacity"}
+    assert [r["experiment"] for r in read("hypothesis_tests", **hypothesis)] == ["cycle", "mixed"]
+    for experiment, counts in (("cycle", [12, 4]), ("mixed", [9, 10])):
+        readings = read("measurements", experiment=experiment)
+        assert [r["value"] for r in readings] == counts
+        with (RESEARCH / "archive" / f"{experiment}.csv").open() as file:
+            rows = list(csv.DictReader(file))
+        assert len(rows) == len(readings) and rows[0]["requests"] == rows[1]["requests"]
+        for line, (row, reading) in enumerate(zip(rows, readings), 2):
+            assert reading["source"] == f"archive/{experiment}.csv" and reading["locator"] == f"row={line}"
+            assert reading["observation"] == f"{experiment}-{row['frames']}"
+            queue = collections.deque(maxlen=int(row["frames"]))
+            faults = 0
+            for page in row["requests"].split():
+                if page not in queue:
+                    queue.append(page)
+                    faults += 1
+            assert faults == int(row["faults"]) == reading["value"]
+
+    prior = read("hypothesis_evidence", **hypothesis)
+    assert [(r["reviewer"], r["verdict"], r["stance"]) for r in prior] == [
+        ("alex", "accept", "supports"), ("riley", "accept", "inconclusive")]
+    decision, = read("hypothesis_decisions", **hypothesis)
+    assert (decision["decision"], decision["review"]) == ("prototype-default", "alex-cycle")
+    assert [r["observation"] for r in read("evidence", claim="cycle-improvement")] == ["cycle-3", "cycle-4"]
+    missing = read("uncited_findings", **hypothesis)
+    assert [r["observation"] for r in missing] == ["mixed-3", "mixed-4"]
+
+    # Both writers cite the same results in a different order. Only the third
+    # changes the wording under the same ID. That proposal must conflict.
+    claim = "mixed-regression"
+    statement = "On the mixed trace, adding a fourth frame increased FIFO page faults from 9 to 10."
+    for branch, first, second, text in (("first", "mixed-3", "mixed-4", statement),
+                                        ("second", "mixed-4", "mixed-3", statement),
+                                        ("disagree", "mixed-3", "mixed-4", "Adding a frame always helps.")):
+        run(env, "branch", "create", branch, *agent, "--json")
+        draft = (*agent, "--branch", branch)
+        write("record_claim", *draft, slug=claim, statement=text, observation=first)
+        write("cite_observation", *draft, claim=claim, observation=second)
+        assert not read("uncited_findings", "--branch", branch, **hypothesis)
+    assert read("uncited_findings", **hypothesis) == missing
+    for branch in ("first", "second"):
+        run(env, "branch", "merge", branch, "--into", "main", *writer, "--json")
+    refused(run(env, "branch", "merge", "disagree", "--into", "main", *writer, "--json", ok=False),
+            code="conflict")
+    assert read("evidence", claim=claim) == missing
+    assert read("hypothesis_evidence", **hypothesis) == prior
+    assert not read("reviews", claim=claim)
+    assert not read("uncited_findings", **hypothesis)
+    write("record_review", *writer, slug="riley-mixed", claim=claim, person="riley", verdict="accept",
+          occurred="2026-05-04T09:00:00Z", reason="The same requests give one extra fault.")
+    write("interpret_evidence", *writer, review="riley-mixed", stance="contradicts", **hypothesis)
+    assert [r["stance"] for r in read("hypothesis_evidence", **hypothesis)] == [
+        "supports", "inconclusive", "contradicts"]
+    assert read("hypothesis_decisions", **hypothesis) == [decision]
+    assert not read("affected_decisions", observation="mixed-4")
+    write("record_decision", *writer, slug="test-per-workload", review="riley-mixed", person="alex",
+          occurred="2026-05-04T11:00:00Z", rationale="Test each target workload before selecting the number of frames.")
+    assert [r["decision"] for r in read("hypothesis_decisions", **hypothesis)] == [
+        "prototype-default", "test-per-workload"]
+
+    # Deliberately bypass the recommended review order. A merge can combine
+    # the citations on identical wording. Recover each original set by receipt.
+    claim = "three-frame-run"
+    receipts = {}
+    for person, observation in (("alex", "cycle-3"), ("riley", "mixed-3")):
+        run(env, "branch", "create", person, *agent, "--json")
+        branch = ("--branch", person)
+        write("record_claim", *agent, *branch, slug=claim, observation=observation,
+              statement="At least nine faults occurred with three frames.")
+        basis = run(env, "query", "evidence", *reader, *branch,
+                    "--params", json.dumps({"claim": claim}), "--json")
+        assert [r["observation"] for r in basis["rows"]] == [observation]
+        commit = write("record_review", *writer, *branch, "--if-commit", basis["graph_commit_id"],
+                       slug=person + "-three", person=person, claim=claim, verdict="accept",
+                       occurred="2026-05-04T09:00:00Z", reason="The cited row shows this count.")
+        receipts[person] = (commit, observation)
+    for person in receipts:
+        run(env, "branch", "merge", person, "--into", "main", *writer, "--json")
+    assert len(read("reviews", claim=claim)) == len(read("evidence", claim=claim)) == 2
+    for person, (commit, observation) in receipts.items():
+        review, = read("reviews", "--snapshot", commit, claim=claim)
+        row, = read("evidence", "--snapshot", commit, claim=claim)
+        assert (review["reviewer"], row["observation"]) == (person, observation)
+
+
 # Select declarations, never copy their bodies. A shared prerequisite such as
 # Person does not require bringing in every feature that refers to a person.
-BIOLOGY = ROOT / "biology-rd"
 BIO_MODULES = {
     "evidence": ("Experiment Artifact Observation Claim",
                  "experiments artifact_by_uri observations uncorrected_observations citations_with_corrections "
@@ -848,6 +969,8 @@ def biology_journey(env):
     assert [r["observation"] for r in read("uncorrected_observations", experiment="scale")] == [
         "cam-a", "cam-b-v2"]
     alerts = read("citations_with_corrections", experiment="scale")
+    assert [r["observation"] for r in read("uncited_findings", hypothesis="equal")] == [
+        "atlas-a", "atlas-b", "frame-width", "cam-b-v2"]
     assert [r["claim"] for r in alerts] == ["caption", "different-scales"]
     for alert in alerts:
         reviews = read("reviews", claim=alert["claim"])
@@ -2038,6 +2161,8 @@ def check_release_docs(selected):
 
 def check_sites(selected):
     check_release_docs(selected)
+    if "research" in selected or "biology-rd" in selected:
+        check_research_sources()
     sites = {folder: check_site(folder) for folder in selected}
     if len(selected) == len(COOKBOOKS):
         orders = [site["order"] for site in sites.values()]

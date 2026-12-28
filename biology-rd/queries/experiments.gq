@@ -1,0 +1,121 @@
+query record_experiment($slug: String, $question: String) @description("Register a research question under a stable experiment ID.") {
+    insert Experiment { slug: $slug, question: $question }
+}
+
+query record_person($slug: String, $name: String)
+    @description("Register a contributor independently of their login.") {
+    insert Person { slug: $slug, name: $name }
+}
+
+query link_performed_by($experiment: String, $person: String) @description("Link an experiment record to a person record.") {
+    insert PerformedBy { from: $experiment, to: $person }
+}
+
+query record_artifact($slug: String, $uri: String, $available_at: DateTime?)
+    @description("Register a source revision and, if known, when it became available to the team.")
+    @instruction("Look up the exact revision with artifact_by_uri. Reuse the registered ID. For a new source without an assigned ID use the revision URI as its slug.") {
+    insert Artifact { slug: $slug, uri: $uri, available_at: $available_at }
+}
+
+query record_observation($slug: String, $experiment: String, $finding: String, $artifact: String,
+                         $locator: String, $technical_repeat: String?, $observed_at: DateTime?)
+    @description("Record a finding and its source locator. Include a technical repeat label only when reported.")
+    @instruction("Match observations by experiment, artifact revision and locator. If the source has several findings at that location, resolve their IDs before writing. Use correct_observation for a replacement.") {
+    insert Observation { slug: $slug, finding: $finding, locator: $locator,
+                         technical_repeat: $technical_repeat, observed_at: $observed_at }
+    insert FromArtifact { from: $slug, to: $artifact }
+    insert RecordedIn { from: $slug, to: $experiment }
+}
+
+query record_measurement($observation: String, $quantity: String, $value: F64, $unit: String,
+                         $comparator: String?, $standard_uncertainty: F64?)
+    @description("Attach a reported value or bound and its unit to a sourced observation.") {
+    insert Reading { slug: $observation, quantity: $quantity, value: $value, unit: $unit,
+                     comparator: $comparator, standard_uncertainty: $standard_uncertainty }
+    insert ReadingOf { from: $observation, to: $observation }
+}
+
+query correct_observation($slug: String, $previous: String, $experiment: String,
+                          $finding: String, $artifact: String, $locator: String, $reason: String,
+                          $technical_repeat: String?, $observed_at: DateTime?)
+    @description("File a replacement finding with its source and reason. Existing citations stay on the original.") {
+    insert Observation { slug: $slug, finding: $finding, locator: $locator,
+                         technical_repeat: $technical_repeat, observed_at: $observed_at }
+    insert RecordedIn { from: $slug, to: $experiment }
+    insert FromArtifact { from: $slug, to: $artifact }
+    insert Corrects { from: $slug, to: $previous, reason: $reason }
+}
+
+query experiments() @description("List research questions and their experiment IDs.") {
+    match { $e: Experiment }
+    return { $e.slug as experiment, $e.question as question }
+    order { experiment asc }
+}
+
+query contributors($experiment: String) @description("Find the people who performed an experiment.") {
+    match { $e: Experiment { slug: $experiment } $e performedBy $p }
+    return { $p.slug as person, $p.name as name }
+    order { person asc }
+}
+
+query artifact_by_uri($uri: String)
+    @description("Recover the registered ID for a particular source revision before importing it.") {
+    match { $a: Artifact { uri: $uri } }
+    return { $a.slug as artifact, $a.uri as uri, $a.available_at as available_at }
+}
+
+query observations($experiment: String) @description("Find every observation in an experiment, including results nobody has cited yet.") {
+    match {
+        $e: Experiment { slug: $experiment }
+        $o recordedIn $e
+        $o fromArtifact $a
+    }
+    return { $o.slug as observation, $o.finding as finding, $a.uri as source, $o.locator as locator,
+             $a.slug as artifact, $o.observed_at as observed_at, $a.available_at as available_at,
+             $o.technical_repeat as technical_repeat }
+    order { observation asc }
+}
+
+query uncorrected_observations($experiment: String)
+    @description("Find observations with no recorded successor, including findings nobody has reviewed.") {
+    match {
+        $e: Experiment { slug: $experiment }
+        $o recordedIn $e
+        $o fromArtifact $a
+        not { $successor corrects $o }
+    }
+    return { $o.slug as observation, $o.finding as finding, $a.uri as source, $o.locator as locator,
+             $o.observed_at as observed_at, $a.available_at as available_at }
+    order { observation asc }
+}
+
+query measurements($experiment: String)
+    @description("Compare all reported readings and limits in an experiment, with their source locations and any superseded values.") {
+    match {
+        $e: Experiment { slug: $experiment }
+        $o recordedIn $e
+        $r readingOf $o
+        $o fromArtifact $a
+    }
+    return { $o.slug as observation, $e.slug as experiment, $r.quantity as quantity,
+             $r.comparator as comparator, $r.value as value, $r.unit as unit,
+             $r.standard_uncertainty as standard_uncertainty, $o.finding as finding,
+             $a.uri as source, $o.locator as locator, $o.observed_at as observed_at,
+             $a.available_at as available_at }
+    order { quantity asc, unit asc, observation asc }
+}
+
+query findings() @description("Read every finding with its research question and exact source.") {
+    match { $o: Observation $o recordedIn $e $o fromArtifact $a }
+    return { $o.slug as observation, $o.finding as finding, $o.locator as locator,
+             $a.uri as source, $e.slug as experiment, $e.question as question,
+             $o.observed_at as observed_at, $a.available_at as available_at,
+             $o.technical_repeat as technical_repeat }
+    order { experiment asc, observation asc }
+}
+
+query corrections() @description("Compare corrected observations with their predecessors and see why each changed.") {
+    match { $new: Observation $new $c:corrects $old }
+    return { $new.slug as replacement, $old.slug as original, $c.reason as reason }
+    order { original asc }
+}

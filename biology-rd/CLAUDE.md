@@ -37,30 +37,34 @@ commands leave the graph untouched.
   graph="$sample/bio.omni"
   printf '\n%s\n' 'Which experiments tested the hypothesis?'
   omnigraph query hypothesis_tests --target "$graph" --query queries/hypotheses.gq --params '{"hypothesis":"equal"}' --json
+  printf '\n%s\n' 'Which current results from these tests has no claim cited?'
+  omnigraph query uncited_findings --target "$graph" --query queries/hypotheses.gq --params '{"hypothesis":"equal"}' --json
   printf '\n%s\n' 'What did calibration record and when?'
-  omnigraph query measurements --target "$graph" --query queries/notebook.gq --params '{"experiment":"scale"}' --json
+  omnigraph query measurements --target "$graph" --query queries/experiments.gq --params '{"experiment":"scale"}' --json
   printf '\n%s\n' 'Which claims cite an earlier value?'
-  omnigraph query citations_with_corrections --target "$graph" --query queries/notebook.gq --params '{"experiment":"scale"}' --json
+  omnigraph query citations_with_corrections --target "$graph" --query queries/evidence.gq --params '{"experiment":"scale"}' --json
   printf '\n%s\n' 'Which projects reported the reading?'
-  omnigraph query reported_claims --target "$graph" --query queries/evidence.gq --params '{"observation":"cam-b"}' --json
+  omnigraph query reported_claims --target "$graph" --query queries/notebook.gq --params '{"observation":"cam-b"}' --json
   printf '\n%s\n' 'What did the reviewers conclude?'
-  omnigraph query reviews --target "$graph" --query queries/notebook.gq --params '{"claim":"different-scales"}' --json
+  omnigraph query reviews --target "$graph" --query queries/reviews.gq --params '{"claim":"different-scales"}' --json
   printf '\n%s\n' 'Which decisions followed?'
-  omnigraph query affected_decisions --target "$graph" --query queries/notebook.gq --params '{"observation":"cam-b"}' --json
+  omnigraph query affected_decisions --target "$graph" --query queries/reviews.gq --params '{"observation":"cam-b"}' --json
   printf '\n%s\n' 'What did the atlas team record?'
-  omnigraph query measurements --target "$graph" --query queries/notebook.gq --params '{"experiment":"atlas-image"}' --json
+  omnigraph query measurements --target "$graph" --query queries/experiments.gq --params '{"experiment":"atlas-image"}' --json
   printf '\n%s\n' 'What did the notebook say?'
   omnigraph query experiment_entries --target "$graph" --query queries/notebook.gq --params '{"experiment":"atlas-image"}' --json
   printf '\n%s\n' 'Which version amended the entry?'
   omnigraph query document_revisions --target "$graph" --query queries/notebook.gq --params '{"document":"field-log-v1"}' --json
   printf '\n%s\n' 'Which claims cite the atlas findings?'
-  omnigraph query experiment_results --target "$graph" --query queries/study.gq --params '{"experiment":"atlas-image"}' --json
+  omnigraph query experiment_results --target "$graph" --query queries/evidence.gq --params '{"experiment":"atlas-image"}' --json
 )
 ```
 
 Compare the atlas measurements with the last answer. An empty result
 means the graph has no recorded citation from a claim to a finding in
-that experiment. Check the reports themselves for missing links.
+that experiment. Check the reports themselves for missing links. The
+uncited findings include the image width. It describes the image, while
+the two reference lengths are the quantities the draft compares.
 
 In the [CSV files](archive/calibration/) count the header as row 1.
 Check your conclusions against the [expected answers](seed.md).
@@ -89,6 +93,10 @@ Add Person, Review and Decision when someone has judged a claim or acted
 on a judgment. A reviewed version owns its wording, outcome, citations
 and annotation targets. Changing even one target, category or locator
 calls for a fresh claim revision with its own review.
+
+The [Research cookbook](../research/) owns the shared types and stored
+queries for experiments, findings, hypotheses and reviews. They are already
+in this bundle. Use graph `bio` for both research and lab records.
 
 Use study units and groups for reported breakdowns, hypotheses for proposed
 answers, file dependencies and executions for provenance, the registry for
@@ -131,11 +139,13 @@ to the end of a chain. uncorrected_observations selects findings with
 no recorded successor. A missing successor tells you nothing about
 scientific acceptance.
 
-Keep the original and replacement IDs. Compare the full set of observations
-with the citations on each claim. A finding can be present even when no
-one has proposed an interpretation.
+Keep the original and replacement IDs. The uncited list excludes findings
+replaced by a correction or cited by any claim, including a claim in
+another project. Compare the full set of observations with the citations
+on each claim when checking a specific report.
 
 ```sh
+omnigraph query uncited_findings --target local-reader --graph bio --params '{"hypothesis":"equal"}'
 omnigraph query experiment_results --target local-reader --graph bio --params '{"experiment":"scale"}'
 omnigraph query evidence --target local-reader --graph bio --params '{"claim":"different-scales"}'
 omnigraph query evidence --target local-reader --graph bio --params '{"claim":"caption"}'
@@ -455,7 +465,11 @@ The check is read-only. The sample roles and raw merge command do not make
 check and publication atomic. Direct writes can bypass the client. Resolve
 stale heads by reviewing again. The client checks additions to a trusted
 baseline. It cannot establish whether a historical reviewer saw every cited
-row. Use explicit attestations from the source when available.
+row. Save the commit receipt for a live review. The
+[Research example](../research/AGENTS.md#record-the-review-and-brief-the-owner)
+shows how to read the claim and citations at that commit. Use graph `bio`
+and the proposal client for lab writes. For imported reviews, use explicit
+attestations from the source when available.
 
 ## Notebook versions and dates
 
@@ -583,8 +597,8 @@ does not establish which run the author cited.
 ## Register records on a proposal
 
 Inspect parameter names with `omnigraph queries list --target local-agent
---graph bio`. Use the branch flags from the repeat example. The mutation
-definitions in [mutations.gq](queries/mutations.gq) specify each input.
+--graph bio`. Use the branch flags from the repeat example. The
+[stored queries](queries/) specify each input.
 
 - Create the project, people and equipment with record_project,
   record_person and record_instrument. Attach a registered experiment with
