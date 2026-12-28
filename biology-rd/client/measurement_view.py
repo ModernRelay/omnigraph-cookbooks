@@ -1,4 +1,4 @@
-"""Project one quantity from sample_measurements JSON into a common unit."""
+"""Project one quantity from measurements or sample_measurements JSON into a common unit."""
 
 import argparse
 from decimal import Decimal

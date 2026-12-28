@@ -7,11 +7,12 @@ node Observation {
     slug: String @key
     finding: String
     locator: String
+    observed_at: DateTime? @description("When the observation was made, if reported. A correction can describe that same event.")
     technical_repeat: String? @description("Source label for an explicit technical repeat. A later visit alone does not qualify.")
 }
 
 node Claim
-    @instruction("Keep the statement, outcome and cited set together. After review, use a fresh revision even for a change to citations alone.")
+    @instruction("After review, keep the wording, outcome, citations and annotation targets together. Change any of them on a new claim revision.")
 {
     slug: String @key
     statement: String
@@ -79,6 +80,7 @@ node Instrument {
 node Artifact {
     slug: String @key
     uri: String @unique
+    available_at: DateTime? @description("When this revision became available to the team, if known. This does not establish who read it.")
 }
 
 // Immediate file dependencies. A citation alone does not establish derivation.
@@ -98,13 +100,24 @@ edge Consumed: Execution -> Artifact @card(1..) {
 }
 edge Emitted: Execution -> Artifact @card(1..) { @key(@src, @dst) }
 
+// Each notebook entry or report version is itself a citable source.
 node Document {
     slug: String @key
     title: String
     body: String
+    authored_at: DateTime?
 }
-edge FiledUnder: Document -> Project @card(1..1)
-edge WrittenBy: Document -> Person @card(1..1)
+edge FiledUnder: Document -> Project @card(1..1) { @key(@src, @dst) }
+edge WrittenBy: Document -> Person @card(1..1) { @key(@src, @dst) }
+edge TextOf: Document -> Artifact @card(1..1) {
+    @key(@src, @dst)
+    @unique(@dst)
+}
+edge DocumentsExperiment: Document -> Experiment { @key(@src, @dst) }
+edge Amends: Document -> Document @card(0..1) {
+    reason: String
+    @key(@src, @dst)
+}
 
 node Material {
     slug: String @key
@@ -143,15 +156,23 @@ edge TransferredFrom: StockEvent -> StockEvent @card(0..1) {
     @unique(@dst)
 }
 
-// One scalar result per observation. Preserve the reported unit independently
-// of the lot's inventory unit and keep replicates as distinct observations.
-edge Measured: Observation -> Sample @card(0..1) {
+// A scalar is optional, but its quantity, value and unit belong together.
+// A reported lot is independent of both the scalar and experiment participation.
+node Reading {
+    slug: String @key
     quantity: String
     value: F64
     unit: String
     comparator: enum(lt, le, gt, ge)?
     standard_uncertainty: F64?
+    @check(quantity, ".+")
+    @check(unit, ".+")
 }
+edge ReadingOf: Reading -> Observation @card(1..1) {
+    @key(@src, @dst)
+    @unique(@dst)
+}
+edge Measured: Observation -> Sample @card(0..1) { @key(@src, @dst) }
 
 node Review {
     slug: String @key
@@ -159,8 +180,8 @@ node Review {
     reason: String
     occurred: DateTime
 }
-edge Assesses: Review -> Claim @card(1..1)
-edge ReviewedBy: Review -> Person @card(1..1)
+edge Assesses: Review -> Claim @card(1..1) { @key(@src, @dst) }
+edge ReviewedBy: Review -> Person @card(1..1) { @key(@src, @dst) }
 
 // Coalesce exact transcripts, including concurrent imports. A different
 // answer for the same item must conflict instead of overwriting the first.
@@ -181,6 +202,7 @@ node Hypothesis {
 edge Tests: Experiment -> Hypothesis { @key(@src, @dst) }
 edge Interprets: Review -> Hypothesis @card(0..1) {
     stance: enum(supports, contradicts, inconclusive)
+    @key(@src, @dst, stance)
 }
 
 node Decision {
@@ -188,8 +210,8 @@ node Decision {
     rationale: String
     occurred: DateTime
 }
-edge FollowsReview: Decision -> Review @card(1..1)
-edge DecidedBy: Decision -> Person @card(1..1)
+edge FollowsReview: Decision -> Review @card(1..1) { @key(@src, @dst) }
+edge DecidedBy: Decision -> Person @card(1..1) { @key(@src, @dst) }
 
 edge InProject: Experiment -> Project { @key(@src, @dst) }
 edge PerformedBy: Experiment -> Person { @key(@src, @dst) }
@@ -292,34 +314,8 @@ edge Corrects: Observation -> Observation @card(0..1) {
     @unique(@dst)
 }
 
-// A public statement is attributable without asserting that the lab verified it.
-// One project can collect snapshots from many publications.
-node Publication {
-    slug: String @key
-    url: String
-    captured: DateTime
-    title: String
-    outcome: String?
-    evidence_sections: I64
-    limitation_notes: I64
-    @range(evidence_sections, 0..)
-    @range(limitation_notes, 0..)
-    @unique(url, captured)
-}
-edge CollectedIn: Publication -> Project @card(1..1)
-
-// A numbered reference is local to an edition. Matching titles are leads,
-// never proof of identity. Untitled references still retain their positions.
-node Reference {
-    slug: String @key
-    title: String?
-}
-edge ListedIn: Reference -> Publication @card(1..1) {
-    position: I64
-    @unique(@dst, position)
-}
-
 // Preserve judgments on the wording that was actually reviewed.
 edge Revises: Claim -> Claim @card(0..1) {
     reason: String
+    @key(@src, @dst)
 }

@@ -8,6 +8,7 @@ query findings() @description("Read every finding with its research question and
     match { $o: Observation $o recordedIn $e $o fromArtifact $a }
     return { $o.slug as observation, $o.finding as finding, $o.locator as locator,
              $a.uri as source, $e.slug as experiment, $e.question as question,
+             $o.observed_at as observed_at, $a.available_at as available_at,
              $o.technical_repeat as technical_repeat }
     order { experiment asc, observation asc }
 }

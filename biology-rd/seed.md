@@ -2,13 +2,17 @@
 
 The two fictional projects share a reading. A correction changes what the
 imaging team knows. Both reports still cite the original. The atlas also
-records a catalogue audit. All source locations are illustrative.
+records a catalogue audit and a second experiment. Only the
+[original](archive/calibration/v1/calibration.csv) and
+[corrected](archive/calibration/v2/calibration.csv) calibration CSVs are
+included as files. Count the header as row 1. Read the notebook text in
+the graph. The catalogue, audit and checklist paths are illustrative.
 
 | Read | Input | Rows |
 |---|---|---|
-| experiments | none | catalog-check, scale |
+| experiments | none | atlas-image, catalog-check, scale |
 | hypotheses | none | equal |
-| hypothesis_tests | equal | scale |
+| hypothesis_tests | equal | atlas-image and scale |
 | hypothesis_evidence | equal | compare accepts different-scales and says it contradicts equal |
 | hypothesis_decisions | equal | label follows compare |
 | invalid_groups, incomplete_comparisons, misplaced_observations | none | none in the seed |
@@ -18,17 +22,24 @@ records a catalogue audit. All source locations are illustrative.
 | unit_observations | unit key from study_units | none until the worked proposal |
 | observed_units, study_comparisons | scale | none until the worked proposal |
 | experiment_results | scale | caption and different-scales, neither classified |
+| artifact_by_uri | archive/calibration/v2/calibration.csv | revised, available October 6 |
+| uncorrected_observations | scale | cam-a and cam-b-v2 |
+| citations_with_corrections | scale | caption and different-scales both cite cam-b, corrected by cam-b-v2 |
+| measurements | scale | 100, 125 and 120 px, including the superseded reading |
+| measurements | atlas-image | 640 px image width and two reference lengths of 80 px |
+| experiment_results | atlas-image | no claim cites a finding from this experiment |
 | observations | scale | cam-a (100 pixels), cam-b (125 pixels), cam-b-v2 (120 pixels) |
 | evidence | different-scales | cam-a and cam-b, rows 2 and 3 of calibration.csv |
 | affected_claims | cam-b | caption and different-scales |
 | affected_claims | cam-a | different-scales only |
 | project_experiments | optics | scale |
-| project_experiments | protein-atlas | catalog-check |
+| project_experiments | protein-atlas | atlas-image and catalog-check |
 | contributors | scale | lee |
-| instrument_runs | scope | scale |
+| instrument_runs | scope | atlas-image and scale |
 | sample_runs | slides | scale |
-| sample_measurements | slides | none, the seed findings have no explicit lot-level readings |
-| transfer_destinations | slides | none, there is only one lot |
+| sample_measurements | slides | none, use in an experiment alone does not identify a measured lot |
+| sample_measurements | atlas-lot | frame-width, 640 px from sentence 2 of field-log-v1 |
+| transfer_destinations | slides | none, no other lot of the same material |
 | stock_transfers | none | no paired movements |
 | stock_events | ["received"] | slides, +4 slides |
 | stock_history | slides | received (+4) |
@@ -41,9 +52,11 @@ records a catalogue audit. All source locations are illustrative.
 | reported_claims | claim caption | figure by lee |
 | bibliography | figure | standard |
 | entries | optics | figure |
-| entries | protein-atlas | atlas-notes |
+| entries | protein-atlas | atlas-notes, field-log-v1 and field-log-v2 |
+| experiment_entries | atlas-image | field-log-v1 and field-log-v2 by lee |
+| document_revisions | field-log-v1 | field-log-v2 clarifies whether the border counts |
 | reviews | caption | check (revise) |
-| reviews | different-scales | compare (accept) |
+| reviews | different-scales | compare by lee (accept), scope-check by morgan (revise) |
 | review_checks | standard | check records a failed value, an unverifiable image and a skipped size check. The reference length passes on compare. |
 | affected_decisions | cam-b | hold via caption and label via different-scales |
 | affected_decisions | cam-a | label only |
@@ -62,25 +75,28 @@ records a catalogue audit. All source locations are illustrative.
 | sequence_references | atlas-1 | atlas-e7 and atlas-e8 |
 | sequence_features | atlas-1 | missing-label at feature=F1 |
 | sequence_features | atlas-2 | none |
-| sequence_experiments | atlas-1 | none, no physical lot registered |
+| sequence_experiments | atlas-1 | atlas-slide → atlas-lot → atlas-image |
 | sequence_analysis_history | atlas-1 | audit produced audit-file |
 | sequence_provenance | audit-file | audit used Demo A1 version 1 |
 | corrections | none | cam-b-v2 corrects cam-b |
-| findings | none | blank, cam-a, cam-b, cam-b-v2 |
+| findings | none | atlas-a, atlas-b, frame-width, blank, cam-a, cam-b, cam-b-v2 |
 | citations | none | 4 links, none to the corrected finding |
 | reported_claims | none | figure reports caption, atlas-notes reports different-scales and missing-label |
-| judgments | none | check requests revision of caption, compare accepts different-scales |
+| judgments | none | check requests revision of caption, compare accepts different-scales, scope-check asks for narrower wording |
 | decisions | none | hold follows check, label follows compare |
 | revisions | none | none |
 | claim_revisions | caption | none |
-| publications | unimported project | none |
-| publication_references | unimported publication | none |
-| title_counts | unimported project | none |
-| citing_publications | unimported project, any title | none |
 
 Camera B has a second export excluding the margin. The figure cites the
 standard. Both reviews reference items in that revision of the standard.
-The stock count sums events independently of experiment links.
+The stock count sums events independently of experiment links. No count
+is recorded for atlas-lot. Its absence from inventory means unknown.
+
+The first camera B observation and its correction describe the same
+October 2 event. The second export became available after all three reviews.
+The atlas comparison on October 7 records equal lengths. Those readings
+cite field-log-v1 even after field-log-v2 was filed. The audit finding
+has no observation time or source availability date on record.
 
 The [group proposal](AGENTS.md#read-groups-units-and-comparisons) adds
 four memberships to two original readings of one slide. Its separate

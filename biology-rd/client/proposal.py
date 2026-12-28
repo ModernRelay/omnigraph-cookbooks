@@ -6,58 +6,74 @@ import os
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timezone
 from graphlib import TopologicalSorter
 from pathlib import Path
 
 
-# These writes pass node properties (and two single-valued relationships)
-# under their stored names. Other writes are checked in the branch history.
+# These writes pass properties under their stored names. Other changes
+# are checked in the branch history before publication.
 RECORDS = {
     "record_artifact": ("Artifact",),
+    "record_document": ("Artifact", "Document"),
+    "link_amendment": ("Amends",),
     "record_observation": ("Observation",),
-    "correct_observation": ("Observation",),
+    "correct_observation": ("Observation", "Corrects"),
+    "record_measurement": ("Reading",),
     "record_claim": ("Claim",),
-    "revise_claim": ("Claim",),
+    "revise_claim": ("Claim", "Revises"),
+    "record_review": ("Review",),
+    "record_decision": ("Decision",),
     "register_biological_record": ("BiologicalRecord",),
     "record_edition": ("RecordEdition",),
     "record_mapping": ("RecordMapping", "TargetsRecord"),
     "record_sequence_revision": ("SequenceRevision",),
     "record_group": ("GroupOf",),
 }
-SINGLE = {"GroupOf", "TargetsRecord"}
-EVIDENCE = {"Claim", "Cites", "Assesses"}
-LINEAGE = {"Corrects", "Revises", "DerivedFrom"}
+SINGLE = {"GroupOf", "TargetsRecord", "Corrects", "Revises", "Amends"}
+CLAIM_LINKS = {"Cites": (), "Annotates": ("category", "locator")}
+EVIDENCE = {"Claim", "Assesses", *CLAIM_LINKS}
+LINEAGE = {"Corrects", "Revises", "Amends", "DerivedFrom"}
+
+
+def instant(value):
+    # The CLI exports UTC without a suffix. A source can supply an offset.
+    stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
 
 
 def preserve(old, new, label, *, frozen=False):
     """Enrichment is the union of compatible fields. Null is an explicit value."""
     for field, value in old.items():
-        if value is not None and new.setdefault(field, value) != value:
-            raise ValueError(f"{label} would replace {field}. Use a fresh revision.")
+        if value is None or new.setdefault(field, value) == value:
+            continue
+        if field in ("observed_at", "authored_at", "available_at", "occurred"):
+            if isinstance(new[field], str) and instant(new[field]) == instant(value):
+                continue
+        raise ValueError(f"{label} would replace {field}. Use a fresh revision.")
     if frozen and any(value != old.get(key) for key, value in new.items()):
         raise ValueError(f"{label} is reviewed. Use a fresh revision.")
 
 
-def check_citation(reviewed, citations, claim, observation):
-    if claim in reviewed and (claim, observation) not in citations:
-        raise ValueError(f"Claim {claim} is reviewed. Cite the changed set on a fresh revision.")
+def claim_link(kind, claim, target, data):
+    return (kind, claim, target, *(data[key] for key in CLAIM_LINKS[kind]))
 
 
 class Records:
     def __init__(self, rows):
         self.data = {}
         self.reviewed = set()
-        self.citations = set()
+        self.links = set()
         self.lineage = set()
         for row in rows:
             kind = row.get("type") or row["edge"]
             if kind == "Assesses":
                 self.reviewed.add(row["to"])
-            elif kind == "Cites":
-                self.citations.add((row["from"], row["to"]))
+            elif kind in CLAIM_LINKS:
+                self.links.add(claim_link(kind, row["from"], row["to"], row.get("data", {})))
             elif kind in LINEAGE:
                 self.lineage.add((kind, row["from"], row["to"]))
-            elif kind in SINGLE:
+            if kind in SINGLE:
                 self.data[kind, row["from"]] = row["data"]
             elif "type" in row and "slug" in row["data"]:
                 self.data[kind, row["data"]["slug"]] = row["data"]
@@ -66,17 +82,22 @@ class Records:
         known = self.data.get((kind, slug), {})
         preserve(known, data, f"{kind} {slug}", frozen=kind == "Claim" and slug in self.reviewed)
 
+    def check_link(self, link):
+        claim = link[1]
+        if claim in self.reviewed and link not in self.links:
+            raise ValueError(f"Claim {claim} is reviewed. Change citations or targets on a fresh revision.")
+
     def prepare(self, row):
-        if row.get("edge") == "Cites":
-            check_citation(self.reviewed, self.citations, row["from"], row["to"])
+        if row.get("edge") in CLAIM_LINKS:
+            self.check_link(claim_link(row["edge"], row["from"], row["to"], row.get("data", {})))
         elif row.get("edge") in SINGLE:
             self.enrich(row["edge"], row["from"], row.setdefault("data", {}))
         elif "type" in row and "slug" in row["data"]:
             self.enrich(row["type"], row["data"]["slug"], row["data"])
 
     def check_against(self, other):
-        for claim, observation in other.citations - self.citations:
-            check_citation(self.reviewed, self.citations, claim, observation)
+        for link in other.links - self.links:
+            self.check_link(link)
         for claim in self.reviewed:
             # A missing field on the other side adds nothing to this review.
             self.enrich("Claim", claim, other.data.get(("Claim", claim), {}).copy())
@@ -105,10 +126,10 @@ def check_history(steps):
                     raise ValueError(f"{label} changes a known field. Use a fresh revision.")
             if kind == "Claim":
                 touched.add(change["id"])
-            elif kind == "Cites":
+            elif kind in CLAIM_LINKS:
                 touched.add(after["endpoints"]["from"])
             elif kind == "Assesses" and after["endpoints"]["to"] in later:
-                raise ValueError(f"{label} predates a claim or citation change. Use a fresh revision.")
+                raise ValueError(f"{label} predates a claim, citation or annotation change. Use a fresh revision.")
         later.update(touched)
 
 
@@ -138,23 +159,50 @@ class Graph:
         lines = self.run("export", "--branch", branch, *flags).splitlines()
         return Records(map(json.loads, lines))
 
+    def resolve_slug(self, name, params, head):
+        """Resolve assigned IDs first. New sources and source slots have deterministic defaults."""
+        def rows(query, **keys):
+            return self.call("query", query, "--snapshot", head, "--params", json.dumps(keys))["rows"]
+
+        if name in ("record_artifact", "record_document"):
+            uri = params["uri"]
+            known = rows("artifact_by_uri", uri=uri)
+            params["slug"] = known[0]["artifact"] if known else uri
+        elif name in ("record_observation", "correct_observation"):
+            experiment, artifact, locator = (params[k] for k in ("experiment", "artifact", "locator"))
+            known = [r["observation"] for r in rows("observations", experiment=experiment)
+                     if r["artifact"] == artifact and r["locator"] == locator]
+            if len(known) > 1:
+                raise ValueError("Several findings share this locator. Supply the verified observation ID.")
+            params["slug"] = known[0] if known else json.dumps(
+                ["Observation", experiment, artifact, locator], ensure_ascii=False, separators=(",", ":"))
+
     def write(self, name, params):
         head = self.head(self.branch)
+        if "slug" not in params:
+            self.resolve_slug(name, params, head)
         kinds = RECORDS.get(name, ())
-        cites = name in ("record_claim", "revise_claim", "cite_observation")
-        if kinds or cites:
-            known = self.read(self.branch, set(kinds) | (EVIDENCE if cites else set()))
+        link = None
+        if name in ("record_claim", "revise_claim", "cite_observation"):
+            claim = params["claim" if name == "cite_observation" else "slug"]
+            link = claim_link("Cites", claim, params["observation"], params)
+        elif name == "record_annotation":
+            link = claim_link("Annotates", params["claim"], params["revision"], params)
+        if kinds or link:
+            known = self.read(self.branch, set(kinds) | (EVIDENCE if link else set()))
             for kind in kinds:
                 # A frozen claim's properties do not include the query's other parameters.
                 if kind == "Claim":
                     data = {k: params[k] for k in ("slug", "statement", "outcome") if k in params}
                     known.enrich(kind, params["slug"], data)
                     params.update(data)
+                elif kind == "Reading":
+                    known.enrich(kind, params["observation"], params)
+                    params.pop("slug", None)
                 else:
                     known.enrich(kind, params["slug"], params)
-            if cites:
-                claim = params["claim" if name == "cite_observation" else "slug"]
-                check_citation(known.reviewed, known.citations, claim, params["observation"])
+            if link:
+                known.check_link(link)
         return self.call("mutate", name, "--params", json.dumps(params), "--branch", self.branch,
                          "--if-commit", head)
 

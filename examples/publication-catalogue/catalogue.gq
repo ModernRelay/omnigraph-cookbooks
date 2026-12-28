@@ -33,9 +33,3 @@ query citing_publications($project: String, $title: String) @description("Locate
     return { $e.slug as publication, $e.url as url, $l.position as position }
     order { publication asc, position asc }
 }
-
-query claim_revisions($claim: String) @description("Find proposed successors and the reason each author changed the wording.") {
-    match { $old: Claim { slug: $claim } $new $change:revises $old }
-    return { $new.slug as revision, $new.statement as statement, $change.reason as reason }
-    order { revision asc }
-}

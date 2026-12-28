@@ -1,10 +1,84 @@
 # Working in Biology R&D
 
-Follow [local setup](../docs/local-setup.md) for graph `bio`. Run
-`omnigraph skill show` and inspect the live schema before writing.
-The example reader can read the entire graph. Writers and admins can write
-main and merge. Only admins deploy. The agent can change any unprotected
-branch, so coordinate branch names and check the authors before merging.
+## Open the local sample
+
+Start in `biology-rd` with the
+[released CLI](../docs/local-setup.md#before-you-start). This exercise
+creates a temporary graph and uses query files from this checkout.
+It has no server roles.
+
+Use the [draft from the README](README.md#review-a-draft-with-an-agent).
+For each image pair, identify the source, the reported lengths and any
+reviews. Check whether the same conclusion holds for both experiments.
+
+```sh
+sample=$(mktemp -d)
+(
+  set -e
+  export OMNIGRAPH_HOME="$sample/operator"
+  graph="$sample/bio.omni"
+  omnigraph init --schema schema.pg "$graph"
+  omnigraph load --target "$graph" --data seed.jsonl --mode append --json > "$sample/load.json" || {
+    cat "$sample/load.json" >&2
+    exit 1
+  }
+  printf 'Sample graph at %s\n' "$graph"
+)
+```
+
+In the same terminal, follow a corrected finding to the reports, reviews
+and decisions. Then compare the readings with the notebook text. These
+commands leave the graph untouched.
+
+```sh
+(
+  set -e
+  export OMNIGRAPH_HOME="$sample/operator"
+  graph="$sample/bio.omni"
+  printf '\n%s\n' 'Which experiments tested the hypothesis?'
+  omnigraph query hypothesis_tests --target "$graph" --query queries/hypotheses.gq --params '{"hypothesis":"equal"}' --json
+  printf '\n%s\n' 'What did calibration record and when?'
+  omnigraph query measurements --target "$graph" --query queries/notebook.gq --params '{"experiment":"scale"}' --json
+  printf '\n%s\n' 'Which claims cite an earlier value?'
+  omnigraph query citations_with_corrections --target "$graph" --query queries/notebook.gq --params '{"experiment":"scale"}' --json
+  printf '\n%s\n' 'Which projects reported the reading?'
+  omnigraph query reported_claims --target "$graph" --query queries/evidence.gq --params '{"observation":"cam-b"}' --json
+  printf '\n%s\n' 'What did the reviewers conclude?'
+  omnigraph query reviews --target "$graph" --query queries/notebook.gq --params '{"claim":"different-scales"}' --json
+  printf '\n%s\n' 'Which decisions followed?'
+  omnigraph query affected_decisions --target "$graph" --query queries/notebook.gq --params '{"observation":"cam-b"}' --json
+  printf '\n%s\n' 'What did the atlas team record?'
+  omnigraph query measurements --target "$graph" --query queries/notebook.gq --params '{"experiment":"atlas-image"}' --json
+  printf '\n%s\n' 'What did the notebook say?'
+  omnigraph query experiment_entries --target "$graph" --query queries/notebook.gq --params '{"experiment":"atlas-image"}' --json
+  printf '\n%s\n' 'Which version amended the entry?'
+  omnigraph query document_revisions --target "$graph" --query queries/notebook.gq --params '{"document":"field-log-v1"}' --json
+  printf '\n%s\n' 'Which claims cite the atlas findings?'
+  omnigraph query experiment_results --target "$graph" --query queries/study.gq --params '{"experiment":"atlas-image"}' --json
+)
+```
+
+Compare the atlas measurements with the last answer. An empty result
+means the graph has no recorded citation from a claim to a finding in
+that experiment. Check the reports themselves for missing links.
+
+In the [CSV files](archive/calibration/) count the header as row 1.
+Check your conclusions against the [expected answers](seed.md).
+
+## Work with a team
+
+For [a report revision](#propose-a-report-revision) or any of the remaining
+examples, follow [local setup](../docs/local-setup.md) for graph `bio`.
+Run `omnigraph skill show` and inspect the live schema before writing.
+The reader can see the entire graph. Writers and admins can write main
+and merge. Only admins deploy. The agent can change any unprotected
+branch, so coordinate branch names and check authors before merging.
+
+For your own project, start with one sentence in a report that someone
+else will need to check. Get the experiment ID, an immutable file version
+and a locator for each result. Confirm which sample IDs the source names.
+After recording the findings and the claim, give another reader its ID.
+Ask them to recover the sentence and each source without using your chat.
 
 ## Start with the smallest useful record
 
@@ -12,30 +86,133 @@ An Experiment asks the question. An Artifact identifies a source revision.
 An Observation locates a finding in that source and experiment. A Claim
 interprets one or more observations. Corrects and Revises link successors.
 Add Person, Review and Decision when someone has judged a claim or acted
-on a judgment. A reviewed version owns its wording, outcome and citations.
-Changing even one citation calls for a fresh revision and a new review.
+on a judgment. A reviewed version owns its wording, outcome, citations
+and annotation targets. Changing even one target, category or locator
+calls for a fresh claim revision with its own review.
 
 Use study units and groups for reported breakdowns, hypotheses for proposed
 answers, file dependencies and executions for provenance, the registry for
-archive identities, and stock for physical lots. Projects and the publication
-catalogue are optional. The [module checks](../scripts/check-cookbooks.py)
-derive smaller schemas and lint their queries from this single bundle. Setup
-installs the whole graph.
+archive identities, and stock for physical lots. The
+[module checks](../scripts/check-cookbooks.py) derive smaller schemas and
+lint their queries from this bundle. The [publication catalogue](../examples/publication-catalogue/)
+is a separate example. Its bibliographic records stay outside the default graph.
 
 ## Inspect the evidence
+
+On a fresh graph, use the example reader for the
+[study review](README.md#agents-and-workflows). Start from the question
+and the findings before you read the reports.
+
+If others are editing the graph, run the first query with `--json`.
+Use its `graph_commit_id` with `--snapshot` on subsequent reads to check
+the same version throughout. Use person IDs to distinguish reviewers
+who share a name.
 
 ```sh
 omnigraph schema show --target local-reader --graph bio
 omnigraph query experiments --target local-reader --graph bio
+omnigraph query hypotheses --target local-reader --graph bio
+omnigraph query hypothesis_tests --target local-reader --graph bio --params '{"hypothesis":"equal"}'
+omnigraph query project_experiments --target local-reader --graph bio --params '{"project":"optics"}'
+omnigraph query artifact_by_uri --target local-reader --graph bio --params '{"uri":"archive/calibration/v2/calibration.csv"}'
 omnigraph query observations --target local-reader --graph bio --params '{"experiment":"scale"}'
-omnigraph query reported_claims --target local-reader --graph bio --params '{"observation":"cam-b"}'
-omnigraph query affected_claims --target local-reader --graph bio --params '{"observation":"cam-b"}'
-omnigraph query evidence --target local-reader --graph bio --params '{"claim":"different-scales"}'
+omnigraph query measurements --target local-reader --graph bio --params '{"experiment":"scale"}'
+omnigraph query uncorrected_observations --target local-reader --graph bio --params '{"experiment":"scale"}'
+omnigraph query citations_with_corrections --target local-reader --graph bio --params '{"experiment":"scale"}'
+omnigraph query experiment_entries --target local-reader --graph bio --params '{"experiment":"atlas-image"}'
+omnigraph query measurements --target local-reader --graph bio --params '{"experiment":"atlas-image"}'
+omnigraph query document_revisions --target local-reader --graph bio --params '{"document":"field-log-v1"}'
+omnigraph query corrections --target local-reader --graph bio
 ```
 
-When a source changes, run affected_claims and inspect evidence for each
-returned ID. Draft a review list. Check the external tool for duplicates and
-get approval before sending. The graph has no delivery log.
+A result can be corrected more than once. citations_with_corrections
+returns each cited finding and its direct successor. Follow corrections
+to the end of a chain. uncorrected_observations selects findings with
+no recorded successor. A missing successor tells you nothing about
+scientific acceptance.
+
+Keep the original and replacement IDs. Compare the full set of observations
+with the citations on each claim. A finding can be present even when no
+one has proposed an interpretation.
+
+```sh
+omnigraph query experiment_results --target local-reader --graph bio --params '{"experiment":"scale"}'
+omnigraph query evidence --target local-reader --graph bio --params '{"claim":"different-scales"}'
+omnigraph query evidence --target local-reader --graph bio --params '{"claim":"caption"}'
+omnigraph query hypothesis_evidence --target local-reader --graph bio --params '{"hypothesis":"equal"}'
+omnigraph query hypothesis_decisions --target local-reader --graph bio --params '{"hypothesis":"equal"}'
+omnigraph query affected_claims --target local-reader --graph bio --params '{"observation":"cam-b"}'
+omnigraph query reported_claims --target local-reader --graph bio --params '{"observation":"cam-b"}'
+omnigraph query reported_claims --target local-reader --graph bio --params '{"observation":"cam-b-v2"}'
+omnigraph query affected_decisions --target local-reader --graph bio --params '{"observation":"cam-b"}'
+```
+
+Compare the source and locator for cam-b and cam-b-v2. Both are at row 3,
+in different revisions of the export. Neither report cites the corrected
+reading. Only one review explicitly interprets the hypothesis, while two
+decisions follow reviews of claims citing the original reading.
+[Inspect the reports](#trace-a-correction) before recommending changes.
+Check the external tool for prior messages and get approval before
+sending. The graph has no delivery log.
+
+For a real study, reconcile the questions with the study list the
+scientist supplies. Report missing experiments and inaccessible sources
+separately. An independent reader should form a view from the same source
+versions before looking at another agent's proposal. Give each writer
+its own branch. Refer to the [review procedure](#researcher-review)
+before merging.
+
+## Propose a report revision
+
+On a fresh served sample, work from the cookbook directory. The corrected
+CSV is already in the sample. Reconcile the incoming row against the
+[corrected export](archive/calibration/v2/calibration.csv) and reuse the
+ID returned by artifact_by_uri. This is a worked mapping for that CSV.
+Use its camera, reference length and included margin to check the row
+and the reason before replaying it.
+
+```sh
+omnigraph branch create report-update --target local-agent --graph bio
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write record_artifact --params '{"uri":"archive/calibration/v2/calibration.csv"}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write correct_observation --params '{"experiment":"scale","previous":"cam-b","artifact":"revised","locator":"row=3","finding":"The corrected line spans 120 pixels on camera B.","reason":"The first export included a five-pixel margin."}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write record_measurement --params '{"observation":"cam-b-v2","quantity":"reference length","value":120,"unit":"px"}'
+```
+
+Those writes should leave the branch diff empty. File a version of the
+atlas release notes that names the two image pairs separately. Retain the
+existing label warning. Keep both verdicts on the claim those reviewers assessed.
+
+```sh
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write revise_claim --params '{"slug":"scale-v2","previous":"different-scales","statement":"The reference lengths differ by 20 pixels in the calibration pair and match in the atlas pair.","observation":"cam-a","reason":"Use the corrected export and limit the conclusion to the images compared."}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write cite_observation --params '{"claim":"scale-v2","observation":"cam-b-v2"}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write cite_observation --params '{"claim":"scale-v2","observation":"atlas-a"}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write cite_observation --params '{"claim":"scale-v2","observation":"atlas-b"}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write record_document --params '{"slug":"atlas-notes-v2","uri":"notebook/atlas/release/v2","project":"protein-atlas","author":"lee","title":"Atlas release notes","body":"Use separate scales for the calibration pair. The atlas pair has matching scales. Check the missing catalogue label.","authored_at":"2026-10-08T09:00:00Z"}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write link_amendment --params '{"slug":"atlas-notes-v2","previous":"atlas-notes","reason":"Distinguish the calibration pair from the atlas pair."}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write link_document_experiment --params '{"document":"atlas-notes-v2","experiment":"scale"}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write link_document_experiment --params '{"document":"atlas-notes-v2","experiment":"atlas-image"}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write link_document_experiment --params '{"document":"atlas-notes-v2","experiment":"catalog-check"}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write link_reports_claim --params '{"document":"atlas-notes-v2","claim":"scale-v2"}'
+python3 client/proposal.py --target local-agent --graph bio --branch report-update write link_reports_claim --params '{"document":"atlas-notes-v2","claim":"missing-label"}'
+```
+
+Give a fresh reader the branch and the original report ID. They can
+discover the revised report, then use its reported claims and evidence
+to check the four findings. The new claim should have no review yet.
+
+```sh
+omnigraph query document_revisions --target local-reader --graph bio --branch report-update --params '{"document":"atlas-notes"}'
+omnigraph query reported_claims --target local-reader --graph bio --branch report-update
+omnigraph query experiment_results --target local-reader --graph bio --branch report-update --params '{"experiment":"atlas-image"}'
+omnigraph query evidence --target local-reader --graph bio --branch report-update --params '{"claim":"scale-v2"}'
+omnigraph query reviews --target local-reader --graph bio --branch report-update --params '{"claim":"scale-v2"}'
+omnigraph query reviews --target local-reader --graph bio --branch report-update --params '{"claim":"different-scales"}'
+omnigraph branch diff report-update --target local-writer --graph bio
+python3 client/proposal.py --target local-writer --graph bio --branch report-update check
+```
+
+Stop for [researcher review](#researcher-review) on report-update.
+The remaining examples use a separate branch called review-scale.
 
 ## Propose a repeat observation and a claim
 
@@ -44,29 +221,36 @@ on the pinned release. Check the branch diff for unexpected replacements.
 The source is a locator in an external archive. Include the revision and row
 when available. A new interpretation gets its own claim.
 
-Before importing, read observations for the experiment. Reuse existing
-IDs. For new imports without assigned IDs, encode the compact UTF-8 JSON
-array `["Observation",experiment,artifact,locator]` as the slug. The
-artifact must identify one immutable revision. Include a field or result
-slot in the locator when a row contains multiple findings. Stop for review
-if the source cannot distinguish them. Keep spelling and punctuation.
+For an immutable source revision, resolve its exact URI with artifact_by_uri.
+When you omit the slug in the proposal client, record_artifact and
+record_document reuse the existing ID or use the exact URI as the new ID.
+A mutable URL cannot identify a version. Do not include access tokens.
+Use a stable archive locator with a revision instead.
+
+For record_observation and correct_observation, the same client can resolve
+an omitted slug from the experiment, artifact ID and locator. It reuses a
+single match. Otherwise a new finding uses the compact UTF-8 JSON array
+`["Observation",experiment,artifact,locator]`. Stop on multiple matches.
+Include a field or result slot when a row has multiple findings. Use these
+same IDs explicitly in JSONL or raw mutations. A shared claim revision
+needs an agreed ID. Assign different IDs to competing interpretations.
 
 Use [proposal.py](client/proposal.py) from this directory. Its write command
 reads the branch head and passes that commit as a precondition to the
-stored mutation. For findings, claims, files, archive identities, versions,
-mappings and study groups, an omitted property keeps the known value.
+stored mutation. For findings,
+readings, claims, sources, entries, reviews, decisions, archive identities,
+versions, mappings and study groups, omissions keep known values.
 Explicit null or a conflicting value cannot clear it. A conflict needs a
 source check and usually a fresh ID. Inspect any uncertain receipt before
 retrying. Other stored writes still rely on the branch check below.
 
 ```sh
 omnigraph branch create review-scale --target local-agent --graph bio
-bio_propose() { python3 client/proposal.py --target local-agent --graph bio --branch review-scale write "$1" --params "$2"; }
-bio_propose record_experiment '{"slug":"repeat-scale","question":"Does the reading repeat?"}'
-bio_propose record_artifact '{"slug":"repeat-file","uri":"archive/repeat/v1/repeat.csv"}'
-bio_propose record_observation '{"slug":"repeat-b","experiment":"repeat-scale","finding":"125 pixels","artifact":"repeat-file","locator":"row=2"}'
-bio_propose record_claim '{"slug":"repeat","statement":"Camera B agrees across runs.","observation":"cam-b"}'
-bio_propose cite_observation '{"claim":"repeat","observation":"repeat-b"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_experiment --params '{"slug":"repeat-scale","question":"Does the reading repeat?"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_artifact --params '{"slug":"repeat-file","uri":"archive/repeat/v1/repeat.csv"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_observation --params '{"slug":"repeat-b","experiment":"repeat-scale","finding":"125 pixels","artifact":"repeat-file","locator":"row=2"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_claim --params '{"slug":"repeat","statement":"Camera B agrees across runs.","observation":"cam-b"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write cite_observation --params '{"claim":"repeat","observation":"repeat-b"}'
 omnigraph query evidence --target local-agent --graph bio --branch review-scale --params '{"claim":"repeat"}'
 ```
 
@@ -84,9 +268,9 @@ python3 client/proposal.py --target local-writer --graph bio --branch archive-up
 ```
 
 Keep one row per key. Include required links on new records. For existing
-slugged nodes and the GroupOf and TargetsRecord links, omitted fields keep
-their current values. Supply a new ID for a correction. A replay of the seed,
-a review event or another unkeyed link can fail. Skip exact matches and
+slugged nodes and the GroupOf, TargetsRecord, Corrects, Amends and Revises
+links, omissions keep known values. Supply a new ID for a correction.
+A replay of an unkeyed stock link can fail. Skip exact matches and
 never use overwrite to resolve an identity conflict. This is an additive
 import. Review intentional replacements separately.
 
@@ -109,14 +293,13 @@ separate hypothesis about the repeat reading. Inspect the original test
 and the claim it informed alongside the proposal.
 
 ```sh
-bio_proposal() { omnigraph query "$1" --target local-agent --graph bio --branch review-scale --params "$2"; }
-bio_propose record_hypothesis '{"slug":"repeatable","statement":"The camera B reading repeats across exports."}'
-bio_propose test_hypothesis '{"experiment":"repeat-scale","hypothesis":"repeatable"}'
-bio_proposal hypotheses '{}'
-bio_proposal hypothesis_tests '{"hypothesis":"repeatable"}'
-bio_proposal hypothesis_tests '{"hypothesis":"equal"}'
-bio_proposal experiment_results '{"experiment":"scale"}'
-bio_proposal evidence '{"claim":"different-scales"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_hypothesis --params '{"slug":"repeatable","statement":"The camera B reading repeats across exports."}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write test_hypothesis --params '{"experiment":"repeat-scale","hypothesis":"repeatable"}'
+omnigraph query hypotheses --target local-agent --graph bio --branch review-scale
+omnigraph query hypothesis_tests --target local-agent --graph bio --branch review-scale --params '{"hypothesis":"repeatable"}'
+omnigraph query hypothesis_tests --target local-agent --graph bio --branch review-scale --params '{"hypothesis":"equal"}'
+omnigraph query experiment_results --target local-agent --graph bio --branch review-scale --params '{"experiment":"scale"}'
+omnigraph query evidence --target local-agent --graph bio --branch review-scale --params '{"claim":"different-scales"}'
 ```
 
 For a new claim, record_claim takes an optional outcome of positive, negative
@@ -131,13 +314,13 @@ fictional review accepts the reported claim but challenges the hypothesis.
 The earlier export has a correction, so the reviewer asks to check it.
 
 ```sh
-bio_propose record_review '{"slug":"scale-reading","claim":"different-scales","person":"lee","verdict":"accept","reason":"The original rows differ, contrary to the equal-scale prediction.","occurred":"2026-10-06T10:00:00Z"}'
-bio_propose record_review_check '{"review":"scale-reading","artifact":"standard","item":"Reference length","result":"pass","reason":"Both rows refer to the same line."}'
-bio_proposal review_checks '{"review":"scale-reading"}'
-bio_propose interpret_evidence '{"review":"scale-reading","hypothesis":"equal","stance":"contradicts"}'
-bio_propose record_decision '{"slug":"recheck","review":"scale-reading","person":"lee","rationale":"Recheck the comparison against the corrected export.","occurred":"2026-10-07T10:00:00Z"}'
-bio_proposal hypothesis_evidence '{"hypothesis":"equal"}'
-bio_proposal hypothesis_decisions '{"hypothesis":"equal"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_review --params '{"slug":"scale-reading","claim":"different-scales","person":"lee","verdict":"accept","reason":"The original rows differ, contrary to the equal-scale prediction.","occurred":"2026-10-06T10:00:00Z"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_review_check --params '{"review":"scale-reading","artifact":"standard","item":"Reference length","result":"pass","reason":"Both rows refer to the same line."}'
+omnigraph query review_checks --target local-agent --graph bio --branch review-scale --params '{"review":"scale-reading"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write interpret_evidence --params '{"review":"scale-reading","hypothesis":"equal","stance":"contradicts"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_decision --params '{"slug":"recheck","review":"scale-reading","person":"lee","rationale":"Recheck the comparison against the corrected export.","occurred":"2026-10-07T10:00:00Z"}'
+omnigraph query hypothesis_evidence --target local-agent --graph bio --branch review-scale --params '{"hypothesis":"equal"}'
+omnigraph query hypothesis_decisions --target local-agent --graph bio --branch review-scale --params '{"hypothesis":"equal"}'
 ```
 
 The verdict concerns the claim. The stance concerns its bearing on one
@@ -174,19 +357,19 @@ as the slug. Preserve spelling, case and leading zeros. Reject blank fields
 including whitespace-only labels before writing.
 
 In the fictional scale example, assume the design identifies camera A as
-the control and records both cameras at visit 1. On review-scale use the
-helpers above and the design's short IDs.
+the control and records both cameras at visit 1. Use the design's short IDs
+on the review-scale branch.
 
 ```sh
-bio_proposal study_groups '{"experiment":"scale"}'
-bio_propose record_group '{"slug":"scale-a","experiment":"scale","factor":"camera","level":"A","role":"control","unit_kind":"slide"}'
-bio_propose record_group '{"slug":"scale-b","experiment":"scale","factor":"camera","level":"B","role":"comparison","unit_kind":"slide"}'
-bio_propose record_group '{"slug":"visit-1","experiment":"scale","factor":"visit","level":"1"}'
-bio_propose group_observation '{"observation":"cam-a","group":"scale-a"}'
-bio_propose group_observation '{"observation":"cam-b","group":"scale-b"}'
-bio_propose group_observation '{"observation":"cam-a","group":"visit-1"}'
-bio_propose group_observation '{"observation":"cam-b","group":"visit-1"}'
-bio_proposal group_observations '{"group":"visit-1"}'
+omnigraph query study_groups --target local-agent --graph bio --branch review-scale --params '{"experiment":"scale"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_group --params '{"slug":"scale-a","experiment":"scale","factor":"camera","level":"A","role":"control","unit_kind":"slide"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_group --params '{"slug":"scale-b","experiment":"scale","factor":"camera","level":"B","role":"comparison","unit_kind":"slide"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_group --params '{"slug":"visit-1","experiment":"scale","factor":"visit","level":"1"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write group_observation --params '{"observation":"cam-a","group":"scale-a"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write group_observation --params '{"observation":"cam-b","group":"scale-b"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write group_observation --params '{"observation":"cam-a","group":"visit-1"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write group_observation --params '{"observation":"cam-b","group":"visit-1"}'
+omnigraph query group_observations --target local-agent --graph bio --branch review-scale --params '{"group":"visit-1"}'
 ```
 
 A StudyUnit is the subject or object identified by a source. Use the
@@ -201,13 +384,13 @@ namespace first and register the slide only if missing. Pass the returned
 key unchanged. This example uses jq to quote it.
 
 ```sh
-bio_proposal study_units '{"namespace":"optics/slides"}'
-bio_propose register_unit '{"namespace":"optics/slides","source_id":"slide-1"}'
+omnigraph query study_units --target local-agent --graph bio --branch review-scale --params '{"namespace":"optics/slides"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write register_unit --params '{"namespace":"optics/slides","source_id":"slide-1"}'
 UNIT=$(omnigraph query study_units --target local-agent --graph bio --branch review-scale --params '{"namespace":"optics/slides"}' --json | jq -er '.rows[] | select(.source_id == "slide-1") | .unit')
-bio_propose identify_unit "$(jq -nc --arg unit "$UNIT" '{observation:"cam-a",unit:$unit}')"
-bio_propose identify_unit "$(jq -nc --arg unit "$UNIT" '{observation:"cam-b",unit:$unit}')"
-bio_proposal unit_observations "$(jq -nc --arg unit "$UNIT" '{unit:$unit}')"
-bio_proposal observed_units '{"experiment":"scale"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write identify_unit --params "$(jq -nc --arg unit "$UNIT" '{observation:"cam-a",unit:$unit}')"
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write identify_unit --params "$(jq -nc --arg unit "$UNIT" '{observation:"cam-b",unit:$unit}')"
+omnigraph query unit_observations --target local-agent --graph bio --branch review-scale --params "$(jq -nc --arg unit "$UNIT" '{unit:$unit}')"
+omnigraph query observed_units --target local-agent --graph bio --branch review-scale --params '{"experiment":"scale"}'
 ```
 
 That gives four memberships, two identified readings and one known unit.
@@ -223,14 +406,14 @@ in another comparison. Suppose a separate table reports B minus A for the
 original export. Record its row once and link each side.
 
 ```sh
-bio_propose record_artifact '{"slug":"comparison-table","uri":"archive/scale/v1/contrasts.csv"}'
-bio_propose record_observation '{"slug":"b-vs-a","experiment":"scale","finding":"B minus A, 25 pixels","artifact":"comparison-table","locator":"row=2"}'
-bio_propose record_contrast_term '{"observation":"b-vs-a","group":"scale-b","side":"focal"}'
-bio_propose record_contrast_term '{"observation":"b-vs-a","group":"scale-a","side":"reference"}'
-bio_proposal study_comparisons '{"experiment":"scale"}'
-bio_proposal invalid_groups '{}'
-bio_proposal incomplete_comparisons '{}'
-bio_proposal misplaced_observations '{}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_artifact --params '{"slug":"comparison-table","uri":"archive/scale/v1/contrasts.csv"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_observation --params '{"slug":"b-vs-a","experiment":"scale","finding":"B minus A, 25 pixels","artifact":"comparison-table","locator":"row=2"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_contrast_term --params '{"observation":"b-vs-a","group":"scale-b","side":"focal"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_contrast_term --params '{"observation":"b-vs-a","group":"scale-a","side":"reference"}'
+omnigraph query study_comparisons --target local-agent --graph bio --branch review-scale --params '{"experiment":"scale"}'
+omnigraph query invalid_groups --target local-agent --graph bio --branch review-scale
+omnigraph query incomplete_comparisons --target local-agent --graph bio --branch review-scale
+omnigraph query misplaced_observations --target local-agent --graph bio --branch review-scale
 ```
 
 Expect two terms and no rows from the last three checks. These are review
@@ -254,8 +437,9 @@ python3 client/proposal.py --target local-writer --graph bio --branch review-sca
 
 The check reads the proposal commits in reverse to catch late edits even
 within one branch. It rejects stock events, deletions, endpoint changes,
-replacement of known values and changes to a reviewed claim's cited set or
-outcome on either side. It checks file dependencies, corrections and revisions
+replacement of known values and changes to a reviewed claim's wording,
+outcome, citations or sequence annotations on either side. It checks
+file dependencies, corrections, document amendments and claim revisions
 for cycles, separately for each relation. It runs the four study and
 registry checks on the proposal and a native merge dry run. It returns both
 head IDs. Compare them with the commits you reviewed.
@@ -273,35 +457,59 @@ stale heads by reviewing again. The client checks additions to a trusted
 baseline. It cannot establish whether a historical reviewer saw every cited
 row. Use explicit attestations from the source when available.
 
+## Notebook versions and dates
+
+Use record_document to create an entry and its source in one write.
+Choose a new slug and immutable URI for each version. A local entry can
+use a notebook path without an external file. Use the registered source ID
+with record_observation. Link each version to the experiments it describes,
+even before any finding or claim exists. Use link_amendment from the new
+version to the earlier one and explain the change. Restate the claims and
+references that the new version actually contains. Earlier citations still
+resolve to the old text. See the [report example](#propose-a-report-revision).
+
+Supply timestamps with a UTC offset. The CLI reports them in UTC.
+An entry's authored_at records when someone wrote it. A finding's
+observed_at records when the observation occurred. The source revision's
+available_at records when the team could access it. The graph commit
+dates the import. Omit missing times. Compare availability to a review's
+occurred time only when both are known. A source available before review
+may still have gone unread.
+
 ## Trace a correction
 
-Read on main before opening a proposal. These examples use the seed IDs.
+Check which reports and decisions use the original reading on main before
+opening a proposal. These examples use the seed IDs.
 
 ```sh
-bio_read() { omnigraph query "$1" --target local-reader --graph bio --params "$2"; }
-bio_read source_impact '{"artifact":"export"}'
-bio_read reported_claims '{"observation":"cam-b"}'
-bio_read reported_claims '{"claim":"caption"}'
-bio_read affected_decisions '{"observation":"cam-b"}'
-bio_read reviews '{"claim":"caption"}'
-bio_read review_checks '{"artifact":"standard"}'
-bio_read entries '{"project":"optics"}'
-bio_read entries '{"project":"protein-atlas"}'
-bio_read bibliography '{"document":"figure"}'
-bio_read project_experiments '{"project":"optics"}'
-bio_read instrument_runs '{"instrument":"scope"}'
-bio_read sample_runs '{"sample":"slides"}'
-bio_read contributors '{"experiment":"scale"}'
+omnigraph query source_impact --target local-reader --graph bio --params '{"artifact":"export"}'
+omnigraph query reported_claims --target local-reader --graph bio --params '{"observation":"cam-b"}'
+omnigraph query reported_claims --target local-reader --graph bio --params '{"claim":"caption"}'
+omnigraph query affected_decisions --target local-reader --graph bio --params '{"observation":"cam-b"}'
+omnigraph query reviews --target local-reader --graph bio --params '{"claim":"caption"}'
+omnigraph query review_checks --target local-reader --graph bio --params '{"artifact":"standard"}'
+omnigraph query entries --target local-reader --graph bio --params '{"project":"optics"}'
+omnigraph query entries --target local-reader --graph bio --params '{"project":"protein-atlas"}'
+omnigraph query bibliography --target local-reader --graph bio --params '{"document":"figure"}'
+omnigraph query project_experiments --target local-reader --graph bio --params '{"project":"optics"}'
+omnigraph query instrument_runs --target local-reader --graph bio --params '{"instrument":"scope"}'
+omnigraph query sample_runs --target local-reader --graph bio --params '{"sample":"slides"}'
+omnigraph query contributors --target local-reader --graph bio --params '{"experiment":"scale"}'
 ```
 
 The original camera B reading appears in Image calibration and Protein
 atlas. The replacement has no citations. Use reported_claims to see each
 project, report and claim once, even if the claim cites multiple findings.
-A claim can cite two rows of one export.
-A report or decision appears only if explicitly linked. Use affected_decisions
-to identify decisions to revisit through current citations. File a corrected
-revision under a fresh artifact ID and URI. Keep the old findings and
-citations available. Ask the author to judge which conclusions still hold.
+A report or decision appears only if explicitly linked. Use
+affected_decisions to identify decisions to revisit.
+
+When a source changes, register the new revision with record_artifact.
+On a branch, use correct_observation with a fresh slug, the previous
+observation ID, experiment, new finding, artifact, locator and reason.
+Verify that the replacement concerns the same measurement and experiment.
+Each observation can have one predecessor and one direct successor.
+Check for cycles and reused IDs before merging. Keep the old citations
+intact and ask the author which conclusions still hold.
 
 ## Trace files used by a notebook
 
@@ -314,8 +522,8 @@ For example, on review-scale after recording repeat-b, suppose repeat-file
 was generated from a raw instrument export. Record only the immediate step.
 
 ```sh
-bio_propose record_artifact '{"slug":"raw","uri":"archive/repeat/v1/raw.csv"}'
-bio_propose record_derivation '{"output":"repeat-file","input":"raw"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_artifact --params '{"slug":"raw","uri":"archive/repeat/v1/raw.csv"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_derivation --params '{"output":"repeat-file","input":"raw"}'
 omnigraph query artifact_inputs --target local-agent --graph bio --branch review-scale --params '{"artifact":"repeat-file"}'
 omnigraph query derived_impact --target local-agent --graph bio --branch review-scale --params '{"artifact":"raw"}'
 ```
@@ -353,7 +561,7 @@ On review-scale, suppose the run log confirms the raw input and repeat-file
 output from the previous example. Register exact file revisions first.
 
 ```sh
-bio_propose record_execution '{"slug":"run-a","software":"Notebook runner","release":"1","occurred":"2026-10-05T11:00:00Z","input":"raw","role":"data","output":"repeat-file"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_execution --params '{"slug":"run-a","software":"Notebook runner","release":"1","occurred":"2026-10-05T11:00:00Z","input":"raw","role":"data","output":"repeat-file"}'
 omnigraph query artifact_executions --target local-agent --graph bio --branch review-scale --params '{"artifact":"repeat-file"}'
 omnigraph query execution_impact --target local-agent --graph bio --branch review-scale --params '{"artifact":"raw"}'
 ```
@@ -397,10 +605,10 @@ Use the commit returned by inventory for the conditional write. The example
 records a fictional loss on a fresh demo graph.
 
 ```sh
-bio_read stock_history '{"sample":"slides"}'
+omnigraph query stock_history --target local-reader --graph bio --params '{"sample":"slides"}'
 omnigraph query inventory --target local-writer --graph bio --json
 omnigraph mutate record_stock_event --target local-writer --graph bio --if-commit "$REVIEWED_COMMIT" --params '{"slug":"broken","sample":"slides","person":"lee","delta":-1,"reason":"Cracked slide","occurred":"2026-10-05T10:00:00Z"}'
-bio_read inventory '{}'
+omnigraph query inventory --target local-reader --graph bio
 ```
 
 Set REVIEWED_COMMIT to the inspected graph_commit_id before the mutation.
@@ -423,9 +631,9 @@ inventory on main. For example, suppose the new lot is reserve and the
 source is slides. Run from the cookbook directory.
 
 ```sh
-bio_read transfer_destinations '{"sample":"slides"}'
-bio_read stock_history '{"sample":"slides"}'
-bio_read stock_history '{"sample":"reserve"}'
+omnigraph query transfer_destinations --target local-reader --graph bio --params '{"sample":"slides"}'
+omnigraph query stock_history --target local-reader --graph bio --params '{"sample":"slides"}'
+omnigraph query stock_history --target local-reader --graph bio --params '{"sample":"reserve"}'
 omnigraph query inventory --target local-writer --graph bio --json
 ```
 
@@ -450,8 +658,8 @@ separate transaction and requires a fresh review.
 After a timeout or other uncertain outcome, reconcile before any retry.
 
 ```sh
-bio_read stock_events '{"ids":["move-1/debit","move-1/credit"]}'
-bio_read stock_transfers '{}'
+omnigraph query stock_events --target local-reader --graph bio --params '{"ids":["move-1/debit","move-1/credit"]}'
+omnigraph query stock_transfers --target local-reader --graph bio
 ```
 
 Expect a debit of two on slides and a credit of two on reserve. Check both
@@ -466,14 +674,22 @@ mutations can bypass the writer's compatibility and quantity checks.
 The writer checks the current total, not historical balances at every
 point in time. It performs no unit conversion.
 
-## Attach a measurement to a lot
+## Record a measurement
 
-On a proposal, record the observation and its source first. Use one observation
-ID per scalar reading, even for equal replicates. For example, after recording
-repeat-b on review-scale, if the source identifies the slides lot, run
+Register the source first, then record the observation. Use one observation ID for
+each scalar reading, even for equal repeats. In JSONL use that same ID
+for the Reading and connect it with ReadingOf. On review-scale, after
+recording repeat-b, run
 
 ```sh
-bio_propose record_measurement '{"observation":"repeat-b","sample":"slides","quantity":"image width","value":125,"unit":"px"}'
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write record_measurement --params '{"observation":"repeat-b","quantity":"reference length","value":125,"unit":"px"}'
+omnigraph query measurements --target local-agent --graph bio --branch review-scale --params '{"experiment":"repeat-scale"}'
+```
+
+If the source explicitly identifies the slides lot, link it separately.
+
+```sh
+python3 client/proposal.py --target local-agent --graph bio --branch review-scale write link_measured_sample --params '{"observation":"repeat-b","sample":"slides"}'
 omnigraph query sample_measurements --target local-agent --graph bio --branch review-scale --params '{"sample":"slides"}'
 ```
 
@@ -495,11 +711,11 @@ observation and inspect corrections before interpreting historical readings.
 
 ## Compare readings in a common unit
 
-For example, if a lot called reserve has width readings, run from this folder
+For the seed readings, run from this folder
 
 ```sh
-omnigraph query sample_measurements --target local-reader --graph bio --params '{"sample":"reserve"}' --json |
-  python3 client/measurement_view.py --quantity width --unit mm
+omnigraph query measurements --target local-reader --graph bio --params '{"experiment":"scale"}' --json |
+  python3 client/measurement_view.py --quantity "reference length" --unit px
 ```
 
 The view selects the exact quantity name and keeps the graph commit, source
@@ -519,30 +735,41 @@ Neither verifies that a free-text quantity name matches a physical dimension.
 
 ## Reconcile archive records
 
-Use the bio_read helper above. The seed contains fictional records and
-locators only. Preserve the archive's namespace, accession spelling and
-sequence version. An entry metadata update may leave its sequence unchanged.
+The sample uses fictional archive records and locators. Preserve the
+archive's namespace, accession spelling and sequence version. An entry
+metadata update may leave its sequence unchanged.
 
 ```sh
-bio_read record_by_accession '{"provider":"Demo","accession":"A1"}'
-bio_read record_editions '{"record":"atlas"}'
-bio_read edition_entities '{"edition":"atlas-e8"}'
-bio_read entity_records '{"entity":"atlas-protein"}'
-bio_read record_mappings '{"edition":"atlas-e8"}'
-bio_read referring_editions '{"record":"transcript"}'
-bio_read resolved_mappings '{"edition":"atlas-e8"}'
-bio_read mapping_isoforms '{"mapping":"tx-link"}'
-bio_read edition_sequences '{"edition":"atlas-e8"}'
-bio_read sequence_revisions '{"record":"atlas"}'
-bio_read invalid_sequence_versions '{}'
-bio_read sequence_references '{"revision":"atlas-1"}'
-bio_read sequence_features '{"revision":"atlas-1"}'
-bio_read evidence '{"claim":"missing-label"}'
-bio_read sequence_experiments '{"revision":"atlas-1"}'
-bio_read sequence_analysis_history '{"revision":"atlas-1"}'
-bio_read sequence_provenance '{"artifact":"audit-file"}'
-bio_read source_impact '{"artifact":"audit-file"}'
+omnigraph query record_by_accession --target local-reader --graph bio --params '{"provider":"Demo","accession":"A1"}'
+omnigraph query record_editions --target local-reader --graph bio --params '{"record":"atlas"}'
+omnigraph query edition_entities --target local-reader --graph bio --params '{"edition":"atlas-e8"}'
+omnigraph query entity_records --target local-reader --graph bio --params '{"entity":"atlas-protein"}'
+omnigraph query record_mappings --target local-reader --graph bio --params '{"edition":"atlas-e8"}'
+omnigraph query referring_editions --target local-reader --graph bio --params '{"record":"transcript"}'
+omnigraph query resolved_mappings --target local-reader --graph bio --params '{"edition":"atlas-e8"}'
+omnigraph query mapping_isoforms --target local-reader --graph bio --params '{"mapping":"tx-link"}'
+omnigraph query edition_sequences --target local-reader --graph bio --params '{"edition":"atlas-e8"}'
+omnigraph query sequence_revisions --target local-reader --graph bio --params '{"record":"atlas"}'
+omnigraph query invalid_sequence_versions --target local-reader --graph bio
+omnigraph query sequence_references --target local-reader --graph bio --params '{"revision":"atlas-1"}'
+omnigraph query sequence_features --target local-reader --graph bio --params '{"revision":"atlas-1"}'
+omnigraph query sequence_features --target local-reader --graph bio --params '{"revision":"atlas-2"}'
+omnigraph query evidence --target local-reader --graph bio --params '{"claim":"missing-label"}'
+omnigraph query sequence_experiments --target local-reader --graph bio --params '{"revision":"atlas-1"}'
+omnigraph query sample_measurements --target local-reader --graph bio --params '{"sample":"atlas-lot"}'
+omnigraph query experiment_entries --target local-reader --graph bio --params '{"experiment":"atlas-image"}'
+omnigraph query sequence_analysis_history --target local-reader --graph bio --params '{"revision":"atlas-1"}'
+omnigraph query sequence_provenance --target local-reader --graph bio --params '{"artifact":"audit-file"}'
+omnigraph query source_impact --target local-reader --graph bio --params '{"artifact":"audit-file"}'
 ```
+
+For the [sample protein record](README.md#sample-data), check the
+sequence the audit used and the row cited by the missing-label claim.
+Both catalogue editions refer to version 1. The audit output identifies
+the blank label at row 2. An empty feature list for version 2 leaves the
+label status unknown. Only the frame width explicitly names a measured
+lot. Both reference lengths come from the same notebook entry, but the
+text identifies the camera pair as the subject of that comparison.
 
 On an agent branch use the [registry mutations](queries/registry.gq).
 
@@ -616,35 +843,6 @@ both version histories and links against the export. Inspect the diff for
 lost qualifiers, rewritten labels, incorrect roles and circular replacements.
 Each batch publishes separately. Inspect the receipt after a refusal.
 
-## Explore a snapshot
-
-From the cookbook directory, export a new file and open it in a browser.
-
-```sh
-python3 client/explore.py --target local-reader --graph bio /tmp/evidence.html
-```
-
-Add `--branch review-scale` for a draft. For an unserved local graph omit
-`--graph` and pass its directory as the target. The first read pins the
-commit. The HTML embeds every finding, citation, report link, judgment,
-decision and correction visible in that snapshot. Names appear with person
-IDs so contributors with identical names remain distinct. Search by project,
-archive accession, unit ID, factor or level. Filter for findings shared
-across projects, a recorded lack of evidence, reported comparisons or
-findings without a unit ID. The last group includes aggregates. Expand a
-review to see the recorded checks. Keep the file private. It contains no
-live connection. Export a new file to see later changes.
-
-When an archive corrects a source, register its new revision using
-record_artifact. On a branch, use correct_observation with a fresh slug,
-the previous observation ID, experiment, new finding, artifact, locator
-and reason. Read corrections, then affected_claims for the original. Follow
-each predecessor separately. Never transfer a citation automatically.
-Verify that the replacement concerns the same measurement and experiment.
-Check for reused IDs and cycles in the diff before merging. Each observation
-may replace one observation and have one direct successor. The schema does
-not enforce acyclicity or matching experiment IDs.
-
 ## Revisit an interpretation
 
 Use revise_claim on a branch with a fresh slug, the previous claim ID,
@@ -655,31 +853,90 @@ Run claim_revisions on the previous ID and compare evidence and reviews
 for both IDs. Each proposal has one predecessor. Several proposals
 can coexist. Check the diff for reused IDs and cycles. A reviewer records a
 fresh judgment on the wording they accept. Reports and decisions remain
-attached to their original records. The explorer links both directions.
+attached to their original records.
 
-## Inspect a publication archive
+## How the records fit together
 
-For a saved [Genome Gazing](https://conjectures.claude.com/genome-gazing)
-capture, put the catalogue in index.html and each linked page in pages/ID.html
-under one directory. Set CAPTURED to the capture time with its UTC offset.
-From this cookbook directory, write to a fresh file and check the exit status
-before loading. The converter makes no network requests.
+### Registry and sequence history
 
-```sh
-python3 sources/conjectures.py "$ARCHIVE" --captured "$CAPTURED" > batch.jsonl
-head -1 batch.jsonl
+A protein design team can track a sequence across archive releases.
+A new release may change the label and leave the sequence intact.
+Annotations stay with the sequence version they describe. The lab decides
+which accessions refer to the same biological entity. The sequence itself
+stays in the source file.
+
+```mermaid
+graph LR
+  RecordEdition -- edition of --> BiologicalRecord
+  RecordEdition -- sourced from --> Artifact
+  RecordEdition -- describes --> SequenceRevision
+  RecordEdition -- identifies --> BiologicalEntity
+  RecordMapping -- reported in --> RecordEdition
+  RecordMapping -- targets --> BiologicalRecord
+  RecordMapping -- for isoform --> BiologicalRecord
+  SequenceRevision -- revision of --> BiologicalRecord
+  SequenceRevision -- archived in --> Artifact
+  Material -- represents --> SequenceRevision
+  Claim -- annotates --> SequenceRevision
 ```
 
-The first row gives the Project slug. Load the batch once on an empty scratch
-graph or append a fresh capture on a review branch. Keep source files and the
-batch outside version control. Use publications with project, then
-publication_references with publication. Use title_counts with project and
-citing_publications with project and title to inspect repeated citations.
-The count uses distinct publication URLs. The lookup returns every position.
+### Physical lots and measurements
 
-Each capture has its own project. Compare by URL across captures. The first
-outcome paragraph is a publisher label. Absence means unknown. Evidence and
-limitation counts describe page structure. Only curly-quoted reference titles
-are extracted. Check the numbered original for missing or ambiguous titles.
-Shared text does not establish work identity. This import creates no lab
-observations, claims or reviews and cannot recover unpublished drafts.
+A numeric result can describe a study participant, an image or a physical
+lot. Record a lot only when the source identifies it. The
+[measurement view](client/measurement_view.py) compares compatible values
+in a common unit and preserves the readings as reported.
+
+```mermaid
+graph LR
+  Experiment -- used --> Sample
+  Reading -- quantifies --> Observation
+  Observation -- measures --> Sample
+  Sample -- instance of --> Material
+  Sample -- held in --> Container
+  Container -- stored at --> Location
+  StockEvent -- changes --> Sample
+  StockEvent -- transferred from --> StockEvent
+  StockEvent -- handled by --> Person
+```
+
+### Study groups and repeated observations
+
+A group is one value of a study variable, such as a particular visit.
+The same subject can appear at several visits. A reading can belong to
+several groups. A comparison has its own source row and names both sides.
+See the [worked example](#read-groups-units-and-comparisons).
+
+```mermaid
+graph LR
+  Experiment -- performed by --> Person
+  Experiment -- used --> Instrument
+  Observation -- concerns --> StudyUnit
+  Observation -- belongs to --> StudyGroup
+  Observation -- compares --> StudyGroup
+  StudyGroup -- defined in --> Experiment
+```
+
+### Analysis files, authorship and review
+
+A run log can show which files a computation read. The report's citations
+show which findings the author used. A reviewer can accept a claim and
+still conclude that it contradicts the hypothesis under study.
+
+Each checklist answer identifies the item and the checklist version. A
+failed check, a skipped check and a check with missing evidence are distinct
+outcomes. A blank tells you only that nobody recorded an answer.
+
+```mermaid
+graph LR
+  Analysis -- analyzed --> SequenceRevision
+  Analysis -- produced --> Artifact
+  Artifact -- derived from --> Artifact
+  Execution -- consumed --> Artifact
+  Execution -- emitted --> Artifact
+  Document -- written by --> Person
+  Document -- references --> Artifact
+  Review -- checks an item in --> Artifact
+  Review -- made by --> Person
+  Decision -- made by --> Person
+```

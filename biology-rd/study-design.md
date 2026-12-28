@@ -162,3 +162,57 @@ eligible for enrichment.
 The [cookbook checker](../scripts/check-cookbooks.py) exercises the smaller
 fictional regressions. The public studies are evaluation data only. The
 [seed](seed.md) stays fictional.
+
+## What must agree across proposals?
+
+Give two writers the same new file URI, the location of a corrected
+reading and a shared claim revision ID. Neither writer has a local file
+or observation ID. In both merge orders, the checker requires **two
+successful merges** and one corrected observation, reading, lot link
+and claim revision. Counting final rows alone would also pass if the
+second merge failed. It checks the preview and the actual receipt.
+
+The [proposal client](client/proposal.py) reuses an assigned artifact
+ID or defaults to the immutable URI. A new finding uses the experiment,
+artifact and source slot. Two equal values at different locations still
+represent two findings. A revision link uses the two claim IDs. Putting
+the reason into the key would expose free text in identifiers. The
+client instead refuses a changed reason on replay. Different reasons on
+sibling branches under one ID conflict. Distinct proposals can revise
+the same claim and both survive.
+
+The same two-order check applies to a new review racing with a change
+to citations or sequence annotations. The proposal check refuses the
+second change when it would extend the scope of an assessment. Exact
+replays remain valid. These are deterministic software tests with fixed
+inputs. They do not measure how often a model will choose the right
+source slot, identify a correction or agree on its interpretation.
+
+## Why a reading is optional
+
+The original design stored the number on the link from an observation
+to a physical lot. The image scale example has readings without that
+link. Putting optional value, quantity and unit fields on the observation
+admitted a value with no unit. A Reading instead requires all three. One
+extra join preserves the distinction between an unquantified finding
+and an incomplete scalar. The lot link remains independent. The checker
+rejects a partial reading and two readings for one observation.
+
+## Published data and notebooks
+
+We used public data from these studies to check how Omnigraph preserves
+identities and source locations across files. We used archived notebook
+outputs and metadata in separate graphs. The authors' scientific
+conclusions remain outside the scope of those checks.
+
+| Study | Data and analysis | What we checked |
+|---|---|---|
+| [Levy et al. on individual variation in mouse behavior](https://doi.org/10.1016/j.cub.2023.02.035) | [Data](https://zenodo.org/records/7622958) · [Figure 3A](https://github.com/dattalab/spontaneous-behavior-reflects-individuality-not-estrous/blob/3579dcbb267f871b7d2dc50f112d4e129eb389cd/Fig3_A.ipynb) · [All notebooks](https://github.com/dattalab/spontaneous-behavior-reflects-individuality-not-estrous/tree/3579dcbb267f871b7d2dc50f112d4e129eb389cd) | The two cohorts reuse 16 animal IDs. Keeping them separate gave 32 animals across 392 sessions. We also traced four example claims to output cells using records of seven notebook runs. |
+| [Tabula Muris mouse cell atlas](https://doi.org/10.1038/s41586-018-0590-4) | [Study data](https://biohub.org/tabula-muris/) · [Run metadata (TSV)](https://www.ebi.ac.uk/ena/portal/api/filereport?accession=PRJNA432002&result=read_run&fields=study_accession,sample_accession,experiment_accession,run_accession,tax_id&format=tsv&limit=0) · [Figure 1b notebook](https://github.com/czbiohub-sf/tabula-muris/blob/dedd8352d4348150e199162f966f7442976acdd3/01_figure1/figure1b.ipynb) | The archive linked 99,868 run IDs to 46 sample IDs. A run count would overstate the number of distinct sample records. |
+| [Fagerberg et al. on human tissue expression](https://pubmed.ncbi.nlm.nih.gov/24309898/) | [Human Protein Atlas study](https://www.ncbi.nlm.nih.gov/bioproject/PRJEB4337) · [Run metadata (TSV)](https://www.ebi.ac.uk/ena/portal/api/filereport?accession=PRJEB4337&result=read_run&fields=study_accession,sample_accession,experiment_accession,run_accession,tax_id&format=tsv&limit=0) | Reimporting 171 runs in reverse order preserved their links to 95 sample IDs. |
+
+**Check a figure with an agent.** Ask which columns the two tests in
+Levy's Figure 3A notebook use. Both print the label `kld p value`.
+Counting all cells from zero in the linked revision, cell 13 uses `KLD`
+and cell 19 uses `cv`. Both read data from `mean_df_female.csv`. A reviewer
+can distinguish the results by checking the calculation in each cell.

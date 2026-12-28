@@ -4,6 +4,12 @@ query experiments() @description("List research questions and their experiment I
     order { experiment asc }
 }
 
+query artifact_by_uri($uri: String)
+    @description("Recover the registered ID for a particular source revision before importing it.") {
+    match { $a: Artifact { uri: $uri } }
+    return { $a.slug as artifact, $a.uri as uri, $a.available_at as available_at }
+}
+
 query observations($experiment: String) @description("Find every observation in an experiment, including results nobody has cited yet.") {
     match {
         $e: Experiment { slug: $experiment }
@@ -11,8 +17,36 @@ query observations($experiment: String) @description("Find every observation in 
         $o fromArtifact $a
     }
     return { $o.slug as observation, $o.finding as finding, $a.uri as source, $o.locator as locator,
+             $a.slug as artifact, $o.observed_at as observed_at, $a.available_at as available_at,
              $o.technical_repeat as technical_repeat }
     order { observation asc }
+}
+
+query uncorrected_observations($experiment: String)
+    @description("Find observations with no recorded successor, including findings nobody has reviewed.") {
+    match {
+        $e: Experiment { slug: $experiment }
+        $o recordedIn $e
+        $o fromArtifact $a
+        not { $successor corrects $o }
+    }
+    return { $o.slug as observation, $o.finding as finding, $a.uri as source, $o.locator as locator,
+             $o.observed_at as observed_at, $a.available_at as available_at }
+    order { observation asc }
+}
+
+query citations_with_corrections($experiment: String)
+    @description("Find claims still citing a corrected observation. Compare the replacement source date with the review date before drawing conclusions.") {
+    match {
+        $e: Experiment { slug: $experiment }
+        $old recordedIn $e
+        $new $r:corrects $old
+        $new fromArtifact $a
+        $c cites $old
+    }
+    return { $c.slug as claim, $old.slug as original, $new.slug as replacement, $r.reason as reason,
+             $a.uri as source, $new.locator as locator, $a.available_at as available_at }
+    order { claim asc, original asc }
 }
 
 query evidence($claim: String) @description("Trace a claim to the observations it cites and their original sources.") {
@@ -59,18 +93,36 @@ query sample_runs($sample: String) @description("Find experiments that used a pa
     order { experiment asc }
 }
 
+query measurements($experiment: String)
+    @description("Compare all reported readings and limits in an experiment, including superseded values and readings without a lot.") {
+    match {
+        $e: Experiment { slug: $experiment }
+        $o recordedIn $e
+        $r readingOf $o
+        $o fromArtifact $a
+    }
+    return { $o.slug as observation, $e.slug as experiment, $r.quantity as quantity,
+             $r.comparator as comparator, $r.value as value, $r.unit as unit,
+             $r.standard_uncertainty as standard_uncertainty, $o.finding as finding,
+             $a.uri as source, $o.locator as locator, $o.observed_at as observed_at,
+             $a.available_at as available_at }
+    order { quantity asc, unit asc, observation asc }
+}
+
 query sample_measurements($sample: String)
     @description("Inspect each measured result on this lot with its original unit, experiment and source location.") {
     match {
         $s: Sample { slug: $sample }
-        $o $r:measured $s
+        $o measured $s
+        $r readingOf $o
         $o recordedIn $e
         $o fromArtifact $a
     }
     return { $o.slug as observation, $e.slug as experiment, $r.quantity as quantity,
              $r.comparator as comparator, $r.value as value, $r.unit as unit,
              $r.standard_uncertainty as standard_uncertainty, $o.finding as finding,
-             $a.uri as source, $o.locator as locator }
+             $a.uri as source, $o.locator as locator, $o.observed_at as observed_at,
+             $a.available_at as available_at }
     order { quantity asc, unit asc, observation asc }
 }
 
@@ -175,10 +227,26 @@ query bibliography($document: String) @description("Find the references cited in
     order { reference asc }
 }
 
-query entries($project: String) @description("Read project entries and identify their authors.") {
-    match { $p: Project { slug: $project } $d filedUnder $p $d writtenBy $a }
-    return { $d.slug as document, $d.title as title, $d.body as body, $a.slug as author }
+query entries($project: String) @description("Read every notebook version in a project with its author and source.") {
+    match { $p: Project { slug: $project } $d filedUnder $p $d writtenBy $a $d textOf $s }
+    return { $d.slug as document, $d.title as title, $d.body as body, $a.slug as author,
+             $d.authored_at as authored_at, $s.slug as artifact, $s.uri as source, $s.available_at as available_at }
     order { document asc }
+}
+
+query experiment_entries($experiment: String)
+    @description("Read the notebook for one experiment, including entries that predate the first finding.") {
+    match { $e: Experiment { slug: $experiment } $d documentsExperiment $e $d writtenBy $a $d textOf $s }
+    return { $d.slug as document, $d.title as title, $d.body as body, $a.slug as author,
+             $d.authored_at as authored_at, $s.slug as artifact, $s.uri as source, $s.available_at as available_at }
+    order { document asc }
+}
+
+query document_revisions($document: String)
+    @description("Find direct amendments to a notebook entry or report. Earlier versions remain available for citation.") {
+    match { $old: Document { slug: $document } $d $change:amends $old $d textOf $s }
+    return { $d.slug as revision, $change.reason as reason, $d.authored_at as authored_at, $s.uri as source }
+    order { revision asc }
 }
 
 query reviews($claim: String) @description("Read judgments on a claim, including reviews without a decision.") {
@@ -199,4 +267,10 @@ query affected_decisions($observation: String) @description("Find decisions to r
     return { $c.slug as claim, $r.slug as review, $d.slug as decision,
              $d.rationale as rationale, $p.slug as person, $d.occurred as occurred }
     order { occurred asc, decision asc }
+}
+
+query claim_revisions($claim: String) @description("Find proposed successors and the reason each author changed the wording.") {
+    match { $old: Claim { slug: $claim } $new $change:revises $old }
+    return { $new.slug as revision, $new.statement as statement, $change.reason as reason }
+    order { revision asc }
 }

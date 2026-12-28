@@ -1,221 +1,291 @@
-# Biology R&D: from hypothesis to decision
+# Biology R&D records for experiments, materials and decisions
 
-A shared research graph for biology teams. Connect hypotheses and experiments
-to registered molecules, sample lots, findings and decisions. Researchers and
-agents can see where a result was used across projects and propose changes for
-review.
+Omnigraph gives biology teams a shared research record for comparing
+experiments and reviewing conclusions with AI agents. An agent can
+propose a report with each claim linked to the notebook entry or data
+row behind it. Scientists can check the sources, record where they
+disagree and see which decisions to revisit when a result changes.
 
-An imaging team corrects a calibration file. The lab notebook shows the old
-reading, but a second team has already used it in a report. This cookbook
-sets Omnigraph up as the record both teams share, so a researcher can find
-the reports and decisions that need another look.
+A project report usually explains what the team concluded. To decide
+whether that conclusion applies to a new study, someone still has to
+match the samples, check file versions and find results the report left
+out. This cookbook keeps those links with the lab record so the next
+reviewer can pick up the work without asking the author to reconstruct it
+from memory or chat history.
 
-- **Follow a hypothesis.** See which experiments tested it, where reviewers
-  disagreed and what the team decided.
-- **Identify what was studied.** Distinguish the archive entry, the exact
-  sequence revision and the physical sample.
-- **Reuse a result across projects.** Each report can cite the same finding.
-  A correction leaves the original citations and reviews intact.
+- **Experiment history.** Compare every recorded test of a hypothesis,
+  including experiments with results that no report cites.
+- **Materials and samples.** Trace a sequence version to the lots used
+  in a study and distinguish their measurements from other readings.
+- **Report revisions.** Find the reports that cite a corrected result.
+  Check the proposed revision alongside the earlier evidence, reviews
+  and decisions.
 
-> If you are an agent, read [AGENTS.md](AGENTS.md) for commands, roles and
-> workflows before running anything.
+[Try a project review](#sample-data) ·
+[Propose a revision](#propose-a-revision-for-review) ·
+[Run the cookbook](#run-it)
+
+> If you are an agent, read [AGENTS.md](AGENTS.md) before running anything.
+> It covers permissions, commands and worked examples.
 
 ## The data model
 
+An experiment starts with a question. A hypothesis proposes an answer.
+A finding records what someone observed and where to check it. A claim
+says what the author thinks those findings mean. Two scientists can
+cite the same results and reach different conclusions.
+
 ```mermaid
 graph LR
-  Claim -- cites --> Observation
-  Claim -- revises --> Claim
-  Observation -- corrects --> Observation
-  Observation -- recorded in --> Experiment
-  Observation -- located in --> Artifact
-  Observation -- concerns --> StudyUnit
-  Observation -- belongs to --> StudyGroup
-  Observation -- compares --> StudyGroup
-  StudyGroup -- defined in --> Experiment
-  Observation -- measures --> Sample
-  Artifact -- derived from --> Artifact
-  Execution -- consumed --> Artifact
-  Execution -- emitted --> Artifact
   Experiment -- tests --> Hypothesis
   Experiment -- belongs to --> Project
-  Experiment -- performed by --> Person
-  Experiment -- used --> Instrument
-  Experiment -- used --> Sample
-  Sample -- instance of --> Material
-  Sample -- held in --> Container
-  Container -- stored at --> Location
-  StockEvent -- changes --> Sample
-  StockEvent -- transferred from --> StockEvent
-  StockEvent -- handled by --> Person
-  Document -- filed under --> Project
-  Document -- written by --> Person
-  Document -- references --> Artifact
+  Document -- describes --> Experiment
+  Document -- amends --> Document
+  Document -- text of --> Artifact
+  Observation -- recorded in --> Experiment
+  Observation -- located in --> Artifact
+  Observation -- corrects --> Observation
+  Reading -- quantifies --> Observation
   Document -- reports --> Claim
+  Claim -- cites --> Observation
+  Claim -- revises --> Claim
   Review -- assesses --> Claim
-  Review -- checks an item in --> Artifact
   Review -- interprets evidence for --> Hypothesis
-  Review -- made by --> Person
   Decision -- follows --> Review
-  Decision -- made by --> Person
-  SequenceRevision -- revision of --> BiologicalRecord
-  SequenceRevision -- archived in --> Artifact
-  RecordEdition -- edition of --> BiologicalRecord
-  RecordEdition -- sourced from --> Artifact
-  RecordEdition -- describes --> SequenceRevision
-  RecordEdition -- identifies --> BiologicalEntity
-  RecordMapping -- reported in --> RecordEdition
-  RecordMapping -- targets --> BiologicalRecord
-  RecordMapping -- for isoform --> BiologicalRecord
-  Material -- represents --> SequenceRevision
-  Claim -- annotates --> SequenceRevision
-  Analysis -- analyzed --> SequenceRevision
-  Analysis -- produced --> Artifact
-  Publication -- collected in --> Project
-  Reference -- listed in --> Publication
 ```
+
+**Start with one experiment.** Give each finding a source version and
+a location, such as a table row or notebook cell. A numeric reading
+includes the quantity, value and unit. Link a physical lot only when
+the source identifies it.
+
+**Keep earlier reviews intact.** A correction adds a new
+finding and explains what changed. The original report still cites the
+earlier value. A revised claim needs its own citations and review.
+
+<details>
+<summary>Notebook, registry, study design and inventory records</summary>
 
 | Area | Types | Holds |
 |---|---|---|
-| Archive | `BiologicalRecord`, `RecordEdition`, `SequenceRevision` | Accessions with independent metadata and sequence histories |
-| Reconciliation | `BiologicalEntity`, `RecordMapping` | Lab identities and the links each source reports |
-| Analysis | `Analysis`, `Execution` | Analyses of sequence revisions and runs with recorded input and output files |
-| Investigation | `Project`, `Experiment`, `Hypothesis`, `Person`, `Instrument` | Questions, proposed answers, contributors and equipment |
-| Study design | `StudyUnit`, `StudyGroup` | Subject IDs within their source, group definitions, membership and comparison sides |
-| Literature | `Publication`, `Reference` | Dated snapshots and the references they list |
-| Notebook | `Document`, `Artifact` | Authored entries and external file revisions |
-| Registry | `Material`, `Sample`, `Container`, `Location` | Material definitions, physical lots and storage |
-| Stock | `StockEvent` | Count changes in a lot’s unit, including paired transfers |
-| Judgment | `Review`, `Decision` | Verdicts, checklist answers and subsequent decisions |
-| Evidence | `Observation` | A finding and its source locator |
-| Interpretation | `Claim` | A statement citing one or more observations |
+| Registry | `BiologicalEntity`, `BiologicalRecord`, `RecordEdition`, `RecordMapping`, `SequenceRevision` | The lab's identities, archive accessions, cross-references and independent histories of metadata and sequences |
+| Inventory | `Material`, `Sample`, `Container`, `Location`, `StockEvent` | Material definitions, lots, barcodes, storage locations and changes in quantity |
+| Research | `Project`, `Experiment`, `Hypothesis`, `Person`, `Instrument` | Research questions, proposed explanations, participants and equipment |
+| Study design | `StudyUnit`, `StudyGroup` | Subjects or objects followed across observations, group membership and comparisons |
+| Analysis | `Artifact`, `Analysis`, `Execution` | File revisions, analyses of sequence records and individual runs with their inputs and outputs |
+| Results and reports | `Observation`, `Reading`, `Claim`, `Document` | Findings, numeric readings, interpretations and the versions of notebook entries or reports that present them |
+| Review | `Review`, `Decision` | A reviewer's verdict, checklist answers and interpretation of a hypothesis, plus any subsequent decision |
 
-A research campaign is a project. A protein design team can file its
-reports and register the versions they cite in the same graph as the
-teams that maintain the catalogue and inventory. Each report belongs to
-one project. Several reports can cite the same claim.
+The [field guide](AGENTS.md#how-the-records-fit-together) shows the links
+between these records, including the separate histories of archive
+entries and sequence versions.
 
-Each observation points to one experiment and one source revision. A row
-locator distinguishes findings in the same file. A citation records what
-the author relied on. A reviewer still judges whether it supports the claim.
-
-A reviewer can record each checklist answer against the source revision.
-Missing evidence, a skipped check and a failed check mean different things.
-An item with no recorded answer stays unknown.
-
-A group is one value of a variable in a study, such as a particular visit.
-The same subject can appear at several visits. One reading can belong to
-several groups. A comparison has its own source row and names the groups on
-each side. [See the worked example](AGENTS.md#read-groups-units-and-comparisons).
-
-Two archive editions can describe the same sequence revision. The lab decides
-which editions refer to the same entity. An archive cross-reference alone
-never merges two identities.
-
-An annotation links a claim to an exact sequence revision. A newer revision
-does not inherit it. File references can point to individual records in a
-shared export. The lab keeps the files.
-
-A correction preserves the original observation and its citations. The
-[offline explorer](client/explore.py) shows the old and new findings alongside
-reports, reviews and decisions from a single graph commit.
+</details>
 
 ## Branching and merging
 
-Give each agent a branch. A researcher checks the cited rows and reviews the
-diff before a three-way merge brings the proposal into the shared record.
-The [proposal client](client/proposal.py) checks reviewed evidence on both
-branches and looks for cycles in their combined history. Its check and
-the merge are separate operations. Keep both branches still until the merge
-finishes. A direct write or manual merge can bypass the check.
+A scientist can keep a disputed interpretation in the research record.
+Merging a proposal records what the author said. A scientific review
+records whether the reviewer accepts it and why.
 
-Use main for actual stock changes. A writer checks the count and records a
-change against the commit they read. A draft cannot reserve physical stock.
-Check agent diffs for inventory edits before merging.
+- **Proposals.** Give each agent a branch. The supplied agent role can
+  read every project and edit any unprotected branch. Only the writer
+  and admin roles can merge into main.
+- **Review.** A writer examines the changes and runs the
+  [proposal check](AGENTS.md#researcher-review) before a three-way merge.
+  It flags changes to reviewed wording, outcomes, citations and annotation
+  targets. Keep both branches fixed until merge. Direct writes and manual
+  merges can bypass the check.
+- **Stock.** A writer checks the physical count and logs movements on main.
+  An agent's proposal reserves no stock.
 
 ## Agents and workflows
 
-Agents can bring in records from different teams on separate branches.
-A researcher checks the sources and decides which changes to accept.
+Give an agent the study question, the experiments you expect it to cover,
+the last report and access to the relevant sources.
 
-| Kind | Workflow | What it does | Stored queries |
+> Which conclusions still hold across the studies? Cite the original
+> results, explain any exclusions and flag anything you couldn't check.
+
+1. **Check coverage.** Compare the study list with `hypothesis_tests`
+   and `project_experiments`. Include uncited findings and name any
+   missing experiments or files.
+2. **Draft the report.** Compare the latest available readings with the
+   results cited in the report. Propose claims and their citations on
+   a branch. Identify the data that would change the answer.
+3. **Check the draft.** A second reader can form a view from the same
+   sources before reading the proposal. Ask where the draft overlooks a
+   study or applies a finding beyond the samples it describes.
+4. **Decide.** A scientist resolves disagreements and records the
+   reasoning. A writer checks the proposed changes before merging.
+
+| Kind | Workflow | What the agent can do | Stored queries |
 |---|---|---|---|
-| Capture | Open an investigation | Record a proposed explanation and the questions that test it. | `record_hypothesis`, `test_hypothesis`, `hypothesis_tests` |
-| Capture | Catalogue an accession | Resolve the archive ID and add a revision with its source locator. | `record_by_accession`, `register_biological_record`, `record_sequence_revision`, `sequence_revisions` |
-| Capture | Index a completed analysis | Register the software release, input revisions and output files. Check the result against the run log. | `record_analysis`, `add_analysis_input`, `add_analysis_output`, `sequence_provenance` |
-| Maintain | Recheck annotations | When a revision changes, compare its feature claims and propose each supported citation for review. | `sequence_features`, `evidence`, `record_annotation`, `reviews` |
-| Maintain | Audit a report | When an input changes, find runs that used it and claims that cite their outputs. | `artifact_inputs`, `execution_impact`, `derived_impact`, `source_impact` |
-| Capture | File a report | Register the source revision, file the text and link its claims and references. | `record_artifact`, `record_document`, `link_reports_claim`, `link_references_work` |
-| Capture | Log a count | A writer reconciles physical changes against the lot history on main. | `inventory`, `stock_history`, `record_stock_event` |
-| Capture | Document a judgment | Keep a reviewer's verdict, individual checklist answers and subsequent decision together. | `record_review`, `record_review_check`, `review_checks`, `record_decision` |
-| Maintain | Revisit a hypothesis | Compare reviewers’ interpretations and find the decisions attached to each one. | `interpret_evidence`, `hypothesis_evidence`, `hypothesis_decisions` |
-| Capture | File a result | Match an export to a question and propose a finding with its locator. | `experiments`, `record_experiment`, `observations`, `record_observation` |
-| Maintain | Correct a finding | File the replacement with a reason and check which citations still refer to the original. | `corrections`, `correct_observation`, `affected_claims` |
-| Act | Flag a correction | Draft a review list for the authors of affected reports across projects. | `source_impact`, `affected_claims`, `reported_claims`, `affected_decisions` |
+| Capture | Start a study | Draft the question and proposed explanations from meeting notes. Confirm the scope with the scientist. | `record_hypothesis`, `record_experiment`, `test_hypothesis`, `link_in_project` |
+| Capture | Keep a notebook | File a dated entry under the experiment. Preserve the previous version and explain an amendment. | `record_document`, `link_document_experiment`, `link_amendment`, `experiment_entries` |
+| Capture | Reconcile incoming results | Match an export to its registered revision. Record readings and identify a lot when the source names one. | `record_artifact`, `record_observation`, `record_measurement`, `link_measured_sample` |
+| Capture | Document a completed analysis | Match the run log to the input and output files. Link a finding to its location in the output. | `record_execution`, `add_execution_input`, `add_execution_output`, `record_observation` |
+| Maintain | Check what was tested | Follow a sequence version to the lots used in each experiment. Identify the lot explicitly named in each measurement. | `sequence_experiments`, `sample_runs`, `measurements`, `sample_measurements` |
+| Maintain | Compare studies | Identify repeated observations of a subject. Check which groups appear on each side of a comparison and flag missing sides. | `observed_units`, `group_observations`, `study_comparisons`, `incomplete_comparisons` |
+| Maintain | Find overlooked results | Compare the findings with claims and earlier reviews. Show the scientist uncited observations and conflicting interpretations. | `uncorrected_observations`, `citations`, `experiment_results`, `hypothesis_evidence` |
+| Capture | Draft a report | Propose claims with citations. Once the author confirms the wording, link the report to the claims it presents. | `record_claim`, `cite_observation`, `record_document`, `link_reports_claim` |
+| Maintain | Check a draft | Read the text and the cited sources. Flag unsupported statements, reversed comparisons and values that have since been corrected. | `entries`, `reported_claims`, `evidence`, `citations_with_corrections` |
+| Capture | Document a decision | Record the scientist's verdict, checklist answers, interpretation and decision from the review notes. | `record_review`, `record_review_check`, `interpret_evidence`, `record_decision` |
+| Maintain | Reassess a conclusion | When a source changes, identify the claims that use it. Propose a correction or a revised interpretation with a reason. | `correct_observation`, `affected_claims`, `claim_revisions`, `revise_claim` |
+| Act | Brief report authors | Draft a note for each author. Distinguish reports citing the old value from those that might be affected through a shared input file. | `reported_claims`, `affected_decisions`, `execution_impact`, `derived_impact` |
 
-1. The researcher supplies an export, draft or corrected source.
-2. The agent checks existing entries and proposes changes on a branch.
-3. The researcher verifies the evidence and decides what to merge.
-
-The agent role cannot merge. External messages require separate approval.
-The graph cannot block a send or track delivery. Check the sending tool for
-prior messages. Bring your own agent with access to the Omnigraph CLI.
+For missing results, give the agent a list of the files or samples you
+expected. For messages, it must use its own tools, check for earlier
+sends and get your approval. The graph has no record of delivery.
 
 ## Data sources
 
-The lab keeps its files. Each finding points to the source revision and the
-row, cell or section a reviewer needs.
+Start with one report your team expects to revise. Bring its source files
+and the IDs of the experiments and samples it covers. An agent can help
+map the fields to the [stored queries](queries/). A scientist checks the
+matches before the team relies on them.
 
 | Source | Examples | Feeds |
 |---|---|---|
-| Archive export | UniProtKB accession and sequence version | `BiologicalRecord`, `SequenceRevision`, `Artifact` |
-| Notebook entry | Benchling Notebook | `Experiment`, `Claim` |
-| Measurement export | Excel or instrument CSV | `Artifact`, `Observation` |
-| Study records | CSV subject lists and comparison tables from R | `StudyUnit`, `StudyGroup`, `Observation` |
-| Inventory export | Benchling Inventory | `Sample`, `Container`, `Location` |
+| Lab notes and reports | Benchling Notebook exports, study reports | `Document`, `Experiment`, `Claim` |
+| Biological registry | Benchling Registry, UniProtKB accessions and sequence versions | `BiologicalEntity`, `BiologicalRecord`, `RecordEdition`, `SequenceRevision` |
+| Physical inventory | Benchling Inventory exports, barcode lists | `Material`, `Sample`, `Container`, `Location` |
+| Results | Instrument CSV files, Excel workbooks, comparison tables from R | `Observation`, `Reading`, `StudyUnit`, `StudyGroup` |
+| Computational analysis | Jupyter notebooks, Nextflow run logs and outputs from Seqera Platform | `Execution`, `Artifact`, `Observation` |
 
-Use the stored writes to propose imports on a branch. The cookbook records
-work done in other tools. It includes no live connectors, instrument
-control, molecular design tools or automatic sync.
+**Evaluating a move from Benchling.** Pilot one report alongside your
+current workflow. Give two readers the same study list, source files
+and agent access. One uses the existing notebook and the other uses
+the graph. After a correction, compare which cited versions, omitted
+findings and earlier reviews each reader recovers. Count the time spent
+mapping exports and keeping links current as well as the review itself.
+
+Scientists and agents use the Omnigraph CLI to query the record and
+review proposals. Your team supplies the agent and keeps the source
+files available. The cookbook has no notebook editor, molecular design
+tools, electronic signatures, live connectors or project-level access
+controls.
+
+**For teams using Nextflow and Seqera.** Keep running and monitoring
+workflows there. Link the cited output to the
+[completed run](AGENTS.md#record-a-completed-computation) in Omnigraph.
+If several runs produced the same file, check the run logs before
+attributing a finding to one of them.
 
 ## Questions you can ask
 
-A shared finding can lead to different decisions. Reports and judgments
-are separate, so a report alone never implies approval.
+The answers follow recorded links across projects. The decision history
+shows which claims a reviewer assessed. It cannot establish which files
+that person opened.
 
 | Question | Stored query |
 |---|---|
 | Which projects used this finding in a report? | `reported_claims` |
 | Which claims cite this observation? | `affected_claims` |
 | What did we observe in this experiment? | `observations` |
-| Which decisions should we revisit if this observation changes? | `affected_decisions` |
+| Which decisions are linked to this observation through a review? | `affected_decisions` |
 | Where are the lots with recorded stock changes and how much remains? | `inventory` |
 
 ## Sample data
 
-The fictional Image calibration and Protein atlas projects share 40 records
-and 63 links. The atlas also tracks two revisions of a protein record. Its
-catalogue audit flags a missing label on revision 1.
+The sample has 61 records and 99 links across two fictional projects,
+Image calibration and Protein atlas. Both investigate whether two
+cameras use the same image scale.
 
-- The figure legend in Image calibration and the release notes in Protein
-  atlas both rely on the original reading from camera B.
-- The caption and the scale comparison cite that reading.
-- The same line spans 100 pixels on camera A and 125 on camera B. A corrected
-  export revises B to 120 pixels. Both claims still cite the original.
-- One reviewer asked for a caption revision and the team held the figure.
-  Another review led to separate scale bars for the images. Both decisions
-  warrant a second look.
-- Box BX-001 in the optics cabinet holds four slides.
+### Review a draft with an agent
 
-[seed.md](seed.md) lists the expected results for every read.
+[Open the local sample](AGENTS.md#open-the-local-sample) to check the
+draft against the files and notebook. You can do this on your own machine.
+Proposing and merging a revision with separate roles takes a served graph.
+
+Give the agent this assignment.
+
+> Our draft says the two cameras always produce images at different
+> scales. Check every experiment that addressed this question. Show
+> which evidence was available at the time of review, which results
+> came later and what you would change in the draft. Cite each source.
+
+<details>
+<summary>Check the answer against the files and notebook</summary>
+
+The [original export](archive/calibration/v1/calibration.csv) shows a
+reference line spanning 100 and 125 pixels. Both reports cite the
+original camera B reading. The [corrected export](archive/calibration/v2/calibration.csv)
+excludes a five-pixel margin. It became available on October 6, after
+the reviews. The difference falls from 25 to 20 pixels. The calibration
+pair still has different scales.
+
+Lee wrote both reports and accepted the comparison. Morgan agreed the
+values differed and asked Lee to specify which pair the report meant.
+The decision to use separate scale bars followed Lee's review.
+
+On October 7 the atlas team recorded 80 pixels on both cameras in
+the first version of its notebook entry. The `experiment_results` query
+returns no claims citing findings from that experiment.
+The word **always** goes beyond the evidence. A reviewer who reads only
+the reports will miss this second comparison.
+
+| Question | Answer on a fresh graph |
+|---|---|
+| Which projects used the original reading? | Image calibration used it in a figure legend and Protein atlas in its release notes. |
+| Which claims cite it? | One flags a caption that gives 100 pixels for camera B. The other says the two calibration images have different scales. |
+| What did the calibration experiment record? | Camera A measured 100 pixels. Camera B measured 125, corrected to 120. |
+| Which decisions followed? | The team held the figure for correction and chose a separate scale bar for each image. |
+| What stock remains? | Four slides in box BX-001 in the optics cabinet. |
+
+</details>
+
+### Propose a revision for review
+
+On a served graph, [revise the report](AGENTS.md#propose-a-report-revision).
+Give another reader the branch name and the original report ID. They can
+recover the new wording and all four readings. The original reviews stay
+with the earlier claim. A writer checks the proposal before merging.
+
+### Trace a protein record
+
+[Follow the registry links](AGENTS.md#reconcile-archive-records) for
+protein A1. Archive editions 7 and 8 describe sequence version 1.
+The lab linked that version to the slide lot in the atlas experiment.
+The notebook gives the image width as 640 pixels. The 80-pixel readings
+describe a reference line, so they answer a different question.
+
+The audit found a blank feature label on version 1. The record leaves
+the label on version 2 unknown. [seed.md](seed.md) lists all expected
+query results and identifies the sources included in the sample.
+
+### Protein design campaigns
+
+These published campaigns are separate from the sample graph. Ask an
+agent to check the authors' counts against the sources and identify
+which questions they left open.
+
+- **What was tested?** In [Anthropic's study with Adaptyv Bio and Twist
+  Bioscience](https://www.anthropic.com/research/claude-scorpion-toxin-binder-design),
+  17 of 211 designs met the authors' binding criteria. The authors say
+  they did not test neutralization. Keep that question open.
+- **Which results belong in the denominator?** The earlier campaign's
+  [public release](https://huggingface.co/datasets/Anthropic/claude-protein-binder-design/blob/main/data/README.md)
+  covers 1,440 designs. The [paper](https://assets.claude.com/30bf50e22a01388bb29bf077ee3f244531594b7a.pdf#page=9)
+  excludes 120 inconclusive results. The reported rate is 354 of 1,320
+  (26.8%). Using all 1,440 would count the inconclusive cases as failures.
+
+For examples with source data and analysis notebooks, see
+[Levy et al., Tabula Muris and the Human Protein Atlas](study-design.md#published-data-and-notebooks).
+The checks there cover record identity and source locations.
 
 ## Run it
 
-Paste this prompt into a coding agent such as Claude Code or Codex.
+**From a checkout**, [open the sample](AGENTS.md#open-the-local-sample)
+and check the draft with the Omnigraph CLI. For separate agent and
+writer roles, follow [local setup](../docs/local-setup.md) using folder
+`biology-rd` and graph ID `bio`.
+
+**From the published collection**, paste this prompt into a coding agent
+such as Claude Code or Codex.
 
 ```text
 Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Biology R&D cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/biology-rd
 ```
 
-For manual setup follow [local setup](../docs/local-setup.md) with folder
-`biology-rd` and Graph ID `bio`. [AGENTS.md](AGENTS.md) has the commands.
+[AGENTS.md](AGENTS.md) has the worked queries and proposal checks.

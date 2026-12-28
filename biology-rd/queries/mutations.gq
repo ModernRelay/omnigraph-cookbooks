@@ -3,9 +3,10 @@ query record_experiment($slug: String, $question: String) @description("Register
 }
 
 query record_observation($slug: String, $experiment: String, $finding: String, $artifact: String,
-                         $locator: String, $technical_repeat: String?)
+                         $locator: String, $technical_repeat: String?, $observed_at: DateTime?)
     @description("Record a finding and its source locator. Include a technical repeat label only when reported.") {
-    insert Observation { slug: $slug, finding: $finding, locator: $locator, technical_repeat: $technical_repeat }
+    insert Observation { slug: $slug, finding: $finding, locator: $locator,
+                         technical_repeat: $technical_repeat, observed_at: $observed_at }
     insert FromArtifact { from: $slug, to: $artifact }
     insert RecordedIn { from: $slug, to: $experiment }
 }
@@ -36,9 +37,9 @@ query record_instrument($slug: String, $label: String)
     insert Instrument { slug: $slug, label: $label }
 }
 
-query record_artifact($slug: String, $uri: String)
-    @description("Register a specific file revision in an external archive.") {
-    insert Artifact { slug: $slug, uri: $uri }
+query record_artifact($slug: String, $uri: String, $available_at: DateTime?)
+    @description("Register a source revision and, if known, when it became available to the team.") {
+    insert Artifact { slug: $slug, uri: $uri, available_at: $available_at }
 }
 
 query record_derivation($output: String, $input: String)
@@ -46,11 +47,24 @@ query record_derivation($output: String, $input: String)
     insert DerivedFrom { from: $output, to: $input }
 }
 
-query record_document($slug: String, $title: String, $body: String, $project: String, $author: String)
-    @description("File a notebook entry or report with its project and author.") {
-    insert Document { slug: $slug, title: $title, body: $body }
+query record_document($slug: String, $uri: String, $title: String, $body: String, $project: String,
+                      $author: String, $authored_at: DateTime?, $available_at: DateTime?)
+    @description("File one authored notebook or report version. Cite this ID as the source of a finding.") {
+    insert Artifact { slug: $slug, uri: $uri, available_at: $available_at }
+    insert Document { slug: $slug, title: $title, body: $body, authored_at: $authored_at }
+    insert TextOf { from: $slug, to: $slug }
     insert FiledUnder { from: $slug, to: $project }
     insert WrittenBy { from: $slug, to: $author }
+}
+
+query link_document_experiment($document: String, $experiment: String)
+    @description("Connect an entry to the work it describes, even before there are findings.") {
+    insert DocumentsExperiment { from: $document, to: $experiment }
+}
+
+query link_amendment($slug: String, $previous: String, $reason: String)
+    @description("Explain why a new document version amends its predecessor. Citations keep their original source.") {
+    insert Amends { from: $slug, to: $previous, reason: $reason }
 }
 
 query record_material($slug: String, $label: String)
@@ -100,11 +114,17 @@ query link_transfer($credit: String, $debit: String)
     insert TransferredFrom { from: $credit, to: $debit }
 }
 
-query record_measurement($observation: String, $sample: String, $quantity: String, $value: F64, $unit: String,
+query record_measurement($observation: String, $quantity: String, $value: F64, $unit: String,
                          $comparator: String?, $standard_uncertainty: F64?)
-    @description("Attach a reported value or limit and its lot to a sourced observation.") {
-    insert Measured { from: $observation, to: $sample, quantity: $quantity, value: $value,
-                      unit: $unit, comparator: $comparator, standard_uncertainty: $standard_uncertainty }
+    @description("Attach a reported value or bound and its unit to a sourced observation.") {
+    insert Reading { slug: $observation, quantity: $quantity, value: $value, unit: $unit,
+                     comparator: $comparator, standard_uncertainty: $standard_uncertainty }
+    insert ReadingOf { from: $observation, to: $observation }
+}
+
+query link_measured_sample($observation: String, $sample: String)
+    @description("Identify the particular lot this finding describes when the source names one.") {
+    insert Measured { from: $observation, to: $sample }
 }
 
 query record_review($slug: String, $verdict: String, $reason: String, $occurred: DateTime, $claim: String, $person: String)
@@ -152,9 +172,10 @@ query link_references_work($document: String, $reference: String) @description("
 
 query correct_observation($slug: String, $previous: String, $experiment: String,
                           $finding: String, $artifact: String, $locator: String, $reason: String,
-                          $technical_repeat: String?)
+                          $technical_repeat: String?, $observed_at: DateTime?)
     @description("File a replacement finding with its source and reason. Existing citations stay on the original.") {
-    insert Observation { slug: $slug, finding: $finding, locator: $locator, technical_repeat: $technical_repeat }
+    insert Observation { slug: $slug, finding: $finding, locator: $locator,
+                         technical_repeat: $technical_repeat, observed_at: $observed_at }
     insert RecordedIn { from: $slug, to: $experiment }
     insert FromArtifact { from: $slug, to: $artifact }
     insert Corrects { from: $slug, to: $previous, reason: $reason }
