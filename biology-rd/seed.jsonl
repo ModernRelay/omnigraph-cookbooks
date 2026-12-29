@@ -1,0 +1,160 @@
+{"type":"Experiment","data":{"slug":"scale","question":"Do the two microscope cameras use the same image scale?"}}
+{"type":"Observation","data":{"slug":"cam-a","finding":"The reference line spans 100 pixels on camera A.","locator":"row=2","observed_at":"2026-10-02T09:00:00Z"}}
+{"type":"Observation","data":{"slug":"cam-b","finding":"The same line spans 125 pixels on camera B.","locator":"row=3","observed_at":"2026-10-02T09:05:00Z"}}
+{"type":"Claim","data":{"slug":"different-scales","statement":"The two images have different scales."}}
+{"type":"Claim","data":{"slug":"caption","statement":"The caption reporting 100 pixels for camera B needs revision."}}
+{"type":"Project","data":{"slug":"optics","title":"Image calibration"}}
+{"type":"Project","data":{"slug":"protein-atlas","title":"Protein atlas"}}
+{"type":"Hypothesis","data":{"slug":"equal","statement":"Both cameras use the same image scale."}}
+{"type":"Person","data":{"slug":"lee","name":"Lee Park"}}
+{"type":"Instrument","data":{"slug":"scope","label":"Imaging station"}}
+{"type":"Artifact","data":{"slug":"export","uri":"archive/calibration/v1/calibration.csv","available_at":"2026-10-02T12:00:00Z"}}
+{"type":"Document","data":{"slug":"figure","title":"Figure legend","body":"Check the camera B caption before release.","authored_at":"2026-10-03T09:00:00Z"}}
+{"type":"Document","data":{"slug":"atlas-notes","title":"Atlas release notes","body":"Label the images separately and check the missing catalogue label.","authored_at":"2026-10-05T12:00:00Z"}}
+{"type":"Artifact","data":{"slug":"standard","uri":"archive/optics/standard-v2.pdf"}}
+{"type":"Material","data":{"slug":"glass","label":"Glass reference slide"}}
+{"type":"Location","data":{"slug":"cabinet","label":"Optics cabinet"}}
+{"type":"Container","data":{"slug":"box","barcode":"BX-001"}}
+{"type":"Sample","data":{"slug":"slides","unit":"slides"}}
+{"type":"StockEvent","data":{"slug":"received","delta":4,"reason":"Received","occurred":"2026-10-01T10:00:00Z"}}
+{"type":"Review","data":{"slug":"check","verdict":"revise","reason":"The caption disagrees with row 3.","occurred":"2026-10-03T10:00:00Z"}}
+{"type":"Decision","data":{"slug":"hold","rationale":"Hold the figure for correction.","occurred":"2026-10-04T10:00:00Z"}}
+{"type":"Review","data":{"slug":"compare","verdict":"accept","reason":"The same reference spans different pixel counts.","occurred":"2026-10-05T09:00:00Z"}}
+{"type":"Decision","data":{"slug":"label","rationale":"Use a separate scale bar for each image.","occurred":"2026-10-05T10:00:00Z"}}
+{"type":"BiologicalRecord","data":{"slug":"atlas","provider":"Demo","accession":"A1"}}
+{"type":"Artifact","data":{"slug":"catalog","uri":"archive/atlas/catalog-v1.tsv"}}
+{"type":"Artifact","data":{"slug":"audit-file","uri":"archive/atlas/check-v1.tsv"}}
+{"type":"SequenceRevision","data":{"slug":"atlas-1","symbols":100,"alphabet":"protein","topology":"linear"}}
+{"type":"SequenceRevision","data":{"slug":"atlas-2","symbols":101,"alphabet":"protein","topology":"linear"}}
+{"type":"BiologicalEntity","data":{"slug":"atlas-protein","kind":"protein"}}
+{"type":"Analysis","data":{"slug":"audit","software":"Catalog audit","release":"1","occurred":"2026-10-04T10:00:00Z"}}
+{"type":"Experiment","data":{"slug":"catalog-check","question":"Which archive record is missing a label?"}}
+{"type":"Observation","data":{"slug":"blank","finding":"The feature label is blank.","locator":"row=2"}}
+{"type":"Claim","data":{"slug":"missing-label","statement":"The archive needs a label correction."}}
+{"type":"Artifact","data":{"slug":"revised","uri":"archive/calibration/v2/calibration.csv","available_at":"2026-10-06T08:00:00Z"}}
+{"type":"Observation","data":{"slug":"cam-b-v2","finding":"The corrected line spans 120 pixels on camera B.","locator":"row=3","observed_at":"2026-10-02T09:05:00Z"}}
+{"type":"RecordEdition","data":{"slug":"atlas-e7","label":"Atlas"}}
+{"type":"RecordEdition","data":{"slug":"atlas-e8","label":"Atlas corrected label"}}
+{"type":"BiologicalRecord","data":{"slug":"transcript","provider":"Index","accession":"T1"}}
+{"type":"BiologicalRecord","data":{"slug":"isoform","provider":"Demo","accession":"A1-1"}}
+{"type":"RecordMapping","data":{"slug":"tx-link","role":"reference"}}
+{"type":"Reading","data":{"slug":"cam-a","quantity":"reference length","value":100,"unit":"px"}}
+{"type":"Reading","data":{"slug":"cam-b","quantity":"reference length","value":125,"unit":"px"}}
+{"type":"Reading","data":{"slug":"cam-b-v2","quantity":"reference length","value":120,"unit":"px"}}
+{"type":"Artifact","data":{"slug":"figure","uri":"notebook/optics/legend/v1","available_at":"2026-10-03T09:30:00Z"}}
+{"type":"Artifact","data":{"slug":"atlas-notes","uri":"notebook/atlas/release/v1","available_at":"2026-10-05T13:00:00Z"}}
+{"type":"Experiment","data":{"slug":"atlas-image","question":"Do the two atlas images have the same scale?"}}
+{"type":"Material","data":{"slug":"atlas-slide","label":"Atlas reference slide"}}
+{"type":"Container","data":{"slug":"atlas-box","barcode":"AT-001"}}
+{"type":"Sample","data":{"slug":"atlas-lot","unit":"slides"}}
+{"type":"Document","data":{"slug":"field-log-v1","title":"Atlas image dimensions","body":"The calibration cameras A and B recorded atlas-lot from box AT-001. Image width 640 px. The reference line spans 80 px on camera A. The same line spans 80 px on camera B.","authored_at":"2026-10-07T11:00:00Z"}}
+{"type":"Artifact","data":{"slug":"field-log-v1","uri":"notebook/atlas/dimensions/v1","available_at":"2026-10-07T11:05:00Z"}}
+{"type":"Document","data":{"slug":"field-log-v2","title":"Atlas image dimensions","body":"The calibration cameras A and B recorded atlas-lot from box AT-001. Image width 640 px. The reference line spans 80 px on camera A. The same line spans 80 px on camera B. The border is outside the frame.","authored_at":"2026-10-07T12:00:00Z"}}
+{"type":"Artifact","data":{"slug":"field-log-v2","uri":"notebook/atlas/dimensions/v2","available_at":"2026-10-07T12:05:00Z"}}
+{"type":"Observation","data":{"slug":"frame-width","finding":"The archived image is 640 pixels wide.","locator":"sentence=2","observed_at":"2026-10-07T10:50:00Z"}}
+{"type":"Reading","data":{"slug":"frame-width","quantity":"image width","value":640,"unit":"px"}}
+{"type":"Observation","data":{"slug":"atlas-a","finding":"The reference line spans 80 px on camera A.","locator":"sentence=3","observed_at":"2026-10-07T10:50:00Z"}}
+{"type":"Reading","data":{"slug":"atlas-a","quantity":"reference length","value":80,"unit":"px"}}
+{"type":"Observation","data":{"slug":"atlas-b","finding":"The same line spans 80 px on camera B.","locator":"sentence=4","observed_at":"2026-10-07T10:50:00Z"}}
+{"type":"Reading","data":{"slug":"atlas-b","quantity":"reference length","value":80,"unit":"px"}}
+{"type":"Person","data":{"slug":"morgan","name":"Morgan Diaz"}}
+{"type":"Review","data":{"slug":"scope-check","verdict":"revise","reason":"The values differ, but the report needs to identify the image pair before we reuse the conclusion.","occurred":"2026-10-05T09:30:00Z"}}
+{"edge":"RecordedIn","from":"cam-a","to":"scale","data":{}}
+{"edge":"RecordedIn","from":"cam-b","to":"scale","data":{}}
+{"edge":"Cites","from":"different-scales","to":"cam-a","data":{}}
+{"edge":"Cites","from":"different-scales","to":"cam-b","data":{}}
+{"edge":"Cites","from":"caption","to":"cam-b","data":{}}
+{"edge":"FiledUnder","data":{},"from":"figure","to":"optics"}
+{"edge":"WrittenBy","data":{},"from":"figure","to":"lee"}
+{"edge":"FiledUnder","data":{},"from":"atlas-notes","to":"protein-atlas"}
+{"edge":"WrittenBy","data":{},"from":"atlas-notes","to":"lee"}
+{"edge":"ReportsClaim","data":{},"from":"atlas-notes","to":"different-scales"}
+{"edge":"ReportsClaim","data":{},"from":"atlas-notes","to":"missing-label"}
+{"edge":"StoredAt","data":{},"from":"box","to":"cabinet"}
+{"edge":"InstanceOf","data":{},"from":"slides","to":"glass"}
+{"edge":"HeldIn","data":{},"from":"slides","to":"box"}
+{"edge":"ChangesStock","data":{},"from":"received","to":"slides"}
+{"edge":"HandledBy","data":{},"from":"received","to":"lee"}
+{"edge":"Assesses","data":{},"from":"check","to":"caption"}
+{"edge":"ReviewedBy","data":{},"from":"check","to":"lee"}
+{"edge":"CheckedAgainst","from":"check","to":"standard","data":{"item":"Caption value","result":"fail","reason":"The caption says 100 pixels. The export says 125."}}
+{"edge":"CheckedAgainst","from":"check","to":"standard","data":{"item":"Original image","result":"unverifiable","reason":"The source image was missing from the review package."}}
+{"edge":"CheckedAgainst","from":"check","to":"standard","data":{"item":"Print size","result":"skipped","reason":"The figure was still a draft."}}
+{"edge":"Assesses","data":{},"from":"compare","to":"different-scales"}
+{"edge":"ReviewedBy","data":{},"from":"compare","to":"lee"}
+{"edge":"CheckedAgainst","from":"compare","to":"standard","data":{"item":"Reference length","result":"pass","reason":"Both rows refer to the same reference line."}}
+{"edge":"Tests","data":{},"from":"scale","to":"equal"}
+{"edge":"Interprets","data":{"stance":"contradicts"},"from":"compare","to":"equal"}
+{"edge":"FollowsReview","data":{},"from":"label","to":"compare"}
+{"edge":"DecidedBy","data":{},"from":"label","to":"lee"}
+{"edge":"FollowsReview","data":{},"from":"hold","to":"check"}
+{"edge":"DecidedBy","data":{},"from":"hold","to":"lee"}
+{"edge":"InProject","data":{},"from":"scale","to":"optics"}
+{"edge":"PerformedBy","data":{},"from":"scale","to":"lee"}
+{"edge":"UsedInstrument","data":{},"from":"scale","to":"scope"}
+{"edge":"UsedSample","data":{},"from":"scale","to":"slides"}
+{"edge":"FromArtifact","data":{},"from":"cam-b","to":"export"}
+{"edge":"ReportsClaim","data":{},"from":"figure","to":"caption"}
+{"edge":"ReferencesWork","data":{},"from":"figure","to":"standard"}
+{"edge":"FromArtifact","data":{},"from":"cam-a","to":"export"}
+{"edge":"RevisionOf","from":"atlas-1","to":"atlas","data":{"version":1}}
+{"edge":"ArchivedIn","from":"atlas-1","to":"catalog","data":{"locator":"row=2"}}
+{"edge":"RevisionOf","from":"atlas-2","to":"atlas","data":{"version":2}}
+{"edge":"ArchivedIn","from":"atlas-2","to":"catalog","data":{"locator":"row=3"}}
+{"edge":"DescribesRevision","from":"atlas-e7","to":"atlas-1","data":{}}
+{"edge":"Analyzed","from":"audit","to":"atlas-1","data":{}}
+{"edge":"Produced","from":"audit","to":"audit-file","data":{}}
+{"edge":"InProject","from":"catalog-check","to":"protein-atlas","data":{}}
+{"edge":"RecordedIn","from":"blank","to":"catalog-check","data":{}}
+{"edge":"FromArtifact","from":"blank","to":"audit-file","data":{}}
+{"edge":"Cites","from":"missing-label","to":"blank","data":{}}
+{"edge":"Annotates","from":"missing-label","to":"atlas-1","data":{"category":"metadata","locator":"feature=F1"}}
+{"edge":"RecordedIn","from":"cam-b-v2","to":"scale","data":{}}
+{"edge":"FromArtifact","from":"cam-b-v2","to":"revised","data":{}}
+{"edge":"Corrects","from":"cam-b-v2","to":"cam-b","data":{"reason":"The first export included a five-pixel margin."}}
+{"edge":"EditionOf","from":"atlas-e7","to":"atlas","data":{"version":"7"}}
+{"edge":"EditionSource","from":"atlas-e7","to":"catalog","data":{"locator":"entry=7"}}
+{"edge":"Identifies","from":"atlas-e7","to":"atlas-protein","data":{}}
+{"edge":"EditionOf","from":"atlas-e8","to":"atlas","data":{"version":"8"}}
+{"edge":"EditionSource","from":"atlas-e8","to":"catalog","data":{"locator":"entry=8"}}
+{"edge":"Identifies","from":"atlas-e8","to":"atlas-protein","data":{}}
+{"edge":"DescribesRevision","from":"atlas-e8","to":"atlas-1","data":{}}
+{"edge":"ReportedIn","from":"tx-link","to":"atlas-e8","data":{"slot":"Index:T1"}}
+{"edge":"TargetsRecord","from":"tx-link","to":"transcript","data":{"version":"2"}}
+{"edge":"ForIsoform","from":"tx-link","to":"isoform","data":{}}
+{"edge":"ReadingOf","from":"cam-a","to":"cam-a","data":{}}
+{"edge":"ReadingOf","from":"cam-b","to":"cam-b","data":{}}
+{"edge":"ReadingOf","from":"cam-b-v2","to":"cam-b-v2","data":{}}
+{"edge":"TextOf","from":"figure","to":"figure","data":{}}
+{"edge":"DocumentsExperiment","from":"figure","to":"scale","data":{}}
+{"edge":"TextOf","from":"atlas-notes","to":"atlas-notes","data":{}}
+{"edge":"DocumentsExperiment","from":"atlas-notes","to":"catalog-check","data":{}}
+{"edge":"InProject","from":"atlas-image","to":"protein-atlas","data":{}}
+{"edge":"RepresentsRevision","from":"atlas-slide","to":"atlas-1","data":{}}
+{"edge":"InstanceOf","from":"atlas-lot","to":"atlas-slide","data":{}}
+{"edge":"HeldIn","from":"atlas-lot","to":"atlas-box","data":{}}
+{"edge":"StoredAt","from":"atlas-box","to":"cabinet","data":{}}
+{"edge":"UsedSample","from":"atlas-image","to":"atlas-lot","data":{}}
+{"edge":"TextOf","from":"field-log-v1","to":"field-log-v1","data":{}}
+{"edge":"DocumentsExperiment","from":"field-log-v1","to":"atlas-image","data":{}}
+{"edge":"FiledUnder","from":"field-log-v1","to":"protein-atlas","data":{}}
+{"edge":"WrittenBy","from":"field-log-v1","to":"lee","data":{}}
+{"edge":"TextOf","from":"field-log-v2","to":"field-log-v2","data":{}}
+{"edge":"DocumentsExperiment","from":"field-log-v2","to":"atlas-image","data":{}}
+{"edge":"FiledUnder","from":"field-log-v2","to":"protein-atlas","data":{}}
+{"edge":"WrittenBy","from":"field-log-v2","to":"lee","data":{}}
+{"edge":"Amends","from":"field-log-v2","to":"field-log-v1","data":{"reason":"Clarify whether the width includes the border."}}
+{"edge":"ReadingOf","from":"frame-width","to":"frame-width","data":{}}
+{"edge":"FromArtifact","from":"frame-width","to":"field-log-v1","data":{}}
+{"edge":"RecordedIn","from":"frame-width","to":"atlas-image","data":{}}
+{"edge":"Measured","from":"frame-width","to":"atlas-lot","data":{}}
+{"edge":"ReadingOf","from":"atlas-a","to":"atlas-a","data":{}}
+{"edge":"RecordedIn","from":"atlas-a","to":"atlas-image","data":{}}
+{"edge":"FromArtifact","from":"atlas-a","to":"field-log-v1","data":{}}
+{"edge":"ReadingOf","from":"atlas-b","to":"atlas-b","data":{}}
+{"edge":"RecordedIn","from":"atlas-b","to":"atlas-image","data":{}}
+{"edge":"FromArtifact","from":"atlas-b","to":"field-log-v1","data":{}}
+{"edge":"Tests","from":"atlas-image","to":"equal","data":{}}
+{"edge":"Assesses","from":"scope-check","to":"different-scales","data":{}}
+{"edge":"ReviewedBy","from":"scope-check","to":"morgan","data":{}}
+{"edge":"UsedInstrument","from":"atlas-image","to":"scope","data":{}}
