@@ -56,6 +56,8 @@ explain why it leaves the narrower cycle comparison intact.
   Leave unknown times absent. Availability cannot prove who read a file.
 - A qualitative observation needs no reading. Keep quantity, value, unit,
   any bound and reported uncertainty together. Preserve the original unit.
+  The schema rejects negative standard uncertainty. Leave it absent when
+  the source gives none.
 - Keyed writes can overwrite properties. Skip exact matches. Preserve
   populated fields when a later source omits them. Stop on contradictory
   values or an uncertain write and inspect the branch and commit history.

@@ -41,8 +41,8 @@ needs to decide.
 
 ## Try one
 
-Paste this prompt into a coding agent such as Claude Code or Codex, with the
-cookbook you picked:
+Replace `<name>` and `<folder>` with the cookbook you picked. Paste the
+prompt into a coding agent such as Claude Code or Codex.
 
 ```text
 Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the <name> cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/<folder>

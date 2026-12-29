@@ -17,7 +17,7 @@ evidence and permissions.
   records attribution and grants no permission.
 - Use [Research’s evidence rules](../research/AGENTS.md#writing-the-same-record-from-different-sources)
   for shared records. The definitions ship here too. Stay on graph `bio`
-  for lab work. Use the [proposal checks](#researcher-review) for lab changes.
+  for lab work. Follow the [review steps](#researcher-review) for lab changes.
 - A branch controls changes to the graph. Get separate authorization for
   compute jobs, messages and physical work. Check external run or delivery
   history before repeating an action.
@@ -93,16 +93,24 @@ a mistake with a compensating event. Never merge competing stock proposals.
 
 ### Transfer counted stock between lots
 
-Use [transfer.py](client/transfer.py) with the reviewed inventory commit,
-a fresh transfer ID and one positive amount. The tool checks distinct lots
-of the same material and unit, event IDs and current balances. It posts
-both movements and their link together. It cannot verify a physical move,
-convert units or reconstruct every historical balance.
+A writer records a confirmed move with `record_transfer`. The graph
+commits both events and their link together. The writer is responsible
+for the checks below. A successful write can still leave a negative count.
 
-Inspect `stock_events`, `stock_transfers` and both histories after an
-uncertain result. A new ID could double-count a move. If both events
-already exist separately, verify opposite quantities and the physical
-record before pairing them with `link_transfer`.
+1. Read `transfer_destinations` for the source lot. Pin all further reads
+   to the same main commit. The destination must be a different lot of
+   the same material and counting unit. Verify both physical labels.
+2. Check two distinct event IDs with `stock_events`. Stop if either exists.
+   Total each lot’s `stock_history` with integer arithmetic. Confirm any
+   missing opening count, including an empty destination, with the lab.
+3. Take one positive whole count from the transfer record. Check that the
+   source covers it and the destination total fits a signed 64-bit integer.
+   Debit the source and credit the destination by that exact amount.
+4. Submit both changes with `--if-commit` against the inspected commit.
+   Repeat the checks if it moved. Verify `stock_transfers` and both
+   histories. After a timeout, look up the original IDs before retrying.
+   If both events already exist separately, verify their signs, quantities
+   and source record before using `link_transfer` to pair them.
 
 ## Document experiments and results
 
@@ -114,10 +122,12 @@ record before pairing them with `link_transfer`.
   observation time, authorship and source availability. Keep unknown
   dates absent. Supply offsets for reported times.
 - Preserve the printed reading, including precision and bounds. Record a
-  numeric value with its quantity, unit and any reported standard uncertainty.
-  Use [measurement_view.py](client/measurement_view.py) for compatible
-  units of the same quantity. Keep the original reading. The lot’s stock
-  unit is independent of the measurement unit.
+  value with its quantity, unit and any reported standard uncertainty.
+  The schema rejects negative uncertainty.
+  For comparisons, convert only compatible units of the same quantity
+  in the analysis environment. Keep the source value, bound and uncertainty.
+  Retain a reported zero and leave missing uncertainty unknown. A lot’s
+  counting unit is independent of the measurement unit.
 - Link a measured lot only when the source identifies it. An experiment
   can use several lots. Record a correction as a new observation with the
   reason and replacement reading. Earlier citations stay on the original.
@@ -164,34 +174,43 @@ Queued jobs and failed attempts without an output stay in the external tool.
 
 ## Researcher review
 
-Use [proposal.py](client/proposal.py) for additive changes. Its `write`
-operation uses an existing proposal branch and guards the inspected commit.
-For bounded JSONL batches, `import` creates a fresh branch from main.
-Keep it exclusive during loading. Use one row per key with required links.
-Check the receipt’s parent. A failed import may leave a branch.
+### Prepare the change
 
-When you omit the ID, the proposal tool matches artifacts and documents
-by immutable URI and observations by experiment, artifact and locator.
-Verify any ambiguous match. Give a different finding or correction at
-the same location a fresh ID. Use those same IDs in bulk imports.
+- Match a file or document by immutable URI with `artifact_by_uri`. Use the
+  returned ID or, for a new source without an assigned ID, the URI itself.
+  Match `observations` by experiment, source revision and locator. Include
+  the field when one row contains several results. Resolve ambiguous IDs
+  before writing. A correction needs a fresh ID and a reason.
+- Skip identical records. Keyed writes can replace existing values, even
+  when an import omits fields. Carry forward known fields. Stop on a
+  conflict. Stage complete rows and required links on a new branch and
+  compare the resulting diff with the source. Inspect the receipt and
+  history before retrying an uncertain write.
+- On the proposal branch use `omnigraph mutate revise_claim` with a new
+  ID, the previous claim, a reason and the first citation. Add every other
+  citation with `cite_observation`. Verify the whole set with `evidence`.
+  A new claim revision inherits no verdict.
 
-Skip exact replays. Preserve known fields when a source omits them.
-A raw keyed write can replace values. After any uncertain write, inspect
-the branch history and the records before retrying.
+### Review before merging
 
-Have a writer inspect the diff and run the proposal tool’s `check` on a
-linear branch from main. It checks for changes to reviewed claims,
-citations or annotation targets, lost values, stock events, lineage cycles
-and invalid study or sequence records. It also previews the merge.
-Compare both returned commit IDs with the versions reviewed. Keep both
-branches fixed through publication. If either moves, review again.
-Direct writes and manual merges can bypass these checks.
+1. Pin both branch heads. Inspect the diff and the intervening commits.
+   Stop on deletions, lost values, changed source locations, physical
+   stock events or cycles in the combined file and revision histories.
+2. Check `invalid_groups`, `misplaced_observations`, `incomplete_comparisons`
+   and `invalid_sequence_versions` on the proposal. Resolve every finding.
+3. On both branches check `reviews`, `evidence` and `sequence_features`.
+   Compare each reviewed statement, outcome, citation and annotation
+   with its state at review time. If the basis changed, ask for a new
+   revision. A merge can combine a review on one branch with a new
+   citation on another without a conflict.
+4. A writer previews the merge, repeats the review if either head moved,
+   merges and verifies the result. The role policy controls who can merge.
+   The writer performs these checks.
 
-Only a scientist can supply a verdict. Preserve the reviewed statement,
-citations, commit and receipt. A changed conclusion needs a new revision
-with its own citations. Follow [the review guidance](../research/AGENTS.md#record-the-review-and-brief-the-owner)
-for interpretation and decisions. A source available before a review may
-still have gone unread.
+Only a scientist supplies a verdict. Preserve the wording, citations,
+commit and receipt. For a live `record_review`, condition the write on
+the commit the scientist inspected. For an imported review, use the
+reviewer’s notes. Availability alone cannot establish what they read.
 
 ## Open the local sample
 

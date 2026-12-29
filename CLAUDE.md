@@ -91,9 +91,11 @@ can agree with each other and still join the wrong records.
 Prefer a schema, stored queries, policies, sample data and clear instructions.
 Use the installed Omnigraph skill for language and command details. Keep
 application code, generated clients, UI, wrappers and new dependencies out
-of ordinary cookbook work. Where an existing tool enforces a rule, explain
-why it matters and link to it. Preserve the rule and its tests if the tool
-changes. Never make a test depend on extracting commands from prose.
+of ordinary cookbook work. For each rule, say what enforces it. If the
+writer must check a condition, name the records to inspect and when to stop.
+When removing a tool, test its failure cases through the stored operations
+and document any safeguards the team now provides. Never make tests depend
+on extracting commands from prose.
 
 ## Writing a cookbook README
 

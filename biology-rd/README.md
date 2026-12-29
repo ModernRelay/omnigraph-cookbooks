@@ -61,7 +61,8 @@ graph TD
 | Interpretation | `Claim`, `Review`, `Decision` | What the authors concluded, how reviewers interpreted the evidence and what the team decided |
 
 - **A measurement needs a quantity, value and unit.** The schema rejects
-  a partial reading. A qualitative finding can stand on its own.
+  a partial reading and negative standard uncertainty. A qualitative
+  finding can stand on its own.
 - **A registry update can leave the sequence unchanged.** Keep the archive
   edition and sequence version separate so a label correction preserves
   the link from a lot to the sequence the lab used.
@@ -89,13 +90,13 @@ what the evidence supports.
 - **History.** Each commit records its parents, branch, time and actor
   when known. Use the commit ID to check which results and citations
   were in the graph when the team made a decision.
-- **Review.** A writer checks the sources and runs the
-  [proposal check](AGENTS.md#researcher-review) before a three-way merge.
-  It flags changes to reviewed wording, outcomes, citations and annotation
-  targets. Keep both branches fixed through the merge. Direct writes and
-  manual merges can bypass this check.
-- **Inventory.** A proposal reserves no stock. A writer posts confirmed
-  movements on main against the version of the record they inspected.
+- **Review.** A writer [compares the proposal](AGENTS.md#researcher-review)
+  with the earlier wording, evidence and reviews before a three-way merge.
+  A clean merge can still change what a reviewed claim cites.
+- **Inventory.** A writer verifies the physical count, units and balances
+  before [posting a transfer](AGENTS.md#transfer-counted-stock-between-lots)
+  on main. A proposal reserves no stock. The graph can record a negative
+  balance.
 
 ## Agents and workflows
 
