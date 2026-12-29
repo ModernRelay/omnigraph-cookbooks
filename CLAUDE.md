@@ -22,7 +22,7 @@ and worked queries.
 | `pharma-intel` | `pharma` |
 | `second-brain` | `brain` |
 | `vc-os` | `vcos` |
-| `dev-graph` | `dev` |
+| `engineering-context-graph` | `dev` |
 | `beads` | `beads` |
 | `company-brain` | `company` |
 | `hardware-program` | `program` |

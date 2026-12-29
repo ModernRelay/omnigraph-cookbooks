@@ -1,4 +1,4 @@
-# Read aliases for the dev-graph cookbook (graph `dev`).
+# Read aliases for Engineering Context Graph (graph `dev`).
 # Merge the `aliases:` entries below into $OMNIGRAPH_HOME/config.yaml, the operator
 # config from ../docs/local-setup.md, whose `local-reader` target they use.
 # Run one with `omnigraph alias <name>`; pass a query's parameters by name with
@@ -10,7 +10,7 @@ aliases:
   epic:  {target: local-reader, graph: dev, query: epic_lookup}    # --params '{"slug":"..."}'
   pr:    {target: local-reader, graph: dev, query: pr_lookup}      # --params '{"slug":"..."}'
 
-  # ── Work state (beads-style, derived) ────────────────────────
+  # ── Work state ────────────────────────
   ready:            {target: local-reader, graph: dev, query: ready}
   blocked:          {target: local-reader, graph: dev, query: blocked}
   blocked-parent:   {target: local-reader, graph: dev, query: blocked_by_parent}
@@ -35,7 +35,7 @@ aliases:
   incident-blast:     {target: local-reader, graph: dev, query: incident_components}      # --params '{"incident":"..."}'
   learnings-incident: {target: local-reader, graph: dev, query: learnings_for_incident}   # --params '{"incident":"..."}'
 
-  # ── Governance & substrate ───────────────────────────────────
+  # ── Rules and dependencies ───────────────────────────────────
   unheld-invariants: {target: local-reader, graph: dev, query: unheld_invariants}
   gaps:              {target: local-reader, graph: dev, query: gaps_undermining_invariants}
   assumptions:       {target: local-reader, graph: dev, query: assumptions}
@@ -55,7 +55,7 @@ aliases:
   issue-waits-on:  {target: local-reader, graph: dev, query: issue_waits_on}        # --params '{"issue":"..."}'
   issue-comments:  {target: local-reader, graph: dev, query: issue_comments}        # --params '{"issue":"..."}'
 
-  # ── Semantic search (needs an embedding provider + populated embeddings; see README) ──
+  # ── Semantic search (needs an embedding provider + populated embeddings, see AGENTS.md) ──
   sem-issue:     {target: local-reader, graph: dev, query: search_issues}         # --params '{"q":"..."}'
   sem-epic:      {target: local-reader, graph: dev, query: search_epics}          # --params '{"q":"..."}'
   sem-spec:      {target: local-reader, graph: dev, query: search_specs}          # --params '{"q":"..."}'
@@ -67,12 +67,3 @@ aliases:
   sem-cap:       {target: local-reader, graph: dev, query: search_capabilities}   # --params '{"q":"..."}'
   sem-pr:        {target: local-reader, graph: dev, query: search_prs}            # --params '{"q":"..."}'
   sem-incident:  {target: local-reader, graph: dev, query: search_incidents}      # --params '{"q":"..."}'
-
-# ── Mutations (served stored mutations; NOT aliasable) ───────────────────────
-# Run on a branch. The target's token determines authorization and commit attribution.
-# The $actor parameter is application provenance stored in rows, not authority. Examples:
-#   omnigraph branch create review/x --from main --target local-writer --graph dev
-#   omnigraph mutate create_issue --target local-writer --graph dev --branch review/x \
-#     --params '{"slug":"iss-new","title":"…","status":"todo","issueType":"task","actor":"act-you","at":"2026-07-09"}'
-#   omnigraph mutate update_issue_status --target local-writer --graph dev --branch review/x \
-#     --params '{"slug":"iss-new","status":"in_progress","actor":"act-you","at":"2026-07-09"}'

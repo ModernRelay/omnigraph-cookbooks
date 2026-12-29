@@ -1,0 +1,84 @@
+{
+  "order": 2,
+  "name": "Engineering Context Graph",
+  "category": "Engineering",
+  "blurb": "Connect design decisions and service ownership to issues, pull requests, deployments and incidents so engineers and agents can plan and verify changes.",
+  "about": "An engineering context graph for software teams and AI agents. Connect requirements, design decisions and service ownership to the issues, pull requests, releases and incidents they explain. An engineer can delegate a change with its acceptance criteria, review the implementation against the original design and check what reached production.",
+  "sample": "Meridian, a fictional collaborative-document product",
+  "questions": [
+    {
+      "q": "Which accepted decisions are linked to this component?",
+      "query": "decisions_for_component",
+      "params": {
+        "component": "cmp-sync-core"
+      }
+    },
+    {
+      "q": "Which issues pass the initial readiness check?",
+      "query": "ready"
+    },
+    {
+      "q": "Which issues are waiting on a fix upstream?",
+      "query": "blocked_on_upstream"
+    },
+    {
+      "q": "Which spec describes this epic?",
+      "query": "epic_spec",
+      "params": {
+        "epic": "epc-offline-sync"
+      }
+    },
+    {
+      "q": "Which pull requests does this release include?",
+      "query": "release_prs",
+      "params": {
+        "release": "rel-v1-4-0"
+      }
+    }
+  ],
+  "search": {
+    "title": "Engineering Context Graph for software teams and AI agents",
+    "heading": "Plan and review software changes with coding agents",
+    "keywords": [
+      "engineering context graph",
+      "ai context graph",
+      "context graph for the software lifecycle",
+      "software factory",
+      "ai software factory",
+      "code graph",
+      "ai bill of materials",
+      "context graph",
+      "knowledge graph",
+      "coding agents"
+    ]
+  },
+  "use_case": "usecase:dev-graph",
+  "needs": [
+    {
+      "need": "need:context-scattered",
+      "shown_in": "The data model"
+    },
+    {
+      "need": "need:context-carried-across-tasks",
+      "shown_in": "Software Factory"
+    },
+    {
+      "need": "need:agent-changes-checked-before-truth",
+      "shown_in": "Branching and merging"
+    },
+    {
+      "need": "need:history-kept-and-restorable",
+      "shown_in": "Branching and merging"
+    }
+  ],
+  "capabilities": [
+    {
+      "capability": "cap:typed-schema",
+      "shown_in": "The data model"
+    },
+    {
+      "capability": "cap:branching",
+      "shown_in": "Branching and merging"
+    }
+  ]
+}

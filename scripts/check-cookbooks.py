@@ -35,7 +35,7 @@ COOKBOOKS = {
     "pharma-intel": ("pharma", "recent_signals"),
     "second-brain": ("brain", "people_all"),
     "vc-os": ("vcos", "deals_open"),
-    "dev-graph": ("dev", "open_epics"),
+    "engineering-context-graph": ("dev", "open_epics"),
     "beads": ("beads", "ready"),
     "company-brain": ("company", "current_decisions"),
     "hardware-program": ("program", "budget_rollup"),
@@ -246,6 +246,8 @@ def qualify(name, graph, stored_query, workspace, env):
             assert request(url, f"/graphs/{graph}/queries/cookbook_check", "act-reader",
                            {"params": {}})["rows"] == [{"total": 1}]
             count()
+            if name == "engineering-context-graph":
+                engineering_context_journey(env)
             if name == "beads":
                 beads_client_journey(env)
             if name == "company-brain":
@@ -262,6 +264,7 @@ def qualify(name, graph, stored_query, workspace, env):
             assert request(url, "/readyz")["loading_graph_count"] == 0
             print(f"PASS {name}: lint, seed counts, roles, branches, live schema/query activation"
                   + (f", {len(answers)} README answers" if answers else "")
+                  + (", Software Factory release review" if name == "engineering-context-graph" else "")
                   + (", ob client" if name == "beads" else "")
                   + (", review journey" if name == "company-brain" else "")
                   + (", review gate" if name == "hardware-program" else "")
@@ -277,6 +280,48 @@ def qualify(name, graph, stored_query, workspace, env):
                 except subprocess.TimeoutExpired:
                     child.kill()
                     child.wait()
+
+
+def engineering_context_journey(env):
+    """A planned feature, a preview fix and a production change need different release notes."""
+    reader = ("--target", target("act-reader"), "--graph", "dev")
+    writer = ("--target", target("act-writer"), "--graph", "dev")
+
+    def rows(query, *extra, **params):
+        return run(env, "query", query, *extra, *reader, "--params", json.dumps(params), "--json")["rows"]
+
+    rollout = """query rollout($release: String) {
+        match { $r: Release { slug: $release } $d deploymentOfRelease $r }
+        return { $r.releaseNotes, $d.env, $d.outcome }
+    }"""
+    issue = "iss-offline-queue"
+    for work, release, pr, status, included, environments in (
+        (issue, "rel-v1-5-0", "meridian#301", "open", False, {"preview"}),
+        ("iss-presence-leak-fix", "rel-v1-5-0", "meridian#258", "merged", True, {"preview"}),
+        ("iss-tenant-check", "rel-v1-4-0", "meridian#198", "merged", True, {"staging", "prod"}),
+    ):
+        change, = rows("issue_implementations", issue=work)
+        assert (change["p.githubRef"], change["p.status"]) == (pr, status)
+        assert (change["p.slug"] in {r["p.slug"] for r in rows("release_prs", release=release)}) == included
+        deployments = rows("-e", rollout, release=release)
+        assert {r["d.env"] for r in deployments if r["d.outcome"] == "success"} == environments
+        if work == issue:
+            assert "offline" in deployments[0]["r.releaseNotes"].lower()
+
+    # A review finding leaves ownership with the engineer and is visible only on its branch.
+    branch = "review/offline-queue"
+    before = rows("issue_comments", issue=issue)
+    run(env, "branch", "create", branch, "--from", "main", *writer, "--json")
+    finding = {"slug": "cmt-offline-v150-review-1", "issue": issue, "actor": "agent:orion",
+               "at": "2026-07-10", "body": "PR #301 is open and absent from v1.5.0."}
+    run(env, "mutate", "add_comment_on_issue", "--params", json.dumps(finding), "--branch", branch, *writer, "--json")
+    proposed = rows("issue_comments", "--branch", branch, issue=issue)
+    assert proposed == before + [{"c.body": finding["body"], "c.createdBy": finding["actor"], "c.createdAt": finding["at"]}]
+    assert [a["a.slug"] for a in rows("issue_owner", "--branch", branch, issue=issue)] == ["act-ravi"]
+    diff = run(env, "branch", "diff", branch, "--into", "main", *reader, "--json")
+    assert sorted(c["type"]["name"] for c in diff["changes"]) == ["Comment", "CommentOnIssue", "CommentPostedBy"]
+    run(env, "branch", "merge", branch, "--into", "main", "--dry-run", *writer, "--json")
+    assert rows("issue_comments", issue=issue) == before
 
 
 def beads_client_journey(env):

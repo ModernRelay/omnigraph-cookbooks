@@ -1,4 +1,4 @@
-# dev-graph deployment, declared as code (omnigraph cluster model).
+# Engineering Context Graph
 #
 # Filesystem-backed cluster; storage defaults to this directory.
 # Follow ../docs/local-setup.md for bootstrap and the writer lock.
@@ -6,7 +6,7 @@
 version: 1
 
 metadata:
-  name: dev-graph
+  name: engineering-context-graph
 
 state:
   backend: cluster
@@ -22,7 +22,7 @@ graphs:
 # environment, uncomment both the provider below and the graph binding above,
 # then plan/apply through the running server. Generate stored vectors with
 # the offline omnigraph embed pipeline and load the resulting JSONL;
-# load never generates @embed fields. See CLAUDE.md, "Semantic search (optional)".
+# load never generates @embed fields. See AGENTS.md, "Search and imports".
 #
 # providers:
 #   embedding:

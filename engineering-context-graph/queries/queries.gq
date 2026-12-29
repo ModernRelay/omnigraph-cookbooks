@@ -1,10 +1,4 @@
-// dev-graph — named queries
-//
-// Implements the derived-query concepts from README.md ("State is queryable, not stored").
-// GQ syntax: query name($p: T) @description(...) { match { $v: Node { field: val }
-//   $src edgeVerb $dst  not { ... } } return { $v.field } order { $v.field desc } }
-// Edge verb = the schema edge name with a lowercased first letter
-//   (EpicContainsIssue → epicContainsIssue, IssueWaitsForBlocker → issueWaitsForBlocker).
+// Engineering Context Graph
 
 // ═══════════════════════════════════════════════════════════════
 // LOOKUP — single node by key
@@ -32,12 +26,12 @@ query pr_lookup($slug: String)
 }
 
 // ═══════════════════════════════════════════════════════════════
-// READY / BLOCKED / STALE — beads-style work state (derived)
+// Initial triage
 // ═══════════════════════════════════════════════════════════════
 
 query ready()
-    @description("Backlog and to-do issues that nothing holds up: no blocking issue or parent, and no wait on another issue, a gate or an upstream fix. Use it to choose the next piece of work.")
-    @instruction("Excludes started + terminal states and any incoming Blocks/ParentChild or outgoing WaitsFor*. The strict 'blocking source must itself be non-terminal' / 'gate must be pending' refinement is left to the caller; this returns the structural candidates.")
+    @description("Backlog and to-do issues without a recorded hard blocker, blocking parent or wait. A retained link excludes an issue even after the dependency clears.")
+    @instruction("Check conditional dependencies separately. This read does not claim work.")
 {
     match {
         $i: Issue
@@ -72,10 +66,8 @@ query blocked()
     return { $i.slug, $i.title, $i.status, $b.slug, $b.status }
 }
 
-// blocked() covers only IssueBlocksIssue. The four queries below cover the other
-// reasons ready() excludes an issue, so nothing is left "neither ready nor
-// blocked". Each query follows a different edge. blocked_on_upstream (further
-// down) covers the sixth, WaitsForBlocker.
+// The same issue can appear in several of these views. Inspect the linked
+// record before concluding that the dependency still blocks work.
 
 query blocked_by_parent()
     @description("Non-terminal issues with a parent issue (incoming IssueParentChildIssue) — a child is blocked when its parent is")
@@ -134,7 +126,7 @@ query blocked_by_wait()
 }
 
 query blocked_on_upstream()
-    @description("Unfinished issues waiting on something outside the project, such as an upstream library fix, with the blocker's status and any workaround.")
+    @description("Unfinished issues linked to an upstream dependency. Compare the shipped and pinned versions and any remaining workaround.")
 {
     match {
         $i: Issue
@@ -193,7 +185,7 @@ query epic_open_issues($epic: String)
 // ═══════════════════════════════════════════════════════════════
 
 query release_prs($release: String)
-    @description("The pull requests a release includes, with each one's status and GitHub reference: the release's changeset.")
+    @description("Pull requests listed in the release, with their status and GitHub references. Check deployment history separately for production availability.")
 {
     match {
         $r: Release { slug: $release }
@@ -318,7 +310,7 @@ query capabilities_by_tier($tier: String)
 }
 
 query decisions_for_component($component: String)
-    @description("Accepted decisions (ADRs) that apply to a component")
+    @description("Decisions marked accepted and linked directly to the component. Check for a later decision that supersedes one of them.")
 {
     match {
         $c: Component { slug: $component }
@@ -460,20 +452,10 @@ query search_incidents($q: String)
 // ═══════════════════════════════════════════════════════════════
 // MUTATIONS  (declared with `query`; the body is insert/update statements)
 // ═══════════════════════════════════════════════════════════════
-// Per the ontology's mutability model:
-//   • Pointer nodes (Issue, Epic, PR, …) update in place — `update … where slug`.
-//   • Append-only nodes (Comment, Decision, Deployment, Learning) are NEVER
-//     overwritten — they are inserted; corrections are new nodes linked by a
-//     Supersedes edge. There are intentionally no `delete` mutations: removal is
-//     modeled as a status transition (canceled/abandoned/superseded), and the
-//     single-predicate `delete … where` cannot target a specific edge endpoint
-//     pair anyway. Provenance lives in columns: createdAt/createdBy on every
-//     node, plus updatedAt/updatedBy on pointer nodes — every mutation stamps
-//     them: $actor is the acting Actor slug, and $at is the acting timestamp.
-// $at is a Date param the caller supplies (e.g. "2026-05-31"): schema timestamps
-// are day-granularity Date, not DateTime, so now() (a DateTime) can't be assigned.
-// $status/$state/etc. are passed as String (the snake_case enum token) and
-// validated against the schema enum at write time.
+// Check slugs and links before inserting. A keyed insert can overwrite fields
+// and an unkeyed link can be duplicated. Use a new slug for a correction to a
+// historical record. Where supplied, $actor identifies the author and $at
+// gives the date. Access comes from the caller's credentials.
 
 // ---- Create pointer nodes ----
 
@@ -566,7 +548,7 @@ query link_issue_blocks_issue($from: String, $to: String)
 }
 
 query link_pr_closes_issue($pr: String, $issue: String)
-    @description("PrClosesIssue: takes effect on merge.")
+    @description("Record the issue the PR intends to close. The issue status is updated separately.")
 {
     insert PrClosesIssue { from: $pr, to: $issue }
 }
@@ -584,15 +566,15 @@ query link_issue_targets_component($issue: String, $component: String)
 }
 
 query assign_issue_owner($issue: String, $actor: String)
-    @description("IssueOwnedBy: set the issue owner (ownership is an edge, not a field).")
+    @description("Add an owner link. Existing links stay in place. Check issue_owner before writing.")
 {
     insert IssueOwnedBy { from: $issue, to: $actor }
 }
 
-// ---- Append-only inserts (+ links; corrections via Supersedes) ----
+// ---- Historical records ----
 
 query add_comment_on_issue($slug: String, $body: String, $issue: String, $actor: String, $at: Date)
-    @description("Append a comment to an issue thread (Comment is never edited).")
+    @description("Post a new comment on an issue. Check the slug and thread before retrying.")
 {
     insert Comment { slug: $slug, body: $body, createdAt: $at, createdBy: $actor }
     insert CommentOnIssue { from: $slug, to: $issue }
@@ -600,19 +582,19 @@ query add_comment_on_issue($slug: String, $body: String, $issue: String, $actor:
 }
 
 query record_decision($slug: String, $title: String, $decision: String, $status: String, $actor: String, $at: Date)
-    @description("Record an ADR (append-only). status: proposed|accepted|rejected|superseded.")
+    @description("Record a design decision under a new slug. Link any superseded decision separately.")
 {
     insert Decision { slug: $slug, title: $title, decision: $decision, status: $status, createdAt: $at, createdBy: $actor }
 }
 
 query supersede_decision($newDecision: String, $oldDecision: String)
-    @description("DecisionSupersedes: a new decision replaces an earlier one (create the new Decision first).")
+    @description("Link a replacement decision to the earlier one. Status and component links are unchanged.")
 {
     insert DecisionSupersedes { from: $newDecision, to: $oldDecision }
 }
 
 query record_deployment($slug: String, $env: String, $outcome: String, $release: String, $actor: String, $at: Date)
-    @description("Record a deployment (append-only). env: dev|staging|prod|preview; outcome: success|rolled_back|failed.")
+    @description("Record a deployment and its release. Use a distinct slug for each attempt.")
 {
     insert Deployment { slug: $slug, env: $env, outcome: $outcome, startedAt: $at, createdAt: $at, createdBy: $actor }
     insert DeploymentOfRelease { from: $slug, to: $release }
@@ -620,7 +602,7 @@ query record_deployment($slug: String, $env: String, $outcome: String, $release:
 }
 
 query add_learning($slug: String, $title: String, $incident: String, $actor: String, $at: Date)
-    @description("Capture a learning from an incident (append-only).")
+    @description("Record a new lesson from an incident and link it to the incident.")
 {
     insert Learning { slug: $slug, title: $title, createdAt: $at, createdBy: $actor }
     insert LearningAnalyzesIncident { from: $slug, to: $incident }

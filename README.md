@@ -8,7 +8,7 @@ workflows agents run and sample data to try them on.
 | Cookbook | What it keeps | A question it answers |
 |---|---|---|
 | [Company brain](company-brain/) | A company's people, projects, claims, decisions and commitments, each tied to the exact words it rests on, shared by its people and agents. | Which decisions are current, project by project? |
-| [Development graph](dev-graph/) | Issues, epics, specs, decisions, pull requests, releases and incidents as one graph, with the Git host still the record for code. | What is ready to pick up? |
+| [Engineering Context Graph](engineering-context-graph/) | Connect design decisions and service ownership to issues, pull requests, deployments and incidents so engineers and agents can plan and verify changes. | Which accepted decisions are linked to this component? |
 | [Agent work queue](beads/) | A dependency-aware issue queue for coding agents, in the style of beads: file work, link what waits on what, claim what is ready, close it. | What can an agent claim now? |
 | [Hardware program](hardware-program/) | Requirements, budgets, interfaces and verification for a hardware program, with "verified" and "over budget" worked out from the evidence on every read. | Does each budget still close? |
 | [Industry intelligence](industry-intel/) | Signals, patterns and insights about an industry, linked to the products and technologies they concern, with hybrid search over the sources. | Which patterns does new evidence contradict? |

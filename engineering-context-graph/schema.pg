@@ -1,40 +1,10 @@
-// dev-graph — a software-development knowledge graph
+// Engineering Context Graph
 //
-// A graph of software-development work spanning planning, code, release,
-// operations, and the governance/substrate rules that constrain them. It is a
-// tracker replacement: Issue, Epic, Decision, SpecFile, and the whole
-// governance layer are native here, while the VCS host (GitHub/GitLab) stays
-// authoritative for code — PR/Commit/Release carry a `githubRef`, and items
-// migrated out of a prior tracker keep `legacyRef` (e.g. "LIN-123") so old
-// commits/branches/PR bodies that cite it stay traceable.
-//
-// Authoritative companion to README.md (read it for the "why" — what's a node,
-// what's an edge, and which design decisions are load-bearing). The reference
-// seed (seed.jsonl / seed.md) is a fictional real-time-collaboration product,
-// "Meridian" — every name is fabricated; it exists to make the queries land.
-//
-// 22 node classes (17 pointer, 5 append-only) across layers:
-//   Planning   — Epic, SpecFile, Decision
-//   Work       — Issue, Comment
-//   Code       — Repo, Component, PR, Commit
-//   Release    — Release, Deployment
-//   Operations — Incident, Learning
-//   People     — Actor
-//   Governance — Invariant, Principle, Gap, ExternalBlocker, Assumption, Capability
-//   Cross      — Label, Gate
-//
-// Conventions:
-//   • slug: String @key — native slugged hash id (iss-a1b2, epc-…, pr-…).
-//   • Provenance on every node: createdAt + createdBy (actor slug). Pointer nodes
-//     also carry updatedAt + updatedBy. There is no separate Event/audit node —
-//     the domain already has event-like nodes (Deployment, Commit, a Release cut)
-//     and last-touched provenance covers field changes. Full per-field history is
-//     intentionally not retained.
-//   • githubRef — VCS-host identity (PR number, commit SHA, release tag/URL).
-//   • legacyRef — id from a prior tracker (e.g. LIN-123) on migrated nodes.
-//   • Enum tokens are snake_case; "In Progress" → in_progress.
-//   • Ownership/authorship/targets are EDGES, not fields.
-//   • Polymorphic relations are split per target (CommentOnIssue, CommentOnPr…).
+// Track issues and decisions here, or retain the source tracker identity in
+// legacyRef. Git references point back to the authoritative repository.
+// Slugs are keys. Ownership and authorship are separate relationships.
+// A missing updatedAt field marks a historical record by convention.
+// The writer checks for an existing slug before using a keyed insert.
 
 // ═══════════════════════════════════════════════════════════════
 // POINTER NODES (mutable, updated in place)
@@ -319,7 +289,7 @@ node Capability
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APPEND-ONLY NODES (never overwritten; corrections use Supersedes)
+// Historical records. Writers preserve old entries and use new slugs for corrections.
 // ═══════════════════════════════════════════════════════════════
 
 node Decision
