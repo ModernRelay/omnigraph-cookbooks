@@ -15,7 +15,7 @@ none of those questions. Preserve the finding and its source once.
 A technical repeat label describes one observation. The role of a control
 describes a group in the design. A reference side describes a group's use
 in one comparison. Each can change without changing the other two.
-See the [worked example](AGENTS.md#read-groups-units-and-comparisons).
+See the [group and unit guidance](AGENTS.md#read-groups-units-and-comparisons).
 
 ## Evidence used to choose the model
 
@@ -80,7 +80,7 @@ factor registry, membership node or comparison object beyond a result row.
   in reverse. Replaying all 4,245 records also preserves the answers. In
   both merge orders, identical links converge, independent groups accumulate
   and conflicting units or sides fail without changing the first merge.
-- **Evolution.** A source that combines two grouping variables into one
+- **Evolvability.** A source that combines two grouping variables into one
   label may lose the information needed to recover each variable. Keeping
   factors separate lets a study add a new one without relabelling the old.
 - **Economy.** Revisit the design if the workload needs planned assignments
@@ -129,10 +129,10 @@ values established a shared flower or that the files had a known release
 order. These are guided examples with public data. The models may have
 encountered the source tables before.
 
-Agreement on identical inputs also misses a different failure. A shorter
-import used to erase a known group role, unit kind, repeat label, outcome
-and target version. The [proposal client](client/proposal.py) preserves
-omissions. The served tests run both input orders through stored writes
+Agreement on identical inputs can miss data loss on a partial replay.
+The [proposal tool](client/proposal.py) preserves a known group role,
+unit kind, repeat label, outcome and target version when a later import
+omits them. The served tests run both orders through stored writes
 and JSONL, then check the fields and the resolved mapping.
 
 In the larger archive replay, we reversed the rows within each batch and

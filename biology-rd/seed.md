@@ -17,11 +17,11 @@ the graph. The catalogue, audit and checklist paths are illustrative.
 | hypothesis_evidence | equal | compare accepts different-scales and says it contradicts equal |
 | hypothesis_decisions | equal | label follows compare |
 | invalid_groups, incomplete_comparisons, misplaced_observations | none | none in the seed |
-| study_groups | scale | none until the worked proposal |
-| group_observations | scale-a | none until the worked proposal |
-| study_units | optics/slides | none until the worked proposal |
-| unit_observations | unit key from study_units | none until the worked proposal |
-| observed_units, study_comparisons | scale | none until the worked proposal |
+| study_groups | scale | none in the seed |
+| group_observations | scale-a | none in the seed |
+| study_units | optics/slides | none in the seed |
+| unit_observations | unit key from study_units | none in the seed |
+| observed_units, study_comparisons | scale | none in the seed |
 | experiment_results | scale | caption and different-scales, neither classified |
 | artifact_by_uri | archive/calibration/v2/calibration.csv | revised, available October 6 |
 | uncorrected_observations | scale | cam-a and cam-b-v2 |
@@ -88,17 +88,21 @@ the graph. The catalogue, audit and checklist paths are illustrative.
 | revisions | none | none |
 | claim_revisions | caption | none |
 
-Camera B has a second export excluding the margin. The figure cites the
-standard. Both reviews reference items in that revision of the standard.
-The stock count sums events independently of experiment links. No count
-is recorded for atlas-lot. Its absence from inventory means unknown.
+The calibration CSVs describe one October 2 experiment. The revised
+camera B export excludes the five-pixel margin. It became available
+after all three reviews. The reference length difference fell from 25
+to 20 pixels. The atlas comparison on October 7 recorded equal lengths.
+Those readings cite field-log-v1 even after field-log-v2 was filed.
 
-The first camera B observation and its correction describe the same
-October 2 event. The second export became available after all three reviews.
-The atlas comparison on October 7 records equal lengths. Those readings
-cite field-log-v1 even after field-log-v2 was filed. The audit finding
-has no observation time or source availability date on record.
+The figure cites the standard. The reviews named check and compare have
+checklist answers for that revision. The audit finding has no recorded
+observation time or source availability date.
 
-The [group proposal](AGENTS.md#read-groups-units-and-comparisons) adds
-four memberships to two original readings of one slide. Its separate
-comparison row has two sides. The corrected reading stays unassigned.
+The stock count comes from movements. No count is recorded for atlas-lot.
+Its absence from inventory means the balance is unknown.
+
+The sample includes no study groups, identified study units, comparisons
+with recorded sides or computational runs. For an exercise, use the
+[study guide](AGENTS.md#read-groups-units-and-comparisons) to explain
+what additional information would establish whether two readings describe
+the same slide.

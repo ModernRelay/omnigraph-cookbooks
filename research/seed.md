@@ -18,26 +18,8 @@ for a resident page leaves the queue unchanged. A miss counts as a page
 fault. Bring the requested page in and, if necessary, evict the page
 that arrived first.
 
-Run this from `research/` with Python 3.
-
-```sh
-python3 - <<'PY'
-import csv
-from collections import deque
-
-for name in ("cycle", "mixed"):
-    with open(f"archive/{name}.csv") as source:
-        for row in csv.DictReader(source):
-            frames = deque(maxlen=int(row["frames"]))
-            faults = 0
-            for page in row["requests"].split():
-                if page not in frames:
-                    faults += 1
-                    frames.append(page)
-            assert faults == int(row["faults"])
-            print(name, row["frames"], "frames,", faults, "faults")
-PY
-```
+Use the page requests in each CSV row to recompute the fault count.
+Check it against the reported value before comparing the two rows.
 
 | Experiment | Row 2, three frames | Row 3, four frames | Change |
 |---|---|---|---|
@@ -54,12 +36,11 @@ PY
 | `hypothesis_decisions` for `fifo-capacity` | Alex chose four frames for the prototype after the first review. |
 | `uncited_findings` for `fifo-capacity` | Both mixed readings were available on May 3. No recorded claim cites either one. |
 
-The [worked proposal](AGENTS.md#propose-a-counterexample) adds a claim
-citing both mixed readings. It leaves the cycle claim intact. After the
-merge the uncited list is empty, but nobody has yet judged the new claim.
-After Riley's review, the hypothesis has three interpretations. Only the
-last one contradicts it. The optional follow-up decision adds a second
-decision without rewriting the first.
+For the [counterexample exercise](AGENTS.md#propose-a-counterexample),
+cite both mixed readings in a separate claim. The cycle claim and reviews
+should stay intact. On the proposal, the uncited list should be empty
+and the new claim should have no verdict. A later review or decision
+requires its own record.
 
 ## Other reads on a fresh load
 

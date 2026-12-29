@@ -17,7 +17,6 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import shlex
 import shutil
 import socket
 import ssl
@@ -1251,17 +1250,36 @@ def bio_proposal(env, actor, branch, *args, error=None):
 
 
 def check_report_revision(env, agent, writer):
-    """Exercise the guide's literal parameters without executing Markdown as shell code."""
+    """Replay the corrected export and hand a revised report to an independent reader."""
     branch = "report-update"
     run(env, "branch", "create", branch, *agent, "--json")
-    prefix = f"python3 client/proposal.py --target local-agent --graph bio --branch {branch} write "
-    for line in (BIOLOGY / "CLAUDE.md").read_text().splitlines():
-        if line.startswith(prefix):
-            name, flag, params = shlex.split(line.removeprefix(prefix))
-            assert flag == "--params"
-            bio_proposal(env, agent, branch, "write", name, "--params", params)
-            if name == "record_measurement":
-                assert not run(env, "branch", "diff", branch, *writer, "--json")["changes"]
+
+    def propose(name, **params):
+        bio_proposal(env, agent, branch, "write", name, "--params", json.dumps(params))
+
+    # The incoming CSV has no graph IDs or dates. Replay must recover the
+    # assigned IDs and preserve dates supplied by the original import.
+    propose("record_artifact", uri="archive/calibration/v2/calibration.csv")
+    propose("correct_observation", experiment="scale", previous="cam-b", artifact="revised",
+            locator="row=3", finding="The corrected line spans 120 pixels on camera B.",
+            reason="The first export included a five-pixel margin.")
+    propose("record_measurement", observation="cam-b-v2", quantity="reference length", value=120, unit="px")
+    assert not run(env, "branch", "diff", branch, *writer, "--json")["changes"]
+
+    propose("revise_claim", slug="scale-v2", previous="different-scales", observation="cam-a",
+            statement="The reference lengths differ by 20 pixels in the calibration pair and match in the atlas pair.",
+            reason="Use the corrected export and limit the conclusion to the images compared.")
+    for observation in ("cam-b-v2", "atlas-a", "atlas-b"):
+        propose("cite_observation", claim="scale-v2", observation=observation)
+    propose("record_document", slug="atlas-notes-v2", uri="notebook/atlas/release/v2",
+            project="protein-atlas", author="lee", title="Atlas release notes", authored_at="2026-10-08T09:00:00Z",
+            body="Use separate scales for the calibration pair. The atlas pair has matching scales. Check the missing catalogue label.")
+    propose("link_amendment", slug="atlas-notes-v2", previous="atlas-notes",
+            reason="Distinguish the calibration pair from the atlas pair.")
+    for experiment in ("scale", "atlas-image", "catalog-check"):
+        propose("link_document_experiment", document="atlas-notes-v2", experiment=experiment)
+    for reported in ("scale-v2", "missing-label"):
+        propose("link_reports_claim", document="atlas-notes-v2", claim=reported)
 
     # Hand over the branch and original report ID. Discover the revised
     # document, the changed claim and its evidence without the writer's IDs.
@@ -1963,12 +1981,7 @@ def check_site(folder):
     return site
 
 
-# The sections of a cookbook README. It reads as the landing page of Omnigraph for one
-# use case: the record its people and agents share and the agent workflows around it,
-# opened from the cookbook's own positioning. It makes sense
-# without the sample data, which has its own section, and omnigraph.dev draws its
-# use-case page from the same sections (see "Writing a cookbook README" in AGENTS.md).
-# Commands belong in the cookbook's AGENTS.md.
+# The website and cookbook README share these sections (see AGENTS.md).
 README_SECTIONS = ("The data model", "Branching and merging", "Agents and workflows",
                    "Data sources", "Questions you can ask", "Sample data", "Run it")
 QUESTIONS = range(3, 6)   # how many questions a cookbook features
@@ -2095,7 +2108,7 @@ def check_readme(folder, site, queries):
     assert any(label == "text" and len(body) == 1 and body[0].startswith(head) and body[0].endswith(tail)
                and len(body[0]) > len(head) + len(tail) for label, body in fences(sections["Run it"]["text"])), \
         f"{where}: ## Run it must give the onboarding prompt in a text block: {prompt('<name>', folder)}"
-    # The commands live in the agent guide: each stored query it or the README runs exists, with the verb that fits.
+    # Check any operation mentioned with a CLI verb, including inline guidance.
     # AGENTS.md is a link to CLAUDE.md, which a checkout without symlinks does not follow.
     guide = (ROOT / folder / "CLAUDE.md").read_text()
     for source, text in ((where, (ROOT / folder / "README.md").read_text()), (f"{folder}/CLAUDE.md", guide)):
@@ -2104,7 +2117,7 @@ def check_readme(folder, site, queries):
             assert queries[name] == (verb == "mutate"), \
                 f"{source}: {name} {'writes' if queries[name] else 'reads'}, so `omnigraph {verb} {name}` cannot run it"
     assert any(verb == "mutate" for verb, _ in INVOCATION.findall(guide)), \
-        f"{folder}/CLAUDE.md: must run at least one stored mutation; a cookbook is written to, not only read"
+        f"{folder}/CLAUDE.md: show how to use a stored mutation for a real change"
     # Where mr-ops has a use case for the cookbook: a need met or a capability used
     # points at the heading that shows it. Where it has none, all three are left out.
     use_case = site.get("use_case")

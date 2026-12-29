@@ -1,9 +1,9 @@
 # Omnigraph Cookbooks
 
-Each cookbook sets Omnigraph up for one kind of work: a record that the people
-and agents doing that work share, and the agent workflows around it.
-You get the data model for the field, the questions the record answers, the
-workflows agents run and sample data to try them on.
+Each cookbook sets up a record that people and AI agents share for one kind
+of work. It includes a data model, queries, permissions and sample data.
+The guide suggests tasks to delegate, what to check and when a person
+needs to decide.
 
 | Cookbook | What it keeps | A question it answers |
 |---|---|---|
@@ -18,31 +18,26 @@ workflows agents run and sample data to try them on.
 | [Personal health record](health-record/) | One person's lab results, readings, targets, hypotheses, medication and vaccine doses, with "off target", "overdue" and "incomplete" worked out on every read. | Which results are outside my own targets? |
 | [Code graph](code-graph/) | A repository's definitions and the references between them, resolved by the TypeScript compiler, with one graph state per commit for reviewing pull requests. | Who calls this function? |
 | [Agent operations](agent-ops/) | A control plane for production agents: each run with its prompt revision, trace, outputs and judgments, so you can see whether a prompt change helped. | Did the last change to its instructions make a workflow better? |
-| [Biology R&D](biology-rd/) | Experiments, materials, findings and decisions in a shared lab record. Scientists can review an agent’s proposed claims against the original sources. | Which projects used this finding in a report? |
+| [Biology R&D](biology-rd/) | A biology R&D system of record for scientists and AI agents. Maintain a registry, track inventory, document experiments and run computational analyses. | Which projects used this finding in a report? |
 | [Research](research/) | A shared record of hypotheses, experiments, findings and reviews. Researchers and agents can check a conclusion against results from every recorded test. | Which results from testing this hypothesis are still uncited? |
 
-Each cookbook's README is the page for its use case: the data model, how
-changes are reviewed, the workflows, the tools it takes data from and the
-questions you can ask.
-
-> If you are an agent: [AGENTS.md](AGENTS.md) has the rules for working in
-> this repository, and each cookbook's `AGENTS.md` has its commands.
+> Agents working in this repository should read [AGENTS.md](AGENTS.md)
+> and the selected cookbook’s `AGENTS.md` before making changes.
 
 ## What is in a cookbook
 
-- **A data model.** The types and links of the field in one file, `schema.pg`.
-  It is a starting point: drop what you do not track and add what you do.
+- **A data model.** Each `schema.pg` defines the records, links and
+  constraints for the work.
 - **Stored queries.** The questions the record answers and the changes people
   and agents make to it, each with a name.
-- **Agent workflows.** What agents bring into the record, what they keep
-  consistent in it, and whom they tell when something needs a person.
-- **Review on branches.** An agent makes its changes on a branch, and a person
-  reads the difference and merges it. company-brain, hardware-program,
-  health-record, agent-ops, code-graph and biology-rd enforce this: an agent there cannot write the
-  main record or merge. In the others it is how the workflows are written, and nothing
-  enforces it.
-- **Sample data.** A made-up case, described in `seed.md`, that every featured
-  question returns an answer on.
+- **Agent workflows.** Assignments to try with your own agent, the
+  sources it needs and the results to check.
+- **Review on branches.** An agent proposes changes on a branch. A person
+  reviews and merges them. Where a cookbook provides a dedicated
+  [agent role](AGENTS.md#operational-rules), that role can write only on
+  unprotected branches and cannot merge. Elsewhere, review is a team practice.
+- **Sample data.** Each `seed.md` explains the example and the answers to
+  expect on a fresh graph.
 
 ## Try one
 
@@ -70,7 +65,7 @@ For a graph made with an earlier release, see
 
 ## Contributing
 
-[AGENTS.md](AGENTS.md) says how to change a cookbook, how to write its README
-and what `python3 scripts/check-cookbooks.py` checks.
-[omnigraph.dev/use-cases](https://www.omnigraph.dev/use-cases) is built from
-this repository, so a merged change shows up there.
+[AGENTS.md](AGENTS.md) explains how to choose a cookbook’s scope, write
+its README and agent instructions, and verify its promises. The
+[use case directory](https://www.omnigraph.dev/use-cases) draws its
+content from this collection.
