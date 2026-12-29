@@ -1,4 +1,4 @@
-# Omnigraph ontology evaluations — implementation handoff
+# Evaluating an ontology
 
 ## Start here
 
@@ -7,14 +7,12 @@ agents need it to do. Start with Omnigraph as the execution backend. The
 evaluation contract should make sense independently of a particular graph
 language, domain, or candidate design.
 
-The user's central question is whether independent agents and models given
-the same information will write it the same way, understand each other's
-writes and leave a coherent record when their work is combined. Treat this
-as a first-class property called **consistency**. Multi-agent convergence
-is one way to measure it.
+**Consistency** asks whether independent people, agents and models given
+equivalent information can record it compatibly, interpret each other’s
+writes and combine their work without changing the meaning.
 
-Your assignment is to challenge the framework below, implement a small
-working comparison, run it and use its failures to refine the design.
+When evaluating a design, compare alternatives on the same workload.
+Use the failures to refine the design and challenge the framework itself.
 Preserve a reproducible counterexample for each recommendation. A useful
 outcome can be a tie or a result that overturns our current preference.
 
@@ -221,16 +219,11 @@ and exclude provably equivalent mutations with a reason.
 
 ## Implementation sequence and acceptance criteria
 
-1. **Orient.** Start with [Biology R&D](../biology-rd/) in
-   ModernRelay/omnigraph-cookbooks. Verify the current branch and
-   instructions. Read AGENTS.md, relevant cookbook guides, the pinned CLI's
-   Omnigraph skill and its references, especially schema design. Inspect
-   .omnigraph-version, docs/local-setup.md, scripts/check-cookbooks.py,
-   its qualify and journey functions and check_archive_identity. Preserve
-   the existing cookbook qualification flow. Reuse its isolated environments
-   and fixture conventions. Decide whether the long-lived runner belongs
-   with the engine or the cookbooks before adding permanent infrastructure.
-   A standalone evaluation contract does not require a new service.
+1. **Orient.** Start with the [cookbook guide](../AGENTS.md) and the
+   relevant domain model. Read the installed Omnigraph skill, especially
+   the schema design reference. Reuse the [checker’s](../scripts/check-cookbooks.py)
+   isolated environments and fixtures. For a composition example, compare
+   [Research](../research/) with [Biology R&D](../biology-rd/).
 2. **Build a thin deterministic comparison.** Start with the ownership case
    above and a second unrelated workload such as work-item assignment.
    Compare at least two actual encodings on the same facts and questions.
@@ -264,11 +257,8 @@ Keep the test data, runner and domain adapters small enough to review.
 
 ## Prior evidence and its limits
 
-The work began with a lab notebook cookbook and a comparison to existing
-lab tools. Its useful general lesson is that interfaces can be rebuilt over
-a shared graph, while ambiguous identity and lost evidence are expensive to
-repair. Keep general knowledge separate from specialized domain records.
-The following are development cases, not universal results.
+These experiments tested specific choices in the research and lab models.
+They illustrate possible failures. Their results apply to the cases tested.
 
 | Experiment | Observed | What remains unproven |
 |---|---|---|
@@ -281,23 +271,17 @@ The other cases included six myoglobin revisions, 36 atlas notebook paths,
 publication metadata for a replication and a correction that the publisher
 later disavowed. These were inventory and targeted checks. Synthetic reviews
 and reassignment tested missing cases. Do not claim full end-to-end replay.
-Earlier packages include a 16-pair test specification, not 16 scored passes.
 
-Sources and baseline
-- [Research snapshot](https://github.com/ModernRelay/omnigraph-cookbooks/tree/821468a)
-  and [PR 67](https://github.com/ModernRelay/omnigraph-cookbooks/pull/67)
+### Sources
+
+- [Study design comparisons](../biology-rd/study-design.md) and
+  [public studies and notebooks](../biology-rd/study-design.md#published-data-and-notebooks)
 - [Levy notebooks](https://github.com/dattalab/spontaneous-behavior-reflects-individuality-not-estrous/tree/3579dcbb267f871b7d2dc50f112d4e129eb389cd)
   and [data](https://doi.org/10.5281/zenodo.7622958)
 - [Versioned archive example](https://zenodo.org/records/7992926)
   and [publisher notice](https://www.nature.com/articles/s43587-023-00543-6)
 
-The optional portable handoff contains Discovery-benchmark.zip (start with
-README.md, EVALUATION.md and pairs.tsv), Release-audit.zip (release identity
-tests) and Discovery.zip (notebooks, data, replay instructions and attribution).
-Extract them into separate directories. Read the included licenses and review
-code before execution. No package is required to start the general evaluator.
-
-## Questions for the next agent
+## Questions for review
 
 - Which distinctions are semantic, which need canonical storage and which
   should remain free implementation choices?

@@ -18,8 +18,8 @@ reasoning together across studies.
 - **Corrections.** Follow an earlier value to the claims that cite it
   and the decisions that followed. Check the replacement separately.
 
-> If you are an agent, read [AGENTS.md](AGENTS.md) for the worked example,
-> commands, permissions and review procedure.
+> If you are an agent, read [AGENTS.md](AGENTS.md) for the evidence rules,
+> sample tasks, permissions and review procedure.
 
 ## The data model
 
@@ -53,9 +53,9 @@ anyone cites it. Each claim needs at least one finding, and a claim can
 draw on several experiments. A reviewer can assess the claim without
 taking a position on a broader hypothesis.
 
-For lab work, [Biology R&D](../biology-rd/) includes these definitions
-and queries alongside samples, sequences, instruments and project reports.
-Choose that bundle if you need those links in the same graph.
+For lab work, [Biology R&D](../biology-rd/) includes this research model
+and its queries. Choose it when you also need a biological registry,
+sample inventory, lab notebooks or a record of computational runs.
 
 ## Branching and merging
 
@@ -139,7 +139,7 @@ requests with three frames and then with four, starting empty both times.
 
 Give an agent the [two traces](archive/) and the graph. Ask whether the
 team should keep its default and which part of the first review still
-holds. The [worked example](AGENTS.md#check-the-evidence) runs offline.
+holds. You can [check the evidence](AGENTS.md#check-the-evidence) offline.
 
 | Question | Answer on a fresh graph |
 |---|---|
@@ -162,5 +162,5 @@ Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with th
 ```
 
 For a shared graph, follow [local setup](../docs/local-setup.md) with
-folder `research` and Graph ID `research`. [AGENTS.md](AGENTS.md) has the
-commands for the questions and the review workflow.
+folder `research` and graph ID `research`. [AGENTS.md](AGENTS.md) explains
+how to check the evidence, propose a claim and record a review.
