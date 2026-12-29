@@ -1,0 +1,17 @@
+{"type":"Project","data":{"slug":"image-survey","title":"Published calibration studies"}}
+{"type":"Publication","data":{"slug":"survey-a","url":"https://example.org/survey-a","captured":"2026-10-01T00:00:00Z","title":"Comparing image scales","outcome":"Pending","evidence_sections":1,"limitation_notes":1}}
+{"type":"Publication","data":{"slug":"survey-b","url":"https://example.org/survey-b","captured":"2026-10-01T00:00:00Z","title":"Reporting image widths","evidence_sections":1,"limitation_notes":1}}
+{"edge":"CollectedIn","from":"survey-a","to":"image-survey"}
+{"edge":"CollectedIn","from":"survey-b","to":"image-survey"}
+{"type":"Reference","data":{"slug":"a-1","title":"Image calibration"}}
+{"type":"Reference","data":{"slug":"a-2"}}
+{"type":"Reference","data":{"slug":"a-3","title":"Image calibration"}}
+{"type":"Reference","data":{"slug":"b-1","title":"Image calibration"}}
+{"type":"Reference","data":{"slug":"b-2"}}
+{"type":"Reference","data":{"slug":"b-3","title":"Image calibration"}}
+{"edge":"ListedIn","from":"a-1","to":"survey-a","data":{"position":1}}
+{"edge":"ListedIn","from":"a-2","to":"survey-a","data":{"position":2}}
+{"edge":"ListedIn","from":"a-3","to":"survey-a","data":{"position":3}}
+{"edge":"ListedIn","from":"b-1","to":"survey-b","data":{"position":1}}
+{"edge":"ListedIn","from":"b-2","to":"survey-b","data":{"position":2}}
+{"edge":"ListedIn","from":"b-3","to":"survey-b","data":{"position":3}}

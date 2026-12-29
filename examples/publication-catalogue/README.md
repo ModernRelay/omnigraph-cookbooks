@@ -1,47 +1,32 @@
-# Inspect a saved publication catalogue
+# Compare publication bibliographies
 
-This example describes the page layout of
-[Genome Gazing](https://conjectures.claude.com/genome-gazing). It adds
-publication snapshots and numbered references to the Project type in
-[Biology R&D](../../biology-rd/). The default cookbook neither installs
-these types nor loads these queries.
+This optional extension links a project in [Biology R&D](../../biology-rd/)
+to dated snapshots of publications. Use it to see which reports cite the
+same title and to check each occurrence against the numbered bibliography.
 
-## Try it offline
+## Try the sample
 
-Use the [repository's CLI release](../../docs/local-setup.md#before-you-start).
-Set `ARCHIVE` to a directory containing `index.html` and a saved
-`pages/ID.html` for each linked page. Set `CAPTURED` to the capture time
-including the UTC offset. The converter makes no network requests.
+1. Use the [released CLI](../../docs/local-setup.md#before-you-start) with
+   a disposable graph. In a temporary file, concatenate the [lab schema](../../biology-rd/schema.pg)
+   and [catalogue extension](schema.pg) in that order. Initialize the graph
+   with the combined schema.
+2. Append [the fictional sample](seed.jsonl) once on a fresh branch. Run
+   [the catalogue queries](catalogue.gq) against that branch.
+3. For project `image-survey`, `publications` returns two reports. Only
+   `survey-a` has a publisher outcome. Leave the other outcome unknown.
+4. For `survey-a`, `publication_references` preserves all three positions.
+   The middle entry has no known title. For the project, `title_counts`
+   counts two distinct publication URLs for “Image calibration”.
+   `citing_publications` finds four occurrences, positions 1 and 3 in
+   each report.
 
-Run from this directory. Use a fresh scratch graph for the example.
+## Bring another catalogue
 
-```sh
-(
-  set -e
-  work=$(mktemp -d)
-  export OMNIGRAPH_HOME="$work/operator"
-  graph="$work/catalogue.omni"
-  cat ../../biology-rd/schema.pg schema.pg > "$work/schema.pg"
-  omnigraph lint --schema "$work/schema.pg" --query catalogue.gq
-  omnigraph init --schema "$work/schema.pg" "$graph"
-  python3 conjectures.py "$ARCHIVE" --captured "$CAPTURED" > "$work/batch.jsonl"
-  omnigraph load --target "$graph" --data "$work/batch.jsonl" --mode append
-  params=$(python3 -c 'import json,sys; print(json.dumps({"project":json.loads(sys.stdin.readline())["data"]["slug"]}))' < "$work/batch.jsonl")
-  omnigraph query publications --target "$graph" --query catalogue.gq --params "$params"
-  omnigraph query title_counts --target "$graph" --query catalogue.gq --params "$params"
-  printf 'Scratch graph at %s\n' "$graph"
-)
-```
+For a source such as [Genome Gazing](https://conjectures.claude.com/genome-gazing),
+keep the canonical URL and capture time together. A new capture gets a
+new publication ID. Record only the outcome the publisher gives. Counts
+of evidence sections and limitation notes describe the page structure.
 
-Each capture has its own project. Compare by URL across captures.
-Use `publication_references` with a publication ID for the numbered list.
-Use `citing_publications` with a project ID and title for every occurrence.
-Title counts use distinct publication URLs.
-
-## Limits
-
-The first outcome paragraph is a publisher label. Absence means unknown.
-Evidence and limitation counts describe page structure. Only curly-quoted
-reference titles are extracted. Check the numbered original for missing or
-ambiguous titles. Shared text does not establish work identity. The import
-creates no lab observations, claims or reviews.
+Keep each reference in its original position. A title match is a lead
+for a reader to check. It establishes neither identity nor independent
+support for a lab finding. The extension creates no lab claims or reviews.

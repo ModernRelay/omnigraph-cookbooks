@@ -2,9 +2,9 @@
   "order": 12,
   "name": "Biology R&D",
   "category": "Research",
-  "blurb": "Experiments, materials, findings and decisions in a shared lab record. Scientists can review an agent’s proposed claims against the original sources.",
-  "about": "Omnigraph gives biology teams a shared research record for comparing experiments and reviewing conclusions with AI agents. An agent can propose a report with each claim linked to the notebook entry or data row behind it. Scientists can check the sources, record where they disagree and see which decisions to revisit when a result changes.",
-  "sample": "Two projects test the same hypothesis. An export changes, and a later notebook entry contains results that neither report cites.",
+  "blurb": "A biology R&D system of record for scientists and AI agents. Maintain a registry, track inventory, document experiments and run computational analyses.",
+  "about": "Omnigraph gives biology labs a system of record for research with AI agents. Scientists use it to plan studies, maintain a biological registry, manage sample inventory and keep lab notebooks. An agent can find the samples and data behind an earlier experiment, run a new analysis in the lab’s computing environment and propose an update with the code and results. A scientist reviews the changes before they enter the shared record.",
+  "sample": "Two imaging projects share a calibration result. Trace a protein to its lot, check stock and compare the original and corrected measurements.",
   "questions": [
     {"q": "Which projects used this finding in a report?", "query": "reported_claims", "params": {"observation": "cam-b"}},
     {"q": "Which claims cite this observation?", "query": "affected_claims", "params": {"observation": "cam-b"}},
@@ -12,11 +12,14 @@
     {"q": "Which decisions are linked to this observation through a review?", "query": "affected_decisions", "params": {"observation": "cam-b"}},
     {"q": "Where are the lots with recorded stock changes and how much remains?", "query": "inventory"}
   ],
-  "search": {"title": "Biology R&D records for scientists and AI agents", "keywords": ["knowledge graph"], "heading": "A research record for scientists working with AI agents"},
-  "use_case": "usecase:research-substrate",
+  "search": {"title": "Biology R&D system of record for scientists and AI agents", "keywords": ["knowledge graph"], "heading": "A system of record for scientists working with AI agents"},
+  "use_case": "usecase:biology-rd",
   "needs": [],
   "capabilities": [
     {"capability": "cap:branch-per-agent", "shown_in": "Branching and merging"},
-    {"capability": "cap:three-way-merge", "shown_in": "Branching and merging"}
+    {"capability": "cap:three-way-merge", "shown_in": "Branching and merging"},
+    {"capability": "cap:commit-provenance", "shown_in": "Branching and merging"},
+    {"capability": "cap:time-travel", "shown_in": "Branching and merging"},
+    {"capability": "cap:typed-schema", "shown_in": "The data model"}
   ]
 }

@@ -165,6 +165,7 @@ node Reading {
     unit: String
     comparator: enum(lt, le, gt, ge)?
     standard_uncertainty: F64?
+    @range(standard_uncertainty, 0.0..)
     @check(quantity, ".+")
     @check(unit, ".+")
 }

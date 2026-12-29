@@ -91,7 +91,8 @@ query record_sample($slug: String, $unit: String, $material: String, $container:
 }
 
 query record_stock_event($slug: String, $delta: I64, $reason: String, $occurred: DateTime, $sample: String, $person: String)
-    @description("Log a signed change in the lot unit with a reason and occurrence time.") {
+    @description("Log a signed change in the lot unit with a reason and occurrence time.")
+    @instruction("A writer confirms the physical count, checks stock_events for a fresh ID and totals stock_history in whole units. Pin the write to the reviewed main commit. A proposal reserves nothing.") {
     insert StockEvent { slug: $slug, delta: $delta, reason: $reason, occurred: $occurred }
     insert ChangesStock { from: $slug, to: $sample }
     insert HandledBy { from: $slug, to: $person }
@@ -99,7 +100,8 @@ query record_stock_event($slug: String, $delta: I64, $reason: String, $occurred:
 
 query record_transfer($debit: String, $credit: String, $source: String, $destination: String,
                       $outgoing: I64, $incoming: I64, $reason: String, $occurred: DateTime, $person: String)
-    @description("Post both movements and their link together. Use transfer.py to validate lots and derive opposite deltas.") {
+    @description("Record both sides of a confirmed transfer together. The writer must verify lot compatibility, quantities and balances.")
+    @instruction("On one main commit check transfer_destinations, both stock_history results and two unused IDs in stock_events. Derive opposite deltas from one positive count. Reject insufficient stock or overflow. Use --if-commit and verify stock_transfers before any retry.") {
     insert StockEvent { slug: $debit, delta: $outgoing, reason: $reason, occurred: $occurred }
     insert ChangesStock { from: $debit, to: $source }
     insert HandledBy { from: $debit, to: $person }

@@ -15,7 +15,7 @@ none of those questions. Preserve the finding and its source once.
 A technical repeat label describes one observation. The role of a control
 describes a group in the design. A reference side describes a group's use
 in one comparison. Each can change without changing the other two.
-See the [worked example](AGENTS.md#read-groups-units-and-comparisons).
+See the [group and unit guidance](AGENTS.md#read-groups-units-and-comparisons).
 
 ## Evidence used to choose the model
 
@@ -80,7 +80,7 @@ factor registry, membership node or comparison object beyond a result row.
   in reverse. Replaying all 4,245 records also preserves the answers. In
   both merge orders, identical links converge, independent groups accumulate
   and conflicting units or sides fail without changing the first merge.
-- **Evolution.** A source that combines two grouping variables into one
+- **Evolvability.** A source that combines two grouping variables into one
   label may lose the information needed to recover each variable. Keeping
   factors separate lets a study add a new one without relabelling the old.
 - **Economy.** Revisit the design if the workload needs planned assignments
@@ -129,17 +129,12 @@ values established a shared flower or that the files had a known release
 order. These are guided examples with public data. The models may have
 encountered the source tables before.
 
-Agreement on identical inputs also misses a different failure. A shorter
-import used to erase a known group role, unit kind, repeat label, outcome
-and target version. The [proposal client](client/proposal.py) preserves
-omissions. The served tests run both input orders through stored writes
-and JSONL, then check the fields and the resolved mapping.
-
-In the larger archive replay, we reversed the rows within each batch and
-omitted 2,988 previously populated values. A raw merge kept the same row
-count while clearing 2,978 target versions, nine labels and one length.
-The proposal check refused that branch. With the additive import, the
-export matched the baseline down to every field and ID.
+Agreement on identical inputs can miss data loss on a partial replay.
+In the archive test we reversed the rows and omitted 2,988 previously
+populated values. Merging the shorter records kept the same row count
+while clearing 2,978 target versions, nine labels and one length.
+Compare the [proposal](AGENTS.md#prepare-the-change) with the original
+fields. Reject the change if any known value disappears.
 
 ## Why key the finding and correction links?
 
@@ -172,21 +167,19 @@ successful merges** and one corrected observation, reading, lot link
 and claim revision. Counting final rows alone would also pass if the
 second merge failed. It checks the preview and the actual receipt.
 
-The [proposal client](client/proposal.py) reuses an assigned artifact
-ID or defaults to the immutable URI. A new finding uses the experiment,
-artifact and source slot. Two equal values at different locations still
-represent two findings. A revision link uses the two claim IDs. Putting
-the reason into the key would expose free text in identifiers. The
-client instead refuses a changed reason on replay. Different reasons on
-sibling branches under one ID conflict. Distinct proposals can revise
-the same claim and both survive.
+Resolve the immutable file URI and source slot using the
+[identity rules](AGENTS.md#identity-and-replay). Equal values at different
+locations can describe different findings. A revision link uses the two
+claim IDs. Different reasons on sibling branches under one ID conflict.
+On a single branch, a replay under the same key can replace a reason.
+Use separate IDs for competing proposals.
 
-The same two-order check applies to a new review racing with a change
-to citations or sequence annotations. The proposal check refuses the
-second change when it would extend the scope of an assessment. Exact
-replays remain valid. These are deterministic software tests with fixed
-inputs. They do not measure how often a model will choose the right
-source slot, identify a correction or agree on its interpretation.
+A new review on one branch can coincide with a change to citations or
+annotations on the other. A successful merge preview alone cannot
+establish what the reviewer saw. Compare both histories with the
+[reviewed evidence](AGENTS.md#review-before-merging). The tests use
+fixed inputs. They do not measure how often a model will choose the
+right source slot or recognize a correction.
 
 ## Why a reading is optional
 
