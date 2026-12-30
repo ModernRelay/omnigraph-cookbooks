@@ -1,9 +1,15 @@
 # Omnigraph Cookbooks
 
-Each cookbook sets up a record that people and AI agents share for one kind
-of work. It includes a data model, queries, permissions and sample data.
-The guide suggests tasks to delegate, what to check and when a person
-needs to decide.
+Each cookbook shows how people and AI agents can do a particular job
+together in Omnigraph. Load the sample, give an agent an assignment and
+check what the next person or agent can do with the result.
+
+Omnigraph can **index evidence** across tools, **keep records in sync**
+with another system or **hold the primary record** that people and agents
+update directly. A team can do all three at once. Engineers can connect
+changes to deployments, synchronize membership from a team directory
+and manage the backlog in Omnigraph. Each cookbook explains what it
+supplies and which connections you need to build.
 
 | Cookbook | What it keeps | A question it answers |
 |---|---|---|
@@ -33,10 +39,10 @@ needs to decide.
   and agents make to it, each with a name.
 - **Agent workflows.** Assignments to try with your own agent, the
   sources it needs and the results to check.
-- **Review on branches.** An agent proposes changes on a branch. A person
-  reviews and merges them. Where a cookbook provides a dedicated
-  [agent role](AGENTS.md#operational-rules), that role can write only on
-  unprotected branches and cannot merge. Elsewhere, review is a team practice.
+- **Review on branches.** An agent can propose a change for a person to
+  review. Where provided, the [`act-agent` role](AGENTS.md#operational-rules)
+  can write only on unprotected branches and cannot merge. Check each
+  cookbook’s policy for other roles and where review relies on team practice.
 - **Sample data.** Each `seed.md` explains the example and the answers to
   expect on a fresh graph.
 

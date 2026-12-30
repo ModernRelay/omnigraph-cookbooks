@@ -1,25 +1,24 @@
-# Venture firm: deals and theses held against the evidence
+# Venture firm
 
-An operating system for a venture firm, where every deal and thesis is held
-against the evidence for and against it, so you go into investment committee
-knowing what contradicts the deal. Deals, portfolio companies, people, meetings
-and theses are linked, and every decision traces back to the beliefs it rested
-on. Agents prepare briefs, capture calls and propose lessons, and a partner
-reviews what they write.
+A venture firm can use Omnigraph to prepare for investment committee,
+track commitments to founders and revisit the assumptions behind an
+investment. Agents can connect call notes to deals, find a colleague
+who knows a founder and flag evidence that challenges a thesis. Partners
+decide how that evidence changes the investment case.
 
-A firm's pipeline sits in a CRM, with memos, call notes, chat and portfolio
-models in other tools. Nobody can say which belief a decision rested on, or
-which news has since weakened it. This cookbook sets Omnigraph up as the one
-place the firm's deals, beliefs and evidence are held.
+A CRM can tell the team who met a founder. Preparing for a decision also
+requires the assumptions in the last memo and the evidence gathered
+since then. Keep the deal, the firm’s reasoning and the sources together
+so the next person can review the case.
 
-- **A path to the founder.** See who on the team knows someone who knows them.
-- **Evidence moves beliefs.** A signal is linked to the assumption or thesis it
-  supports or contradicts, so a weakened thesis is a query, not a memory.
-- **Review before it counts.** An agent's tentative lesson or note waits on a
-  branch for a partner to merge.
+- **Source a deal.** Find a path to the founder through the team’s
+  recorded relationships.
+- **Prepare a brief.** Trace a contrary signal to the assumption it
+  challenges and the deals that depend on it.
+- **Review the portfolio.** Bring recent updates and open commitments to
+  a board meeting. An agent can propose a lesson for a partner to review.
 
-> If you are an agent: the commands, roles and workflows are in
-> [AGENTS.md](AGENTS.md). Read that file before running anything.
+> Agents should read [AGENTS.md](AGENTS.md) before proposing changes.
 
 ## The data model
 
@@ -74,28 +73,29 @@ graph LR
   rests on, the questions it still depends on and the person who made it.
 - **Promises are not decisions.** An intro, a follow-up or "flag at the next
   board" is a commitment with an owner and a due date.
-- **Files stay with the record.** An artifact can hold the deck or recording
-  itself, which is why a firm can retire its drive for this content. The sample
-  data holds none.
+- **Source files.** An artifact can hold a deck or recording. The sample
+  includes no files. Check permissions and retention requirements before
+  moving content out of the firm’s drive.
 - **Yours to change.** The model is one file, [`schema.pg`](schema.pg), with 17
   node types and 67 edge types. Add what your firm tracks.
 
 ## Branching and merging
 
-A change is made on a branch, which is a version of the whole record. The
-baseline moves only when a partner merges the branch.
+Have agents propose changes on branches. A partner compares each proposal
+with the source material and decides what to merge.
 
 - **Tentative lessons.** An agent that spots a recurring pattern drafts a
   lesson on a branch. A partner reads the branch diff and merges it or deletes
   it.
 - **One branch per call.** An agent that captures a call writes the meeting,
-  transcript, signals and commitments on one branch, so a partial capture never
-  reaches the baseline.
+  transcript, signals and commitments on one branch. Check for omissions
+  before merging.
 - **Debate branches.** Bull, bear and neutral agents write their cases on a
   shared branch before an IC, and the partner compares them.
-- **Counterfactuals.** A decision sits at a commit. Branch from it, change one
-  assumption and run the pre-IC brief again to see what the firm would have
-  concluded.
+- **Revisit an assumption.** Branch from the revision used for the
+  decision, change one assumption and rerun the brief. Compare the
+  evidence shown to the committee. The committee decides whether that
+  difference changes its view.
 
 Nothing here enforces that review. The access policy gives writers (`act-admin`
 and `act-writer`) write and merge on every branch, `main` included, and gives
@@ -118,20 +118,18 @@ prepare briefs. Partners decide.
 | Maintain | Source review | When a source is rated low, lists the signals that came from its articles | `sources_by_reliability`, `source_downstream_signals` |
 | Maintain | Bull and bear cases | Writes a bull, a bear and a neutral memo on a deal, each citing the signals it relies on | `add_insight_with_stance`, `link_insight_relies_on_signal`, `link_insight_about_deal`, `debate_stances` |
 | Maintain | Learning sweep | Finds patterns that recur across decisions and proposes a lesson where no active lesson covers them | `patterns_all`, `pattern_decisions`, `lessons_active`, `add_lesson` |
-| Act | Pre-IC brief | Before an IC on the calendar, sends the partners the thesis, the contradicting evidence, the open questions and what is still owed | `pre_ic_brief_thesis`, `pre_ic_brief_evidence`, `pre_ic_brief_questions`, `ic_prep_open_commitments` |
-| Act | Board prep | Before a board meeting, sends the lead partner a portfolio company's recent signals, open questions and commitments | `board_prep_pack`, `board_prep_open_questions`, `board_prep_commitments`, `board_meetings_for_organization` |
+| Act | Pre-IC brief | Before an IC on the calendar, drafts for the partners the thesis, the contradicting evidence, the open questions and what is still owed | `pre_ic_brief_thesis`, `pre_ic_brief_evidence`, `pre_ic_brief_questions`, `ic_prep_open_commitments` |
+| Act | Board prep | Before a board meeting, prepares for the lead partner a portfolio company's recent signals, open questions and commitments | `board_prep_pack`, `board_prep_open_questions`, `board_prep_commitments`, `board_meetings_for_organization` |
 | Act | Founder call brief | Before a founder call, gives the partner the founder's profile, the firm's closest path to them and past conversations | `person_insights`, `intro_path_to_founder`, `direct_team_knowers`, `meetings_with_deal` |
 | Act | Commitment reminders | Reminds each owner of the commitments that are open, with what they were for | `commitments_open`, `person_open_commitments` |
 
-Every workflow has the same parts:
-
-1. Something starts it: a call ends, a signal arrives, a meeting comes up on
-   the calendar or a quarter closes.
-2. The agent reads the state it needs through stored queries.
-3. It acts. It writes to the record on its own branch, or it tells someone
-   outside the record: a message, a brief, a reminder.
-4. A person decides. A partner reviews the branch and merges it, or acts on
-   what they were told.
+To prepare for investment committee, give an agent a deal ID and the
+date of the meeting. Have it compare `pre_ic_brief_thesis` with
+`pre_ic_brief_evidence`. For each conflicting signal, identify the
+assumption at stake, the source and the question a partner should ask.
+An empty list can also mean the deal has no linked thesis. Check the
+links before drawing a conclusion. The partner decides whether to
+revise the investment case and who should receive the brief.
 
 - **Agents should not write `main`.** The policy allows it for writers, so
   point agents at a branch and keep merging with partners.
@@ -149,8 +147,9 @@ Every workflow has the same parts:
 
 ## Data sources
 
-The record connects the firm's tools. Each tool stays the authority for its own
-data.
+A firm can keep its CRM for contacts and deal stages while agents
+record thesis reviews and lessons directly in Omnigraph. Identify who
+maintains each field before importing another copy.
 
 | Source | Examples | Feeds |
 |---|---|---|
@@ -163,9 +162,9 @@ data.
 | Expert networks and news | Tegus, TechCrunch | `Organization`, `Artifact`, `Signal` |
 | Portfolio modelling and outreach | Tactyc, Carta, Lemlist | `Fund`, `Signal`, `Artifact` |
 
-The cookbook does not include connectors for these. A sync is a script, or an
-agent, that reads from the tool and writes to the record through the stored
-mutations.
+The firm supplies its connectors. If a CRM entry changes, match the
+original ID, compare the fields the CRM owns and review the proposed
+correction. A fresh export can omit a contact without deleting it.
 
 ## Questions you can ask
 

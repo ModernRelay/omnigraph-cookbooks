@@ -121,7 +121,7 @@ Every status is a stored read, never a stored field:
 | What did a source correct? | `corrected_results` |
 | What is due, what is late, and what was met? | `open_recommendations`, `overdue_recommendations`, `met_by_result`, `met_by_dose` |
 | What has no retest planned? | `targets_without_retest`, `interventions_without_followup` |
-| Did a change work, and at which dose? | `intervention_effect`, `dose_history`, `active_interventions` |
+| What measurements and dose history were recorded before and after a change? | `intervention_effect`, `dose_history`, `active_interventions` |
 | Which explanations are in doubt? | `contested_hypotheses`, `hypotheses_without_evidence`, `hypothesis_support`, `hypothesis_contradiction` |
 | Where do I stand on each vaccine? | `doses_by_disease`, `disease_doses`, `incomplete_series`, `immunization_history` |
 | Which doses rest on memory, or were skipped? | `undocumented_doses`, `doses_not_given` |
