@@ -1,0 +1,360 @@
+// Engineering Context Graph. Tracker references carry immutable IDs only.
+// Service ownership, code maintenance, incident command and on-call duty are
+// independent. Use a fresh graph when adopting this model for the sample.
+
+node WorkItem @description("A source-owned reference. Pass an issue and its project separately, each by permanent ID.") {
+    slug: String @key
+    url: String?
+    @check(slug, "^[^: ]+:[^: ]+:[^: ]+:[^ ]+$")
+}
+
+node Team @description("A group in the engineering directory, independent of who happens to be on duty.") {
+    slug: String @key
+    name: String
+    channel: String?
+}
+
+node Service @description("A running system with its own operational responsibility and deployment history.") {
+    slug: String @key
+    name: String
+    summary: String?
+}
+
+node Endpoint @description("One interface on one provider. Scope the ID to the provider and fully qualified operation.") {
+    slug: String @key
+    operation: String
+}
+
+node FeatureFlag @description("One flag in a provider namespace. Configuration is observed separately for each environment and audience.") {
+    slug: String @key
+    name: String
+}
+
+node Actor
+    @description("Person, automation or service account identified by directory ID.")
+{
+    slug: String @key
+    name: String
+    actorKind: enum(human, agent, service)
+    handle: String?
+    email: String?
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node Repo
+    @description("A repository. Use its permanent host ID across renames.")
+{
+    slug: String @key
+    name: String
+    defaultBranch: String?
+    host: enum(github, gitlab, other)?
+    visibility: enum(public, private)?
+    sourceRef: String? @description("Display path or URL at the host")
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node Component
+    @description("A unit of code that can be used by several services. Its maintainer may belong to another team.")
+{
+    slug: String @key
+    name: String @index
+    summary: String?
+    criticality: enum(low, medium, high, critical)?
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node SpecFile
+    @description("A specification or design proposal. Keep the version, locator and approval state supplied by the document owner.")
+{
+    slug: String @key
+    title: String @index
+    body: String?
+    status: enum(draft, under_review, approved, superseded, retired)
+    version: String?
+    url: String? @description("Link to the canonical doc, if it lives outside the graph")
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node Decision
+    @description("Architecture Decision Record. Preserve accepted records and link replacements with DecisionSupersedes.")
+{
+    slug: String @key
+    title: String @index
+    context: String?
+    decision: String
+    consequences: String?
+    status: enum(proposed, accepted, rejected, superseded)
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+}
+
+node Invariant
+    @description("A property the component must maintain. Check the cited test at the revision under review.")
+{
+    slug: String @key
+    statement: String
+    status: enum(holds, violated)
+    guardRef: String? @description("Path to the test/check that enforces it; null = unguarded")
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node Assumption
+    @description("A dependency behavior the design relies on. Check the version and any guard before relying on it.")
+{
+    slug: String @key
+    statement: String
+    status: enum(holds, violated)
+    guardRef: String? @description("Compile/runtime test pinning the assumption; null = silent dependency")
+    assumptionKind: enum(compile, runtime, manual)
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node ExternalBlocker
+    @description("A constraint outside the repository. An upstream fix can ship before a consumer adopts it.")
+{
+    slug: String @key
+    system: String @description("the upstream system we depend on, e.g. a library, service, or platform")
+    upstreamUrl: String?
+    status: enum(open, closed, shipped)
+    pinnedVersion: String?
+    shippedInVersion: String?
+    residualWorkaround: String?
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node Capability
+    @description("A product behavior. Compare the components that provide it with the flags controlling access.")
+{
+    slug: String @key
+    name: String
+    summary: String?
+    tier: enum(owned, inherited) @description("Whether the team builds this or inherits it from a dependency")
+    status: enum(planned, shipped, deprecated)
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node PR
+    @description("A proposed change. The Git host supplies its state, repository and revisions.")
+{
+    slug: String @key
+    title: String @index
+    body: String?
+    status: enum(draft, open, merged, closed)
+    sourceBranch: String?
+    targetBranch: String?
+    sourceRef: String @description("PR number or URL, e.g. meridian#128")
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node Commit
+    @description("One revision cited by a change, check or incident. Use a repository-qualified ID and a full SHA.")
+{
+    slug: String @key
+    sha: String
+    message: String?
+    sourceRef: String?
+    authoredAt: Date
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    @check(sha, "^([0-9a-f]{40}|[0-9a-f]{64})$")
+}
+
+node Gate
+    @description("A prerequisite such as a check run or approval. Give each CI attempt a separate ID and its own checked revision.")
+{
+    slug: String @key
+    kind: enum(pr_merge, ci_green, timer, manual_approval)
+    status: enum(pending, passed, failed, expired)
+    externalRef: String? @description("URL, CI run ID or approval reference")
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node Release
+    @description("A versioned bundle in one repository. A tag alone is ambiguous across repositories.")
+{
+    slug: String @key
+    versionTag: String @description("e.g. v0.5.0")
+    status: enum(planned, cut, released, yanked)
+    releaseNotes: String?
+    releaseNotesDoc: String? @description("Source locator for the published notes")
+    breakingChanges: String? @description("Markdown list of behavior changes")
+    sourceRef: String?
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: Date
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node Deployment
+    @description("One deployment attempt to a specific service and environment, linked to one release.")
+{
+    slug: String @key
+    env: enum(dev, staging, prod, preview)
+    outcome: enum(success, rolled_back, failed)
+    startedAt: DateTime
+    finishedAt: DateTime?
+    createdAt: DateTime
+    createdBy: String? @description("Actor slug that created the record")
+}
+
+node Incident
+    @description("An operational incident. Use the recorded start time to look up duty coverage.")
+{
+    slug: String @key
+    title: String
+    summary: String?
+    status: enum(open, mitigated, resolved)
+    severity: enum(s1, s2, s3, s4)?
+    env: enum(dev, staging, prod)?
+    startedAt: DateTime
+    mitigatedAt: DateTime?
+    resolvedAt: DateTime?
+    createdAt: DateTime
+    createdBy: String? @description("Actor slug that created the record")
+    updatedAt: DateTime
+    updatedBy: String? @description("Actor slug of the last editor")
+}
+
+node Learning
+    @description("An investigation finding or retrospective lesson that may affect a later change.")
+{
+    slug: String @key
+    title: String
+    body: String?
+    learningKind: enum(incident_review, retro, gotcha, hindsight)?
+    createdAt: Date
+    createdBy: String? @description("Actor slug that created the record")
+}
+
+node ReviewNote @description("A finding on a specific PR revision. Use a new ID for a correction. A note grants no approval.") {
+    slug: String @key
+    body: String
+    at: DateTime
+}
+
+// Organization and running services
+edge TeamPartOf: Team -> Team @card(0..1) { @key(@src, @dst) }
+edge MemberOfTeam: Actor -> Team { @key(@src, @dst) }
+edge TeamRole: Actor -> Team @description("Current responsibility from the directory. Membership, service ownership and duty are independent.") {
+    role: String
+    receipt: String
+    @key(@src, @dst, role)
+}
+edge ServiceOwnedBy: Service -> Team @card(0..1) { @key(@src, @dst) }
+edge ServiceUsesComponent: Service -> Component { @key(@src, @dst) }
+edge EndpointOf: Endpoint -> Service @card(1..1) { @key(@src, @dst) }
+edge CallsEndpoint: Service -> Endpoint { @key(@src, @dst) }
+edge OnCall: Service -> Actor @description("A scheduled shift, inclusive of its start and exclusive of its end.") {
+    startsAt: DateTime
+    endsAt: DateTime
+    receipt: String
+    @key(@src, @dst, startsAt)
+}
+
+edge FlagControls: FeatureFlag -> Capability { @key(@src, @dst) }
+edge FlagObservedOn: FeatureFlag -> Service @description("The provider setting at an instant. A flag value is not proof of a user interaction.") {
+    env: enum(dev, staging, prod, preview)
+    audience: String
+    observedAt: DateTime
+    enabled: Bool
+    receipt: String
+    @key(@src, @dst, env, audience, receipt)
+}
+
+// Handoff from any project tracker
+edge WorkTargetsComponent: WorkItem -> Component { @key(@src, @dst) }
+edge WorkTargetsRelease: WorkItem -> Release @description("A confirmed target for this exact release. A minor version alone is insufficient.") {
+    receipt: String
+    @key(@src, @dst)
+}
+edge WorkMentionsPr: WorkItem -> PR @description("A source entry cites a PR. The receipt identifies the entry, even when several entries cite the same PR.") {
+    receipt: String
+    @key(@src, @dst, receipt)
+}
+edge WorkImplementedBy: WorkItem -> PR @description("Confirmed implementation scope, including work still under review. Check PR state separately.") {
+    receipt: String
+    @key(@src, @dst)
+}
+edge SpecSpecifies: SpecFile -> WorkItem { @key(@src, @dst) }
+edge CapabilityTrackedBy: Capability -> WorkItem { @key(@src, @dst) }
+edge WorkWaitsForGate: WorkItem -> Gate { @key(@src, @dst) }
+
+// Design and impact
+edge RepoHasComponent: Repo -> Component { @key(@src, @dst) }
+edge ComponentMaintainedBy: Component -> Actor { @key(@src, @dst) }
+edge ComponentDependsOn: Component -> Component { @key(@src, @dst) }
+edge SpecDescribes: SpecFile -> Component { @key(@src, @dst) }
+edge DecisionAppliesToComponent: Decision -> Component { @key(@src, @dst) }
+edge DecisionSupersedes: Decision -> Decision { @key(@src, @dst) }
+edge InvariantAboutComponent: Invariant -> Component { @key(@src, @dst) }
+edge InvariantDescribedIn: Invariant -> SpecFile { @key(@src, @dst) }
+edge AssumptionAboutComponent: Assumption -> Component { @key(@src, @dst) }
+edge AssumptionCoversBlocker: Assumption -> ExternalBlocker { @key(@src, @dst) }
+edge CapabilityImplementedBy: Capability -> Component { @key(@src, @dst) }
+
+// Implementation and review
+edge PrInRepo: PR -> Repo @card(1..1) { @key(@src, @dst) }
+edge PrTouchesComponent: PR -> Component { @key(@src, @dst) }
+edge PrIncludesCommit: PR -> Commit { @key(@src, @dst) }
+edge PrBlocksPr: PR -> PR { @key(@src, @dst) }
+edge PrWaitsForGate: PR -> Gate { @key(@src, @dst) }
+edge PrWaitsForBlocker: PR -> ExternalBlocker { @key(@src, @dst) }
+edge GateCheckedCommit: Gate -> Commit @card(0..1) { @key(@src, @dst) }
+edge ReviewOfPr: ReviewNote -> PR @card(1..1) { @key(@src, @dst) }
+edge ReviewAtCommit: ReviewNote -> Commit @card(1..1) { @key(@src, @dst) }
+edge ReviewBy: ReviewNote -> Actor @card(1..1) { @key(@src, @dst) }
+
+// Release list and deployment manifest
+edge ReleaseInRepo: Release -> Repo @card(1..1) { @key(@src, @dst) }
+edge ReleaseListsPr: Release -> PR @description("An authoritative release list names this change. An ancestor or a mention in prose is insufficient.") {
+    receipt: String
+    @key(@src, @dst)
+}
+edge DeploymentOfRelease: Deployment -> Release @card(1..1) { @key(@src, @dst) }
+edge DeploymentTargets: Deployment -> Service @card(1..1) { @key(@src, @dst) }
+edge DeploymentTriggeredBy: Deployment -> Actor { @key(@src, @dst) }
+edge DeploymentIncludesPr: Deployment -> PR @description("The build manifest links the actual service artifact to this change.") {
+    receipt: String
+    @key(@src, @dst)
+}
+
+// Investigation
+edge IncidentAffectsService: Incident -> Service { @key(@src, @dst) }
+edge IncidentAffectsComponent: Incident -> Component { @key(@src, @dst) }
+edge IncidentCommandedBy: Incident -> Actor { @key(@src, @dst) }
+edge IncidentCausedByPr: Incident -> PR { @key(@src, @dst) }
+edge IncidentCausedByDeployment: Incident -> Deployment { @key(@src, @dst) }
+edge IncidentCausedByCommit: Incident -> Commit { @key(@src, @dst) }
+edge DecisionEmergedFromIncident: Decision -> Incident { @key(@src, @dst) }
+edge LearningAnalyzesIncident: Learning -> Incident { @key(@src, @dst) }
+edge LearningAboutComponent: Learning -> Component { @key(@src, @dst) }

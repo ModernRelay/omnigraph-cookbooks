@@ -1,0 +1,9 @@
+# Optional read aliases. Use the server targets from docs/local-setup.md.
+aliases:
+  intake: {target: local-reader, graph: tracker, query: triage}
+  roadmap: {target: local-reader, graph: tracker, query: roadmap}
+  scope: {target: local-reader, graph: tracker, query: project_scope}
+  cycle: {target: local-reader, graph: tracker, query: cycle_plan}
+  issue: {target: local-reader, graph: tracker, query: issue_detail}
+  delegates: {target: local-reader, graph: tracker, query: delegated_work}
+  blockers: {target: local-reader, graph: tracker, query: project_blockers}

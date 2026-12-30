@@ -1,0 +1,121 @@
+{"type": "Team", "data": {"slug": "team-collaboration", "name": "Collaboration"}}
+{"type": "Team", "data": {"slug": "team-editor", "name": "Editor"}}
+{"type": "Team", "data": {"slug": "team-platform", "name": "Platform"}}
+{"type": "Person", "data": {"slug": "act-nadia", "name": "Nadia Okonkwo"}}
+{"type": "Person", "data": {"slug": "act-ravi", "name": "Ravi Menon"}}
+{"type": "Person", "data": {"slug": "act-mei", "name": "Mei Lin"}}
+{"type": "Person", "data": {"slug": "act-tomas", "name": "Tomas Alvarez"}}
+{"type": "Person", "data": {"slug": "act-priya", "name": "Priya Shah"}}
+{"type": "Agent", "data": {"slug": "agent:orion", "name": "Orion"}}
+{"type": "Initiative", "data": {"slug": "goal-trust", "title": "Protect customer documents across devices and tenants"}}
+{"type": "Project", "data": {"slug": "tracker:meridian:project:1", "title": "Offline editing & sync", "summary": "Let users edit disconnected and replay changes on reconnect without losing data.", "status": "active", "targetDate": "2026-08-01"}}
+{"type": "Project", "data": {"slug": "tracker:meridian:project:2", "title": "Hard tenant isolation", "summary": "Guarantee no document data crosses a tenant boundary, enforced in storage.", "status": "active", "targetDate": "2026-07-31"}}
+{"type": "Project", "data": {"slug": "tracker:meridian:project:3", "title": "Usage-based billing v2", "summary": "Move from seat pricing to metered document-edit events.", "status": "shaping", "targetDate": "2026-10-01"}}
+{"type": "Project", "data": {"slug": "tracker:meridian:project:4", "title": "Sync observability baseline", "summary": "Dashboards and traces for sync latency and convergence lag.", "status": "done", "targetDate": "2026-02-10"}}
+{"type": "Milestone", "data": {"slug": "ms-beta", "title": "Replay beta", "targetDate": "2026-07-14"}}
+{"type": "Milestone", "data": {"slug": "ms-ui", "title": "Conflict review", "targetDate": "2026-08-01"}}
+{"type": "Milestone", "data": {"slug": "ms-backfill", "title": "Tenant backfill", "targetDate": "2026-07-31"}}
+{"type": "Cycle", "data": {"slug": "cycle-collaboration-14", "name": "Cycle 14", "startsOn": "2026-07-01", "endsOn": "2026-07-14"}}
+{"type": "Cycle", "data": {"slug": "cycle-editor-14", "name": "Cycle 14", "startsOn": "2026-07-01", "endsOn": "2026-07-14"}}
+{"type": "Cycle", "data": {"slug": "cycle-platform-14", "name": "Cycle 14", "startsOn": "2026-07-01", "endsOn": "2026-07-14"}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:101", "identifier": "SYNC-31", "title": "Split-brain writes under network partition", "status": "done", "priority": 1, "description": "Two disconnected clients both accept writes; on reconnect the merge picks one and silently drops the other.", "createdAt": "2025-10-10", "labels": ["bug", "crdt"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:102", "identifier": "PLAT-28", "title": "Enforce tenant check on every storage read", "status": "done", "priority": 1, "description": "Storage reads must filter by tenant_id at the query layer, not in application code.", "createdAt": "2025-11-12", "labels": ["feature", "security"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:103", "identifier": "SYNC-42", "title": "Offline edit queue with replay", "status": "in_progress", "priority": 2, "description": "Buffer edits made while offline and replay them through the CRDT on reconnect.", "createdAt": "2026-02-01", "acceptanceCriteria": "Edits made offline replay to the same converged state as if made online; no data loss across 3-way partitions.", "labels": ["feature", "crdt"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:104", "identifier": "WEB-35", "title": "Conflict-resolution UI for offline edits", "status": "todo", "priority": 2, "description": "Surface irreconcilable offline conflicts to the user for manual resolution.", "createdAt": "2026-02-05", "labels": ["feature"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:105", "identifier": "SYNC-37", "title": "Fix presence memory leak", "status": "done", "priority": 1, "description": "Presence sessions were never evicted on disconnect, leaking memory in prod.", "createdAt": "2026-04-04", "labels": ["bug", "performance"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:106", "identifier": "SYNC-41", "title": "Rework presence fan-out to O(n log n)", "status": "todo", "priority": 3, "description": "Presence fan-out is currently O(n^2) in room size; rework to a tree broadcast.", "createdAt": "2026-04-08", "labels": ["task", "performance"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:107", "identifier": "PLAT-33", "title": "Meter document-edit events", "status": "backlog", "priority": 3, "description": "Emit a metered event per document-edit for usage-based billing.", "createdAt": "2026-05-02", "labels": ["feature"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:108", "identifier": "PLAT-34", "title": "Stripe metered-usage webhook handler", "status": "backlog", "priority": 3, "description": "Handle Stripe usage-record webhooks idempotently.", "createdAt": "2026-05-03", "labels": ["feature"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:109", "identifier": "PLAT-31", "title": "Backfill tenant_id on legacy documents", "status": "hold", "priority": 2, "description": "Legacy documents predate tenant_id; backfill before enforcement can be turned on.", "createdAt": "2025-12-01", "labels": ["task", "security"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:110", "identifier": "PLAT-32", "title": "Add TOTP MFA to auth", "status": "backlog", "priority": 2, "description": "Optional TOTP-based multi-factor auth for account owners.", "createdAt": "2026-01-15", "labels": ["feature", "good-first-issue"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:111", "identifier": "SYNC-39", "title": "Add guard test for CRDT gc assumption", "status": "needs_review", "priority": 3, "description": "Pin the assumption that the CRDT library reclaims tombstones within one gc cycle.", "createdAt": "2026-03-01", "labels": ["chore"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:112", "identifier": "SYNC-40", "title": "Flaky convergence test in CI", "status": "todo", "priority": 2, "description": "convergence_test intermittently fails under load in CI; likely a timing assumption.", "createdAt": "2026-04-15", "labels": ["bug", "tech-debt"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:113", "identifier": "PLAT-22", "title": "Idempotency keys for webhook delivery", "status": "done", "priority": 2, "description": "Dedupe redelivered webhooks with an idempotency key.", "createdAt": "2025-09-25", "labels": ["feature"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:114", "identifier": "PLAT-24", "title": "Grafana dashboards for sync latency", "status": "done", "priority": 3, "description": "Latency and convergence-lag dashboards for the sync path.", "createdAt": "2025-09-22", "labels": ["task"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:115", "identifier": "SYNC-35", "title": "Rate-limit presence updates", "status": "hold", "priority": 3, "description": "Parked pending the presence fan-out rework.", "createdAt": "2026-02-12", "labels": ["task"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:116", "identifier": "WEB-47", "title": "Login fails intermittently on Safari", "status": "triage", "priority": 0, "description": "Session cookie dropped on Safari 17 under ITP.", "createdAt": "2026-06-01", "labels": ["bug"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:117", "identifier": "WEB-48", "title": "Login broken on Safari (can't sign in)", "status": "duplicate", "priority": 3, "description": "Duplicate of the Safari login investigation.", "createdAt": "2026-06-02", "labels": ["bug"]}}
+{"type": "Issue", "data": {"slug": "tracker:meridian:issue:118", "identifier": "SYNC-43", "title": "Property test for offline replay ordering", "status": "todo", "priority": 3, "description": "Property-based test that replay order does not affect converged state.", "createdAt": "2026-03-10", "labels": ["task"]}}
+{"type": "Comment", "data": {"slug": "cmt-split-brain-1", "body": "Repro'd with a 3-way partition; the merge keeps the highest-actor-id write and drops the rest. We need a step-down.", "author": "act-nadia", "at": "2026-01-15T12:00:00Z"}}
+{"type": "Comment", "data": {"slug": "cmt-offline-1", "body": "Replay ordering is done; blocked on the automerge-rs gc fix for the tombstone growth under replay.", "author": "act-ravi", "at": "2026-06-30T12:00:00Z"}}
+{"type": "Comment", "data": {"slug": "cmt-backfill", "body": "Security review is pending. Confirm the approval with the Platform team before scheduling the migration.", "author": "act-priya", "at": "2026-06-10T09:00:00Z"}}
+{"type": "ProjectUpdate", "data": {"slug": "update-june", "body": "Replay is in development. The beta depends on passing the partition tests.", "at": "2026-06-10T14:00:00Z", "health": "on_track"}}
+{"type": "ProjectUpdate", "data": {"slug": "update-july", "body": "The editor team is waiting for both the queue and replay test. Review evidence before confirming the beta.", "at": "2026-07-02T14:00:00Z", "health": "at_risk"}}
+{"edge": "ProjectLedBy", "from": "tracker:meridian:project:1", "to": "act-nadia", "data": {}}
+{"edge": "ProjectInInitiative", "from": "tracker:meridian:project:1", "to": "goal-trust", "data": {}}
+{"edge": "ProjectLedBy", "from": "tracker:meridian:project:2", "to": "act-priya", "data": {}}
+{"edge": "ProjectInInitiative", "from": "tracker:meridian:project:2", "to": "goal-trust", "data": {}}
+{"edge": "ProjectLedBy", "from": "tracker:meridian:project:3", "to": "act-priya", "data": {}}
+{"edge": "ProjectLedBy", "from": "tracker:meridian:project:4", "to": "act-tomas", "data": {}}
+{"edge": "MilestoneOf", "from": "ms-beta", "to": "tracker:meridian:project:1", "data": {}}
+{"edge": "MilestoneOf", "from": "ms-ui", "to": "tracker:meridian:project:1", "data": {}}
+{"edge": "MilestoneOf", "from": "ms-backfill", "to": "tracker:meridian:project:2", "data": {}}
+{"edge": "CycleOf", "from": "cycle-collaboration-14", "to": "team-collaboration", "data": {}}
+{"edge": "CycleOf", "from": "cycle-editor-14", "to": "team-editor", "data": {}}
+{"edge": "CycleOf", "from": "cycle-platform-14", "to": "team-platform", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:101", "to": "team-collaboration", "data": {}, "id": "team:tracker:meridian:issue:101"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:101", "to": "act-ravi", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:102", "to": "team-platform", "data": {}, "id": "team:tracker:meridian:issue:102"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:102", "to": "act-ravi", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:103", "to": "team-collaboration", "data": {}, "id": "team:tracker:meridian:issue:103"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:103", "to": "act-ravi", "data": {}}
+{"edge": "IssueInCycle", "from": "tracker:meridian:issue:103", "to": "cycle-collaboration-14", "data": {}}
+{"edge": "IssueInMilestone", "from": "tracker:meridian:issue:103", "to": "ms-beta", "data": {}}
+{"edge": "DelegatedTo", "from": "tracker:meridian:issue:103", "to": "agent:orion", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:104", "to": "team-editor", "data": {}, "id": "team:tracker:meridian:issue:104"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:104", "to": "act-mei", "data": {}}
+{"edge": "IssueInCycle", "from": "tracker:meridian:issue:104", "to": "cycle-editor-14", "data": {}}
+{"edge": "IssueInMilestone", "from": "tracker:meridian:issue:104", "to": "ms-ui", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:105", "to": "team-collaboration", "data": {}, "id": "team:tracker:meridian:issue:105"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:105", "to": "act-tomas", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:106", "to": "team-collaboration", "data": {}, "id": "team:tracker:meridian:issue:106"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:106", "to": "act-mei", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:107", "to": "team-platform", "data": {}, "id": "team:tracker:meridian:issue:107"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:107", "to": "act-priya", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:108", "to": "team-platform", "data": {}, "id": "team:tracker:meridian:issue:108"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:108", "to": "act-ravi", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:109", "to": "team-platform", "data": {}, "id": "team:tracker:meridian:issue:109"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:109", "to": "act-ravi", "data": {}}
+{"edge": "IssueInCycle", "from": "tracker:meridian:issue:109", "to": "cycle-platform-14", "data": {}}
+{"edge": "IssueInMilestone", "from": "tracker:meridian:issue:109", "to": "ms-backfill", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:110", "to": "team-platform", "data": {}, "id": "team:tracker:meridian:issue:110"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:110", "to": "act-priya", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:111", "to": "team-collaboration", "data": {}, "id": "team:tracker:meridian:issue:111"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:111", "to": "act-ravi", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:112", "to": "team-collaboration", "data": {}, "id": "team:tracker:meridian:issue:112"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:112", "to": "act-nadia", "data": {}}
+{"edge": "IssueInCycle", "from": "tracker:meridian:issue:112", "to": "cycle-collaboration-14", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:113", "to": "team-platform", "data": {}, "id": "team:tracker:meridian:issue:113"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:113", "to": "act-ravi", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:114", "to": "team-platform", "data": {}, "id": "team:tracker:meridian:issue:114"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:114", "to": "act-tomas", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:115", "to": "team-collaboration", "data": {}, "id": "team:tracker:meridian:issue:115"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:115", "to": "act-mei", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:116", "to": "team-editor", "data": {}, "id": "team:tracker:meridian:issue:116"}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:117", "to": "team-editor", "data": {}, "id": "team:tracker:meridian:issue:117"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:117", "to": "act-priya", "data": {}}
+{"edge": "IssueTeam", "from": "tracker:meridian:issue:118", "to": "team-collaboration", "data": {}, "id": "team:tracker:meridian:issue:118"}
+{"edge": "AssignedTo", "from": "tracker:meridian:issue:118", "to": "act-ravi", "data": {}}
+{"edge": "IssueInCycle", "from": "tracker:meridian:issue:118", "to": "cycle-collaboration-14", "data": {}}
+{"edge": "IssueInMilestone", "from": "tracker:meridian:issue:118", "to": "ms-beta", "data": {}}
+{"edge": "IssueInProject", "from": "tracker:meridian:issue:101", "to": "tracker:meridian:project:1", "data": {}}
+{"edge": "IssueInProject", "from": "tracker:meridian:issue:102", "to": "tracker:meridian:project:2", "data": {}}
+{"edge": "IssueInProject", "from": "tracker:meridian:issue:103", "to": "tracker:meridian:project:1", "data": {}}
+{"edge": "IssueInProject", "from": "tracker:meridian:issue:104", "to": "tracker:meridian:project:1", "data": {}}
+{"edge": "IssueInProject", "from": "tracker:meridian:issue:107", "to": "tracker:meridian:project:3", "data": {}}
+{"edge": "IssueInProject", "from": "tracker:meridian:issue:108", "to": "tracker:meridian:project:3", "data": {}}
+{"edge": "IssueInProject", "from": "tracker:meridian:issue:109", "to": "tracker:meridian:project:2", "data": {}}
+{"edge": "IssueInProject", "from": "tracker:meridian:issue:114", "to": "tracker:meridian:project:4", "data": {}}
+{"edge": "IssueInProject", "from": "tracker:meridian:issue:118", "to": "tracker:meridian:project:1", "data": {}}
+{"edge": "BlockedBy", "from": "tracker:meridian:issue:104", "to": "tracker:meridian:issue:103", "data": {}}
+{"edge": "BlockedBy", "from": "tracker:meridian:issue:108", "to": "tracker:meridian:issue:107", "data": {}}
+{"edge": "BlockedBy", "from": "tracker:meridian:issue:104", "to": "tracker:meridian:issue:118", "data": {}}
+{"edge": "SubIssueOf", "from": "tracker:meridian:issue:118", "to": "tracker:meridian:issue:103", "data": {}}
+{"edge": "DuplicateOf", "from": "tracker:meridian:issue:117", "to": "tracker:meridian:issue:116", "data": {}}
+{"edge": "CommentOn", "from": "cmt-split-brain-1", "to": "tracker:meridian:issue:101", "data": {}}
+{"edge": "CommentOn", "from": "cmt-offline-1", "to": "tracker:meridian:issue:103", "data": {}}
+{"edge": "CommentOn", "from": "cmt-backfill", "to": "tracker:meridian:issue:109", "data": {}}
+{"edge": "UpdateOn", "from": "update-june", "to": "tracker:meridian:project:1", "data": {}}
+{"edge": "UpdateBy", "from": "update-june", "to": "act-nadia", "data": {}}
+{"edge": "UpdateOn", "from": "update-july", "to": "tracker:meridian:project:1", "data": {}}
+{"edge": "UpdateBy", "from": "update-july", "to": "act-nadia", "data": {}}

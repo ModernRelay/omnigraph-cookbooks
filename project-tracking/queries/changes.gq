@@ -1,0 +1,166 @@
+// See AGENTS.md for atomic intake with a stable IssueTeam ID. Check identity
+// and the branch head before writing. Keyed inserts can replace existing data.
+
+query plan_issue($issue: String, $priority: I32, $criteria: String, $expected: String, $status: String)
+    @description("Set priority, acceptance criteria and state together after reviewing the request.")
+{
+    update Issue set { priority: $priority, acceptanceCriteria: $criteria, status: $status }
+    where slug = $issue and status = $expected
+}
+
+query transition_issue($issue: String, $expected: String, $status: String)
+    @description("Move an issue only if its state still matches the review. Check the affected row count.")
+{
+    update Issue set { status: $status } where slug = $issue and status = $expected
+}
+
+query edit_issue($issue: String, $title: String, $description: String?, $labels: [String]?)
+    @description("Replace the title, description and labels together. Read the issue first to preserve values you want to keep.")
+{
+    update Issue set { title: $title, description: $description, labels: $labels } where slug = $issue
+}
+
+query mark_duplicate($issue: String, $canonical: String)
+    @description("After confirming the reports describe the same problem, keep the original and link the duplicate.")
+{
+    update Issue set { status: "duplicate" } where slug = $issue
+    insert DuplicateOf { from: $issue, to: $canonical }
+}
+
+query remove_duplicate_link($issue: String, $canonical: String)
+    @description("Drop an incorrect match. Confirm a replacement or reopen the report on this branch.")
+{
+    delete DuplicateOf where @src = $issue and @dst = $canonical
+}
+
+query link_sub_issue($issue: String, $parent: String)
+    @description("Group a sub-issue under one parent without creating a prerequisite.")
+{
+    insert SubIssueOf { from: $issue, to: $parent }
+}
+
+query assign_issue($issue: String, $person: String)
+    @description("Give an unassigned issue to a person. An existing different assignee blocks this change.")
+{
+    insert AssignedTo { from: $issue, to: $person }
+}
+
+query unassign_issue($issue: String, $person: String)
+    @description("Remove only the named assignee. Reassign on the same review branch before continuing delegated work.")
+{
+    delete AssignedTo where @src = $issue and @dst = $person
+}
+
+query change_identifier($issue: String, $previous: String, $identifier: String)
+    @description("Change the visible key after a team move. Keep the immutable issue reference.")
+{
+    update Issue set { identifier: $identifier } where slug = $issue and identifier = $previous
+}
+
+query delegate_issue($issue: String, $agent: String)
+    @description("Propose an agent for the work. Verify the assignee before dispatch.")
+{
+    insert DelegatedTo { from: $issue, to: $agent }
+}
+
+query end_delegation($issue: String, $agent: String)
+    @description("Remove a specific delegation. The person stays accountable.")
+{
+    delete DelegatedTo where @src = $issue and @dst = $agent
+}
+
+query add_blocker($issue: String, $prerequisite: String)
+    @description("The issue needs the prerequisite to finish first.")
+{
+    insert BlockedBy { from: $issue, to: $prerequisite }
+}
+
+query remove_blocker($issue: String, $prerequisite: String)
+    @description("Remove a dependency when its requirement no longer applies.")
+{
+    delete BlockedBy where @src = $issue and @dst = $prerequisite
+}
+
+query add_comment($slug: String, $issue: String, $author: String, $body: String, $at: DateTime)
+    @description("Post an issue comment with a stable source ID, author and time.")
+{
+    insert Comment { slug: $slug, author: $author, body: $body, at: $at }
+    insert CommentOn { from: $slug, to: $issue }
+}
+
+query create_project($project: String, $title: String, $lead: String, $target: Date?)
+    @description("Start shaping a project with an accountable person.")
+{
+    insert Project { slug: $project, title: $title, status: "shaping", targetDate: $target }
+    insert ProjectLedBy { from: $project, to: $lead }
+}
+
+query set_project_plan($project: String, $status: String, $summary: String?, $target: Date?)
+    @description("Record a project decision about state and target date.")
+{
+    update Project set { status: $status, summary: $summary, targetDate: $target } where slug = $project
+}
+
+query link_initiative($project: String, $initiative: String)
+    @description("Connect an existing project to an objective.")
+{
+    insert ProjectInInitiative { from: $project, to: $initiative }
+}
+
+query scope_issue($issue: String, $project: String)
+    @description("Add an issue to one project. Its team stays the same.")
+{
+    insert IssueInProject { from: $issue, to: $project }
+}
+
+query remove_from_project($issue: String, $project: String)
+    @description("Remove an issue from one project. Check its milestone before moving it elsewhere.")
+{
+    delete IssueInProject where @src = $issue and @dst = $project
+}
+
+query create_milestone($milestone: String, $title: String, $project: String, $target: Date?)
+    @description("Add a checkpoint to one project.")
+{
+    insert Milestone { slug: $milestone, title: $title, targetDate: $target }
+    insert MilestoneOf { from: $milestone, to: $project }
+}
+
+query set_milestone($issue: String, $milestone: String)
+    @description("Select a checkpoint. Run milestone_conflicts before accepting the plan.")
+{
+    insert IssueInMilestone { from: $issue, to: $milestone }
+}
+
+query clear_milestone($issue: String, $milestone: String)
+    @description("Remove the named checkpoint without changing the issue's project or cycle.")
+{
+    delete IssueInMilestone where @src = $issue and @dst = $milestone
+}
+
+query create_cycle($cycle: String, $name: String, $team: String, $start: Date, $end: Date)
+    @description("Open a planning interval for one team.")
+{
+    insert Cycle { slug: $cycle, name: $name, startsOn: $start, endsOn: $end }
+    insert CycleOf { from: $cycle, to: $team }
+}
+
+query schedule_issue($issue: String, $cycle: String)
+    @description("Add an unscheduled issue to a cycle. Run cycle_conflicts before merging.")
+{
+    insert IssueInCycle { from: $issue, to: $cycle }
+}
+
+query unschedule_issue($issue: String, $cycle: String)
+    @description("Return work to the team without changing its project or assignee.")
+{
+    delete IssueInCycle where @src = $issue and @dst = $cycle
+}
+
+query report_health($slug: String, $project: String, $person: String, $health: String, $body: String, $at: DateTime)
+    @description("Record a dated assessment by a person after the project review.")
+{
+    insert ProjectUpdate { slug: $slug, health: $health, body: $body, at: $at }
+    insert UpdateOn { from: $slug, to: $project }
+    insert UpdateBy { from: $slug, to: $person }
+}
