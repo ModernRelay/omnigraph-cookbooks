@@ -144,10 +144,16 @@ analysis use [Code graph](../code-graph/), for exclusive work claims use
 | GitHub Actions, Argo CD and flag providers | Check runs, deployment attempts, artifact manifests and observed settings | Logs, deployed binaries and runtime controls |
 | PagerDuty, incident.io and postmortems | Duty intervals, incidents, recorded causes and lessons | Live paging, incident timeline and telemetry |
 
-Your team supplies the connectors. Import source records on a branch,
-check identities and retain the original references. Use the graph commit
-and source revision to reproduce a report. A missing record can mean the
-import was incomplete.
+An agent can index pull requests and deployments here while the Git host
+and deployment service retain the originals. It can also record a review
+finding directly in Omnigraph against the revision it inspected. That
+finding can guide another reviewer before anyone posts it to the Git host.
+
+Your team supplies the connectors. To keep membership in sync, compare
+the same directory IDs on each import. Confirm removals against a complete
+directory snapshot before changing the graph. A partial export can omit
+someone who still belongs to the team. Keep the graph commit and source
+revision so a reviewer can reproduce the report.
 
 ## Questions you can ask
 

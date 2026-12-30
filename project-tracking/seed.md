@@ -28,6 +28,19 @@ in the Platform cycle on a throwaway branch. `cycle_conflicts` should
 identify WEB-47. Unschedule it and select `cycle-editor-14` instead.
 Check that the original plan on `main` remains unchanged.
 
+## Review an assignment
+
+For this exercise, suppose Mei agrees that opening a second tab in Safari
+should keep the editor signed in. On the intake branch, use `plan_issue`
+to record that criterion, set priority 2 and move WEB-47 from `triage` to
+`todo`. Assign Mei and delegate the work to Orion.
+
+Compare `delegated_work` on the branch and on `main`. An agent cannot
+merge the plan. A writer’s preview still leaves Orion with only SYNC-42
+on `main`. After the writer reviews and merges the proposal in the
+disposable graph, Orion can also see WEB-47 with Mei as reviewer and
+read the agreed criterion with `issue_detail`. No coding job has started.
+
 ## Transfer an issue
 
 Suppose the Editor team takes over SYNC-42 and gives it the key WEB-55.

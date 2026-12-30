@@ -8,8 +8,9 @@ AI agent while remaining responsible for the result.
 A customer request might involve three teams with different schedules.
 The product lead needs one view of the outcome, while each team needs a
 short list of what it has agreed to do next. The same issues support both
-views. Agents can prepare a plan, find dependencies across teams and draft
-a progress report for a person to review.
+views. A triage agent can propose assignments and resolve duplicate
+reports. Once a lead approves the plan, coding agents can pick up their
+issues, acceptance criteria and reviewers directly from Omnigraph.
 
 Use this cookbook if you want Omnigraph to own the backlog you would
 otherwise manage in [Linear](https://linear.app/) or Jira. If you plan to
@@ -77,16 +78,17 @@ sending an update needs separate authorization.
 | Maintain | Plan a cycle | Compare the team backlog and current commitments with available capacity. The team chooses what fits and checks work carried over. | `team_backlog`, `cycle_plan`, `schedule_issue`, `cycle_conflicts` |
 | Maintain | Coordinate dependencies | Check the combined plan for loops across projects. Ask the owner before dropping a canceled prerequisite. | `project_blockers`, `planning_links`, `assignee`, `remove_blocker` |
 | Maintain | Review progress | Compare counts and open dependencies with the previous report. The lead approves a new assessment. | `project_scope`, `project_progress`, `project_updates`, `report_health` |
-| Act | Delegate an issue | Confirm the human assignee and acceptance criteria. With approval, send the brief to a coding tool and record its run link. | `issue_detail`, `assigned_work`, `delegate_issue`, `add_comment` |
+| Act | Delegate an issue | Propose a person to review the result and an agent to do the work. After approval, the agent reads its assignment and acceptance criteria from the tracker. | `assign_issue`, `delegate_issue`, `delegated_work`, `issue_detail` |
 | Act | Review completed work | Check the submitted result and its evidence with the assignee. End the delegation and update the issue after acceptance. | `delegated_work`, `issue_comments`, `end_delegation`, `transition_issue` |
 
 ### Handoff to engineering
 
-1. A lead selects a request and agrees on the criteria for accepting it.
-   The agent resolves the display key with `find_issue`, checks
-   `issue_project` and returns the permanent issue and project IDs,
-   assignee, dependencies and criteria.
-2. A coding agent uses those IDs in the [engineering graph](../engineering-context-graph/#software-factory)
+1. A triage agent proposes the criteria, assignee and delegate on a
+   branch. A lead checks the plan and a writer merges it. A preview
+   leaves the accepted assignments unchanged.
+2. The coding agent reads `delegated_work` on `main` and uses the issue ID
+   to check `issue_detail` and `issue_project`. It can use the issue ID
+   and any project ID in the [engineering graph](../engineering-context-graph/#software-factory)
    to find project specifications, affected systems and existing changes.
    Check the Git host for work already underway before starting a job.
 3. The assignee reviews the change at a specific revision. Record the
@@ -106,6 +108,10 @@ system and reference them from the issue.
 | Support inbox or customer conversations | A proposed `Issue` and a permitted source reference | The conversation and access controls |
 | Product reviews and planning meetings | Acceptance criteria, priorities, milestones and dated assessments | Notes and documents supporting the decision |
 | GitHub, GitLab and coding tools | A `Comment` with the reviewed revision or run link | Diffs, reviews, logs and execution history |
+
+After a move from another tracker, make plan changes here. If the team
+still plans in the original tracker, leave approval there and index its
+issue IDs in the engineering graph. The sample includes no two-way sync.
 
 The model follows Linear’s distinction between [team issues](https://linear.app/docs/creating-issues),
 [cross-team projects](https://linear.app/docs/projects) and

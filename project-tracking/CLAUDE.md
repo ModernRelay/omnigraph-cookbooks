@@ -68,7 +68,8 @@ omnigraph query assignee --target local-reader --graph tracker --branch review/i
   --params '{"issue":"tracker:meridian:issue:116"}'
 ```
 
-Expect one person, Mei Lin. If the team approves a delegate, use
+Expect one person, Mei Lin. Agree on [acceptance criteria](seed.md#review-an-assignment)
+and record them with `plan_issue`. If the team approves a delegate, use
 `delegate_issue` with `agent:orion`. Check `delegated_work` and the
 [review queries](queries/review.gq) on the same branch. Have a writer
 inspect the diff against `main`, preview the merge and recheck the plan
@@ -111,11 +112,14 @@ Review the complete change on one branch.
 
 ## Delegate and accept
 
-Confirm a person owns the issue and agrees on acceptance criteria. Pass
-the immutable issue ID, the project ID from `issue_project` if present,
-the criteria, dependencies and the tracker revision to the worker.
+Confirm a person owns the issue and agrees on acceptance criteria. Set
+the criteria with `plan_issue` before publishing a delegation. The worker
+can read `delegated_work` on `main` to find its issue ID and reviewer.
+At the same tracker revision, use that ID with `issue_detail` and
+`issue_project` and find its prerequisites in `planning_links`. Stop if
+the plan changed, the criteria are missing or the delegation ended.
 For software work, request [engineering evidence](../engineering-context-graph/AGENTS.md#prepare-an-implementation)
-with both IDs. A project spec can guide implementation without proving
+with the issue ID and any project ID. A project spec can guide work without proving
 issue acceptance. Inspect prior attempts before any dispatch.
 Graph permissions grant no authority to launch jobs or contact people.
 

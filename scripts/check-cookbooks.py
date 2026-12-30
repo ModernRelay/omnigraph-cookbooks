@@ -299,8 +299,8 @@ def project_tracking_journey(env, workspace):
     agent = ("--target", target("act-agent"), "--graph", "tracker")
     writer = ("--target", target("act-writer"), "--graph", "tracker")
 
-    def rows(query, branch="main", **params):
-        return run(env, "query", query, *reader, "--branch", branch, "--params", json.dumps(params), "--json")["rows"]
+    def rows(query, branch="main", *, caller=reader, **params):
+        return run(env, "query", query, *caller, "--branch", branch, "--params", json.dumps(params), "--json")["rows"]
 
     def propose(name, ok=True, **params):
         return run(env, "mutate", name, *agent, "--branch", branch, "--params", json.dumps(params), "--json", ok=ok)
@@ -322,7 +322,7 @@ def project_tracking_journey(env, workspace):
               "unresolved_duplicates", "stale_duplicate_links")
     assert all(not rows(q) for q in checks)
 
-    branch = "review/intake"
+    intake_branch = branch = "review/intake"
     run(env, "branch", "create", branch, "--from", "main", *agent, "--json")
     ticket, = rows("triage", team="team-editor")
     intake = ticket["issue"]
@@ -340,12 +340,14 @@ def project_tracking_journey(env, workspace):
     assert rows("cycle_conflicts", branch)[0]["issue"] == intake
     propose("unschedule_issue", issue=intake, cycle="cycle-platform-14")
     propose("schedule_issue", issue=intake, cycle="cycle-editor-14")
-    assert propose("transition_issue", issue=intake, expected="triage", status="todo")["affected_nodes"] == 1
+    criteria = "Opening a second tab in Safari keeps the editor signed in."
+    assert propose("plan_issue", issue=intake, priority=2, criteria=criteria,
+                   expected="triage", status="todo")["affected_nodes"] == 1
     assert propose("transition_issue", issue=intake, expected="triage", status="done")["affected_nodes"] == 0
     assert all(not rows(q, branch) for q in checks)
     assert rows("triage", team="team-editor") == [ticket]
     assert not rows("triage", branch, team="team-editor")
-    run(env, "branch", "merge", branch, "--into", "main", "--dry-run", *writer, "--json")
+    refused(run(env, "branch", "merge", branch, "--into", "main", *agent, "--json", ok=False))
 
     # The issue must always have exactly one team. Retarget the existing link by ID.
     branch = "review/transfer"
@@ -432,6 +434,20 @@ def project_tracking_journey(env, workspace):
         run(env, "branch", "merge", second, "--into", candidate, *writer, "--json")
         assert dependency_loop(candidate) == {issue, other}
     assert not dependency_loop("main")
+
+    # A coding agent can pick up an approved assignment from the tracker alone.
+    before = rows("delegated_work", caller=agent)
+    assert all(row["issue"] != intake for row in before)
+    assert not dependency_loop(intake_branch)
+    assert run(env, "branch", "merge", intake_branch, "--into", "main", "--dry-run", *writer, "--json")["dry_run"]
+    assert rows("delegated_work", caller=agent) == before
+    run(env, "branch", "merge", intake_branch, "--into", "main", *writer, "--json")
+    after = rows("delegated_work", caller=agent)
+    assert [row for row in after if row["issue"] != intake] == before
+    assignment, = [row for row in after if row["issue"] == intake]
+    assert (assignment["assignee"], assignment["delegate"], assignment["i.status"]) == ("Mei Lin", "Orion", "todo")
+    detail, = rows("issue_detail", issue=assignment["issue"], caller=agent)
+    assert detail["i.acceptanceCriteria"] == criteria
 
 
 def engineering_context_journey(env, workspace):
