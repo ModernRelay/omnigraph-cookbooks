@@ -1,9 +1,9 @@
 # Cookbook agent guide
 
-A cookbook should help a team adopt Omnigraph for work they already do.
-Give them a working example they can change to fit their own data,
-people and agents. Read this guide and the cookbook’s own `AGENTS.md`
-before editing. Both link to `CLAUDE.md`. Edit the target once.
+A cookbook should show how a team can organize its work in Omnigraph
+when agents do much of it. Give people a working example they can adapt
+to their own data, tools and roles. Read this guide and the cookbook’s own
+`AGENTS.md` before editing. Both link to `CLAUDE.md`. Edit the target once.
 
 Judge the result from four perspectives.
 
@@ -23,19 +23,21 @@ from the jobs people need to do. Answer five questions in the field’s
 own language. Give the same care to positioning as you would for a
 standalone product.
 
-1. **Who does the work?** Name the person, the decision they own and
-   the people they rely on. Avoid defining a profession by data entry.
+1. **Who is accountable?** Name the person, the outcome they own and
+   the people and agents they rely on. Avoid defining a profession by
+   data entry.
 2. **What do they call the product?** Find the category they would look
    for and the tools they use today.
 3. **What are they trying to accomplish?** Follow a real project across
    planning, execution, review, handoff and later changes. Identify where
    people repeat work, lose evidence or make decisions with partial data.
-4. **What would they replace or keep?** Compare the incumbent product,
-   spreadsheets and manual processes. Identify who still performs the
-   work and which system owns each fact.
-5. **What changes with shared context?** Give one concrete assignment.
-   What can an agent now find or do, what does it hand back and what
-   does a person still decide? Explain how to verify the result.
+4. **What changes when agents do most of the work?** Give an agent the
+   outcome, constraints and access. Which steps can it complete directly?
+   Which handoffs disappear? Where does a person exercise judgment?
+   Show how the next worker verifies the result and continues.
+5. **Which tools would the team keep?** For each application, spreadsheet
+   or manual process, identify what still depends on it. Where does a
+   change take effect and how would someone correct it?
 
 Read the product and integration pages of a credible alternative. Use its
 vocabulary to discover jobs and dependencies. Check a real source or
@@ -48,6 +50,40 @@ Cover the recurring work before choosing a demonstration. In
 manages stock, documents experiments, analyzes results and decides what
 to investigate next. Following one correction to a report is a useful
 exercise within that larger job.
+
+### Decide where the work lives
+
+We expect the primary record to become Omnigraph’s most common role as
+agents take on more work. Test that hypothesis first. When an application
+mainly keeps records, an agent that can read and update them directly in
+Omnigraph may be able to finish the job there. Try the assignment with
+the agent’s actual permissions and without calling the application’s
+API or MCP server. Show which steps disappear.
+
+Ask what would break if the application went away. It may execute the
+work, enforce a rule, or be where partners and other teams already
+operate. Identify the dependency and keep the tool where it matters.
+An API or MCP server can expose either system. The deciding question is
+whose accepted write the next worker can rely on.
+
+Choose per fact or decision. A workflow can use one, two or all three
+modes at once.
+
+| Omnigraph’s role | Where a change takes effect | What to demonstrate |
+|---|---|---|
+| Index across systems | The source systems own the originals. Omnigraph connects them so an agent can answer a question across tools. | Follow an answer to the source ID and revision. Show how to detect missing or stale evidence. |
+| Synchronize records | Changes propagate between Omnigraph and another system. Specify the direction and who settles disagreements for each field. | Identify who runs the sync. Follow a correction or deletion through a retry and check both copies. Label one-time imports as such. |
+| Hold the primary record | People and agents read and change the work directly in Omnigraph. The accepted graph change establishes the new state. | Show the authorized write, any review it needs and the read another agent uses to pick up the work. |
+
+For example, a team can index pull requests and deployments in the
+[Engineering Context Graph](engineering-context-graph/), sync team
+membership from its directory with its own importer, and keep the plan
+in [Project and issue tracking](project-tracking/). A triage agent
+proposes a responsible person and a coding agent with `assign_issue` and
+`delegate_issue`. Once a writer merges the plan, the coding agent reads
+`delegated_work` to find its assignment and reviewer. Neither agent
+needs a separate issue tracker. The deployment service still runs
+releases and supplies the outcome.
 
 ### Decide what belongs together
 
@@ -155,6 +191,8 @@ independent of prose and shell examples.
 
 Open with the product category and what someone can accomplish with it.
 Describe the problem in their terms and give a few specific benefits.
+Explain which work agents can complete in Omnigraph and which tools the
+team would still use. Make that clear in the language of the job.
 Include an early link to `AGENTS.md`. A reader should understand the scope
 without opening the sample, recognizing a fictional identifier or learning
 the query language.
@@ -167,8 +205,8 @@ Use these headings in order. The checker owns the exact structure.
 |---|---|
 | The data model | A small Mermaid diagram with real types and directed, labelled links. Group the types by job. Explain choices that affect interpretation. |
 | Branching and merging | A change someone would propose, who can write and merge, what review checks and what a merge means. Separate enforced policy from team practice. |
-| Agents and workflows | Practical assignments covering the life of the work. Show the main stored reads and writes for each. Walk through one consequential handoff. |
-| Data sources | Name real tools and files, the records they supply, where work runs and who maintains any integration. State missing connectors and important replacement gaps. |
+| Agents and workflows | Give assignments across the life of the work. Walk through one from the agent’s first read to the accepted result. Show what a person still decides and what the next agent can do directly. |
+| Data sources | Explain which records Omnigraph owns, indexes or keeps in sync. Name the tools the team still needs, why it needs them and who maintains each integration. State missing connectors and replacement gaps. |
 | Questions you can ask | Use a table headed `Question` and `Stored query` with the featured questions and queries in site order. |
 | Sample data | Distinguish fiction from public data. Give the sample size, expected answer to each featured question, and a link to `seed.md`. Link real data and notebooks where useful. Say what was actually checked. |
 | Run it | Give the onboarding prompt in its own `text` block using the actual name and folder. Link shared setup and `AGENTS.md` and name the graph ID. |
@@ -185,14 +223,15 @@ Start with the event or decision. Ask what the agent reads, what it
 changes or returns, who checks it and what proves the job was completed.
 Cover all three kinds of work where supported.
 
-- **Capture.** Something happened elsewhere. Identify the source, match
-  existing records, propose changes and show how to recognize a replay.
+- **Capture.** Record new work or bring in outside evidence. Identify
+  the source, match existing records and show how to recognize a replay.
 - **Maintain.** Something needs checking, reconciling or interpreting.
   Explain how to distinguish a real conflict from incomplete evidence.
-- **Act.** A result calls for action in another tool. Name that tool,
-  required access, the approval point and how to check for previous
-  attempts. If delivery or execution history lives elsewhere, say where.
-  Keep outside actions to drafts until authorized.
+- **Act.** Identify the change that completes the job. For work owned in
+  Omnigraph, show the write, approval boundary and read that confirms it.
+  For an outside action, name the tool, required access and receipt.
+  Check previous attempts and keep drafts until authorized. A graph
+  entry alone cannot prove an outside action succeeded.
 
 In the workflow table, give the kind, job, assignment and a short list of
 stored queries, normally four or fewer. Use backticks in the query column
@@ -208,7 +247,8 @@ the agent a useful starting point and a clear reason to stop or escalate.
 - Identify the graph, role, allowed scope and source of truth. Link setup
   and the live query catalog. Keep any essential command examples short.
   Show how to propose a real change safely and verify it as a reader.
-  Explain the first source to bring in, its ID mapping and one result
+  Show how to start a new record when the work begins in Omnigraph.
+  For outside data, give the first source, its ID mapping and one result
   to compare with the source owner before scaling up.
 - Give the minimum inputs for each job, how to resolve IDs, what to do
   when sources disagree and how to verify the output. Include negative
