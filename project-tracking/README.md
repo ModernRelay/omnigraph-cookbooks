@@ -1,0 +1,148 @@
+# Project and issue tracking
+
+Product managers and engineering leads use this tracker to decide what to
+build, who will do the work and what could delay delivery. A project can span
+teams. Each issue belongs to one team, and its assignee can delegate work to an
+AI agent while remaining responsible for the result.
+
+A customer request might involve three teams with different schedules.
+The product lead needs one view of the outcome, while each team needs a
+short list of what it has agreed to do next. The same issues support both
+views. Agents can prepare a plan, find dependencies across teams and draft
+a progress report for a person to review.
+
+Use this cookbook if you want Omnigraph to own the backlog you would
+otherwise manage in [Linear](https://linear.app/) or Jira. If you plan to
+keep your tracker and want to connect issues to running services, start
+with the [Engineering Context Graph](../engineering-context-graph/).
+You can use either cookbook independently. When you use both, pass
+[the permanent work ID](../docs/engineering-ontology.md#what-crosses-the-boundary)
+between them.
+
+> Agents should read [AGENTS.md](AGENTS.md) before proposing changes.
+
+## The data model
+
+```mermaid
+graph LR
+  Project -- contributes to --> Initiative
+  Project -- led by --> Person
+  Milestone -- belongs to --> Project
+  ProjectUpdate -- reports on --> Project
+  Issue -- in project --> Project
+  Issue -- for milestone --> Milestone
+  Issue -- belongs to --> Team
+  Issue -- scheduled in --> Cycle
+  Cycle -- planned by --> Team
+  Issue -- assigned to --> Person
+  Issue -- delegated to --> Agent
+  Issue -- blocked by --> Issue
+  Comment -- discusses --> Issue
+```
+
+| Work | Records | How to read them |
+|---|---|---|
+| Choose outcomes | `Initiative`, `Project`, `Milestone` | A project has a lead and can contribute to several goals. Milestones mark checkpoints within the project. |
+| Plan a team’s work | `Team`, `Cycle`, `Issue` | Every issue belongs to one team. Project, milestone and cycle are independent planning decisions. |
+| Make a handoff | `Person`, `Agent`, `AssignedTo`, `DelegatedTo` | One person can be accountable while one agent helps. Triage can leave an issue unassigned. |
+| Explain a delay | `BlockedBy`, `SubIssueOf`, `DuplicateOf`, `Comment` | A prerequisite holds up another issue. Breaking work into smaller issues does not create dependencies. |
+| Report progress | `ProjectUpdate` | Keep each dated assessment. Count work in each state from the issues themselves. |
+
+A team can move a request to another backlog and change its visible key.
+The issue’s permanent ID keeps discussion, dependencies and engineering
+evidence attached through the move.
+
+## Branching and merging
+
+An agent proposes the next cycle on a branch. The team lead compares the
+plan with capacity, checks dependencies and reviews assignments. The
+[sample policy](policies/graph.policy.yaml) lets an agent open a branch
+and change any unprotected branch. Only writers and admins can change
+`main` or merge. Readers can inspect the proposals.
+
+The [schema](schema.pg) rejects two assignees, two teams or two cycles
+on one issue. The reviewer checks that the cycle belongs to the right
+team, the milestone belongs to the same project and every delegate has
+a human reviewer. Run the [review queries](queries/review.gq) on the
+proposed result before merging. A merge publishes the plan. Starting a
+coding job or sending an update needs separate authorization.
+
+## Agents and workflows
+
+| Kind | Job | What to delegate and who decides | Stored queries |
+|---|---|---|---|
+| Capture | Triage feedback | Match a report to prior issues. Propose a duplicate or [file the request](AGENTS.md#file-a-request) with its team and source. | `issue_search`, `find_issue`, `triage`, `mark_duplicate` |
+| Capture | Define a project | Turn an approved objective into a project, lead and checkpoints. The product lead confirms scope and dates. | `create_project`, `link_initiative`, `create_milestone`, `scope_issue` |
+| Maintain | Plan a cycle | Compare the team backlog and current commitments with available capacity. The team chooses what fits and checks work carried over. | `team_backlog`, `cycle_plan`, `schedule_issue`, `cycle_conflicts` |
+| Maintain | Coordinate dependencies | Find the prerequisite, its assignee and the work waiting for it. Ask the owner before dropping a canceled prerequisite. | `project_blockers`, `assignee`, `blockers`, `remove_blocker` |
+| Maintain | Review progress | Compare counts and open dependencies with the previous report. The lead approves a new assessment. | `project_scope`, `project_progress`, `project_updates`, `report_health` |
+| Act | Delegate an issue | Confirm the human assignee and acceptance criteria. With approval, send the brief to a coding tool and record its run link. | `issue_detail`, `assigned_work`, `delegate_issue`, `add_comment` |
+| Act | Review completed work | Check the submitted result and its evidence with the assignee. End the delegation and update the issue after acceptance. | `delegated_work`, `issue_comments`, `end_delegation`, `transition_issue` |
+
+### Handoff to engineering
+
+1. A lead selects a request and agrees on the criteria for accepting it.
+   The agent resolves the display key with `find_issue` and returns the
+   stable ID, assignee, dependencies and criteria.
+2. A coding agent uses that ID in the [engineering graph](../engineering-context-graph/#software-factory)
+   to find affected systems, design decisions and existing changes.
+   Check the Git host for work already underway before starting a job.
+3. The assignee reviews the change at a specific revision. Record the
+   outcome on the issue. The release lead checks the deployed artifact
+   and feature availability separately before announcing a launch.
+
+A delegation is a planning decision. If several workers compete for a
+task, [Agent work queue](../beads/) handles exclusive claims and leases.
+The tracker has no dispatcher. Keep execution receipts in the worker
+system and reference them from the issue.
+
+## Data sources
+
+| Source | Bring into this tracker | Keep in the source |
+|---|---|---|
+| Linear or Jira export | Teams, people, objectives, projects, cycles, issues, comments and links | Original IDs and archived history for reconciliation |
+| Support inbox or customer conversations | A proposed `Issue` and a permitted source reference | The conversation and access controls |
+| Product reviews and planning meetings | Acceptance criteria, priorities, milestones and dated assessments | Notes and documents supporting the decision |
+| GitHub, GitLab and coding tools | A `Comment` with the reviewed revision or run link | Diffs, reviews, logs and execution history |
+
+The model follows Linear’s distinction between [team issues](https://linear.app/docs/creating-issues),
+[cross-team projects](https://linear.app/docs/projects) and
+[delegation](https://linear.app/docs/assigning-issues). It covers the shared
+planning record. Your team supplies the import, interface, notifications
+and integrations. The example has fixed workflow states, manual cycles
+and graph-wide read access. A rollout that needs private teams, automatic
+rollover or custom workflows needs additional work.
+
+## Questions you can ask
+
+| Question | Stored query |
+|---|---|
+| Which issues are holding up this project? | `project_blockers` |
+| What new reports need triage? | `triage` |
+| What did the team commit to this cycle? | `cycle_plan` |
+| Who is accountable for work delegated to agents? | `delegated_work` |
+| How has the project lead’s assessment changed? | `project_updates` |
+
+## Sample data
+
+[Meridian](seed.md) is a fictional collaborative editor. The sample has
+43 records and 78 links, including 18 issues across three teams.
+
+- The conflict UI waits for both the offline queue and the replay test.
+- The Editor team has one Safari login report to triage.
+- Collaboration’s cycle includes the queue, replay test and a flaky sync test.
+- Ravi Menon is accountable for the queue and has delegated work to Orion.
+- The lead’s assessment moved from on track in June to at risk in July.
+
+Try the [team transfer](seed.md#transfer-an-issue) and see whether a new
+reader can still find the original implementation after the key changes.
+
+## Run it
+
+```text
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Project and issue tracking cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/project-tracking
+```
+
+For [local setup](../docs/local-setup.md), use the folder
+`project-tracking` and graph ID `tracker`. Follow [AGENTS.md](AGENTS.md)
+to propose a change on a branch.

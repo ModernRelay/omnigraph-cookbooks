@@ -1,168 +1,165 @@
 # Engineering Context Graph
 
-An engineering context graph for software teams and AI agents. Connect
-requirements, design decisions and service ownership to the issues, pull
-requests, releases and incidents they explain. An engineer can delegate a
-change with its acceptance criteria, review the implementation against the
-original design and check what reached production.
+An engineering context graph maps the engineering organization and the software
+development lifecycle. Engineers and AI agents can find who owns a service, see
+which systems depend on it, trace a change from design to production and
+investigate incidents. The graph connects evidence across the service catalog,
+issue tracker, repositories and operational tools.
 
-A ticket describes the request. The reason for a design choice may be in
-an RFC, the last failed attempt in a postmortem and the fix in a different
-repository. When another engineer takes over, those links determine which
-work they can reuse and which checks they need to repeat.
+A service can share a repository with another team, depend on an API
+owned elsewhere and have a different engineer on call every eight hours.
+Those distinctions determine who should review a change, which consumers
+need testing and whom to contact during an incident.
 
-- **Plan a change.** Find the components it touches, who owns them and
-  which specifications and decisions apply.
-- **Review the work.** Check for existing pull requests, unresolved
-  dependencies and rules the change needs to satisfy.
-- **Follow a release into production.** Compare the plan with the changes
-  included in the release, then trace a reported failure to the deployment,
-  code change and follow-up decision.
+- **Plan a change.** Give an agent a work item. Find the affected code,
+  service owners, callers, design decisions and existing pull requests.
+- **Verify delivery.** Compare a proposed release with what each service
+  actually deployed. Check feature availability for the intended audience.
+- **Investigate an incident.** Identify affected services, the duty roster
+  at the relevant time and the changes the investigation implicated.
 
-> Agents should read [AGENTS.md](AGENTS.md) before proposing a change.
+Keep your existing tracker or use [Project and issue tracking](../project-tracking/)
+for the backlog. This graph needs only a durable reference to the work.
+
+> Agents should read [AGENTS.md](AGENTS.md) before proposing changes.
 
 ## The data model
 
 ```mermaid
 graph LR
-  SpecFile -- specifies --> Epic
-  Epic -- contains --> Issue
-  Issue -- owned by --> Actor
-  Issue -- targets --> Component
-  Component -- depends on --> Component
+  Actor -- member of --> Team
+  Team -- part of --> Team
+  Service -- owned by --> Team
+  Service -- on call --> Actor
+  Service -- calls --> Endpoint
+  Endpoint -- provided by --> Service
+  Service -- uses --> Component
+  Repo -- contains --> Component
   Decision -- applies to --> Component
-  Invariant -- about --> Component
-  Issue -- waits for --> ExternalBlocker
-  Issue -- implemented by --> PR
+  WorkItem -- targets --> Component
+  WorkItem -- implemented by --> PR
   Release -- includes --> PR
   Deployment -- of --> Release
+  Deployment -- targets --> Service
+  Deployment -- includes --> PR
   Incident -- caused by --> Deployment
-  Incident -- caused by --> PR
-  Learning -- analyzes --> Incident
+  FeatureFlag -- observed on --> Service
 ```
 
-| Work | Records | What to look for |
+| Work | Records | What the distinction buys you |
 |---|---|---|
-| Define the change | `Epic`, `SpecFile`, `Issue`, `Capability` | The product goal, approved specification and acceptance criteria |
-| Find the people and systems involved | `Actor`, `Repo`, `Component`, `Comment`, `Label` | Ownership, dependencies and earlier discussion |
-| Review a design | `Decision`, `Invariant`, `Principle`, `Gap`, `Assumption` | Why the team chose an approach, which properties must hold and where the system falls short |
-| Coordinate delivery | `Gate`, `ExternalBlocker`, `PR`, `Commit`, `Release`, `Deployment` | Pending approvals, upstream fixes, included changes and rollout history |
-| Investigate failures | `Incident`, `Learning` | Affected services, recorded causes and lessons for the next change |
+| Route a question | `Team`, `Actor`, `ServiceOwnedBy`, `OnCall` | Find the accountable team and the scheduled responder independently. The incident commander may be a third person. |
+| Assess impact | `Service`, `Endpoint`, `Component`, `Repo` | An API caller and a library consumer depend on different contracts. A single repository can contain code for many services. |
+| Review the design | `SpecFile`, `Decision`, `Capability`, `Principle`, `Invariant`, `Gap`, `Assumption` | Check why a design was chosen, which rules it should satisfy and where evidence is missing. |
+| Follow implementation | `WorkItem`, `PR`, `Commit`, `Gate`, `ExternalBlocker` | Match a change to its source request, tested revision and external prerequisites. |
+| Verify availability | `Release`, `Deployment`, `DeploymentIncludesPr`, `FeatureFlag` | A release list records membership. A manifest identifies the changes in a service artifact. A flag observation covers one audience at one instant. |
+| Investigate and learn | `Incident`, `Learning`, `Comment` | Keep an affected system separate from the changes identified as causes and the lessons drawn later. |
 
-An issue can target a release before anyone writes the code. A pull
-request can merge and miss the release. A release can reach preview while
-production still runs an earlier version. The [schema](schema.pg) records
-these facts separately. An agent checking delivery should report the last
-step it can substantiate.
+The [schema](schema.pg) keeps a `WorkItem` as an immutable tracker ID and
+an optional URL. Issue status, assignee, priority and cycle stay in the
+tracker. The engineering team owns the links from that ID to technical
+evidence. A current dependency map cannot establish what a past build
+contained.
 
 ## Branching and merging
 
-A release engineer can ask an agent to reconcile the proposed release
-notes with the pull requests in the release. On a graph branch the agent
-can attach a discrepancy to the relevant issue. The engineer checks the Git
-tag, build and deployment records, reviews the diff and decides whether to
-merge the finding. Merging publishes the graph change. Publishing release
-notes or deploying code requires a separate action in the source tool.
+A platform engineer reviewing a service transfer can ask an agent to
+propose the new owner on a graph branch. Compare the directory record,
+contact channel, callers and duty coverage with both teams. Confirm that
+existing deployment and incident records remain intact before merging.
 
 The [example policy](policies/graph.policy.yaml) lets readers inspect the
-record. Writers and admins can write directly to `main` and merge branches.
-There is no dedicated agent role here. The team must arrange human review
-when an agent uses writer credentials. Keep the graph commit with the
-review so a later investigator can read the evidence as it stood then.
+record. Writers and admins can change `main` and merge. An agent using
+writer credentials needs a human review process. The sample has no
+separate agent role. Merging publishes a graph change. Changes to the
+service catalog, on-call schedule or production environment require
+separate access and approval.
 
 ## Agents and workflows
 
 | Kind | Job | What to delegate and who decides | Stored queries |
 |---|---|---|---|
-| Capture | Plan a feature | Compare a request with existing work on the component. After the lead agrees on scope, propose an issue under the right epic. | `issues_for_component`, `create_issue`, `add_issue_to_epic`, `link_issue_targets_component` |
-| Capture | Track implementation | Match a Git event to the repository and pull request. Ask the author to confirm which issue it implements and whether it closes it. | `pr_lookup`, `create_pr`, `update_pr_status`, `link_issue_implemented_by_pr` |
-| Capture | Record a rollout | Match a deployment receipt to a release and environment. The release engineer checks the outcome and any rollback. | `release_prs`, `record_deployment` |
-| Maintain | Triage the backlog | Separate work with no recorded blockers from work needing a dependency check. The lead sets priority and assigns ownership. | `ready`, `blocked_on_upstream`, `issue_owner`, `set_issue_priority` |
-| Maintain | Prepare an implementation brief | Collect acceptance criteria, affected components, design decisions and existing work. Ask the owner to settle conflicting instructions. | `issue_detail`, `issue_components`, `decisions_for_component`, `issue_implementations` |
-| Maintain | Assess an upstream fix | Compare the shipped version, local pin, workaround and test evidence. The maintainer decides when the team can proceed. | `issue_waits_on`, `assumptions_for_blocker`, `mark_blocker_shipped` |
-| Maintain | Review a proposed design | Identify known violations and gaps. The component owner decides whether to change the design or require more evidence. | `unheld_invariants`, `gaps_undermining_invariants`, `decisions_for_component` |
-| Act | Implement and test | With repository access and approval, prepare a draft pull request in GitHub or GitLab. Return the commit and CI results for code review. | `issue_detail`, `issue_implementations`, `prs_for_component` |
-| Act | Check a release | Compare the planned scope with included changes. Draft corrections and leave disputed claims for the release manager. | `epic_release`, `issue_implementations`, `release_prs`, `add_comment_on_issue` |
-| Act | Investigate an incident | Give the on-call engineer the affected services, implicated commits and prior investigations. The incident lead confirms the cause and follow-up. | `incident_components`, `incident_root_cause`, `learnings_for_incident`, `add_learning` |
+| Capture | Maintain the service catalog | Match each service to its directory ID and code. Ask the team lead to confirm any missing owner. | `register_service`, `link_service_code`, `set_service_owner`, `unowned_services` |
+| Capture | Follow a change | Match the work ID and repository to a pull request. Check the diff against the intended scope and confirm links with the author. | `register_work`, `create_pr`, `link_work`, `record_pr_component` |
+| Capture | Reconcile a rollout | Read the environment, target service, result and build manifest. Ask the release engineer about conflicting receipts. | `record_deployment`, `record_manifest_entry`, `manifest_discrepancies` |
+| Maintain | Find a reviewer | Trace the planned scope to services, teams and code maintainers. The owner chooses reviewers for the change. | `target_component`, `work_components`, `work_context`, `component_maintainers` |
+| Maintain | Assess a breaking change | List callers and dependencies, including any callers with missing owners. Give the team a test and notification plan. | `service_callers`, `service_dependencies`, `service_directory`, `unowned_services` |
+| Maintain | Check a design | Compare applicable decisions, current violations and assumptions with the proposed revision. The engineer judges the evidence. | `decisions_for_component`, `unheld_invariants`, `pr_dependencies`, `assumptions_for_blocker` |
+| Act | Review implementation | With repository access, inspect the exact commit, rerun approved tests and leave a finding for the reviewer. | `work_implementations`, `pr_checks`, `pr_comments`, `add_review_note` |
+| Act | Check a launch | Reconcile the release list, affected services, deployed artifacts and flag observations before the release lead publishes notes. | `release_prs`, `change_services`, `change_rollouts`, `flag_history` |
+| Act | Support on-call | Give the incident lead a list of affected services, scheduled responders and missing coverage. Verify the implicated rollout against the investigation. | `incident_services`, `incident_responders`, `incident_commanders`, `incident_rollout` |
 
 ### Software Factory
 
-In their talk [Building Blocks for Uber’s Software Factory](https://www.youtube.com/watch?v=17-YSUHo6Lk),
-Uday Kiran Medisetty and Adam Huda follow a proposed stadium pickup
-feature through design, implementation, review and maintenance.
-Uber’s engineering post [Running a Software Factory Efficiently at Uber Scale](https://www.uber.com/us/en/blog/efficient-software-factory/)
-explains how its AI Context Graph helps agents find services, teams,
-design documents and past incidents.
+In [Building Blocks for Uber’s Software Factory](https://www.youtube.com/watch?v=17-YSUHo6Lk),
+Uday Kiran Medisetty and Adam Huda follow a proposed stadium pickup feature
+through design, implementation, review and maintenance. Their
+[context graph diagram](https://assets.ai.engineer/sites/aiecode2025/sha256/921171c3ae2e79ca1a2240151e279587a8ca8004dd2d07f98b81990569935c41.webp)
+places a service at the center and shows the issue tracker and project
+planning as sources. The engineering post
+[Running a Software Factory Efficiently at Uber Scale](https://www.uber.com/us/en/blog/efficient-software-factory/)
+also describes connecting datasets and historical table usage. This
+cookbook focuses on the engineering organization and software delivery.
+It leaves data discovery and usage history to a data catalog.
+See the [comparison with Uber](../docs/engineering-ontology.md#how-this-compares-with-uber)
+for the questions each model can answer.
 
-The [worked example](seed.md#software-factory) uses a fictional project
-to show what an engineer can delegate when a feature is due to ship.
+In the [worked example](seed.md#software-factory), an engineer wants to
+know whether to announce a feature. The agent starts with a stable work
+ID from the tracker.
 
-1. **The engineer defines success.** Give the agent an issue and a candidate
-   release. Ask for the applicable design, current implementation, tests
-   to check and any reason to wait.
-2. **The agent checks work already in progress.** If there is an open pull
-   request, inspect that revision before starting another. Return the
-   repository, pull request, exact commit reviewed and missing evidence.
-3. **A reviewer checks the result.** Compare the change with the acceptance
-   criteria and CI results for that commit. Check release membership and
-   the deployment environment before announcing availability.
-4. **The next engineer can resume.** Leave a finding on the issue with
-   the sources, unresolved question and decision owner. Recheck the head
-   commit and deployment history if either has moved.
+1. Resolve the code targets, services, owners and prior decisions. Identify
+   callers and missing ownership before proposing a change.
+2. Inspect any existing PR and its exact head in the Git host. Check the
+   relevant CI evidence and the acceptance criteria supplied by the tracker.
+3. Check the release list, service manifests, deployment outcomes and
+   flag state. Report which claims each source supports.
+4. Leave a review note on a graph branch. The release lead decides what to
+   announce. A second engineer can verify the evidence without the chat.
 
-For multi-agent work, the [Agent work queue](../beads/) coordinates claims
-on tasks. The [Code graph](../code-graph/) identifies callers and
-implementations in an indexed TypeScript revision. For agent evaluation,
-[Agent operations](../agent-ops/) connects a run to the instructions it
-used and the judgments it received. These are independent cookbooks.
-Carry the issue reference, repository and commit, and run ID between tools
-when you use them together. The samples have separate data and no automatic
-synchronization.
+Use [Code graph](../code-graph/) for callers inside an indexed TypeScript
+revision, [Agent work queue](../beads/) to coordinate competing workers
+and [Agent operations](../agent-ops/) to evaluate agent runs. They can
+operate independently. Carry the exact source ID, repository, revision
+and run ID where relevant. The cookbooks have no automatic sync.
 
 ## Data sources
 
-| Source | What to bring into the graph | What stays in the tool |
+| Source | What to bring into the graph | What the source still owns |
 |---|---|---|
-| Linear, Jira or GitHub Issues | `Epic`, `Issue`, `Comment` and ownership links | The live backlog if you keep the tracker |
-| GitHub or GitLab | `Repo`, `PR`, `Commit` and `Release` references | Source code, diffs, approvals and merge history |
-| Confluence, Notion or design docs in Git | `SpecFile` versions, `Decision` records and links to components | Original documents and review threads |
-| GitHub Actions, GitLab CI or Argo CD | `Gate` and `Deployment` records | Logs, test results, artifacts and rollout controls |
-| PagerDuty, incident.io or Datadog | `Incident`, affected components and `Learning` records | Alerts, telemetry and the incident timeline |
+| Backstage, internal service catalog, team directory | Teams, memberships, service IDs, ownership, code and interfaces | Approved ownership and API contracts |
+| Linear, Jira, GitHub Issues or [Project and issue tracking](../project-tracking/) | Source-qualified `WorkItem` IDs and locators | Plans, assignment, dependencies between issues and completion |
+| Design documents in Git, Notion or Confluence | Specs, revisions, decisions and constraints | Original documents and approvals |
+| GitHub or GitLab | Repository, PR, commit, review and release references | Diffs and merge history |
+| GitHub Actions, Argo CD and flag providers | Exact check references, deployment attempts, artifact manifests and observed settings | Logs, deployed binaries, runtime controls and actual usage |
+| PagerDuty, incident.io and postmortems | Duty intervals, incidents, recorded causes and lessons | Live paging, incident timeline and telemetry |
 
-Choose one place to edit the backlog. The graph can hold issues and
-epics directly, or your team can import them from a tracker and retain
-its identifiers. Your team supplies the import or sync, the coding
-environment and access to each tool. The cookbook ships no connectors,
-job scheduler or CI runner.
+Your team supplies the imports and runs the tools. For a historical
+question, retain the graph commit and source receipts. Roster membership
+and service ownership describe the selected graph snapshot. Duty shifts,
+deployment attempts and incidents carry event times.
 
 ## Questions you can ask
 
 | Question | Stored query |
 |---|---|
+| Which teams own the services and how do I reach them? | `service_directory` |
+| Which services call this API? | `service_callers` |
+| Who was on call for this service at the handoff? | `on_call` |
 | Which accepted decisions are linked to this component? | `decisions_for_component` |
-| Which issues pass the initial readiness check? | `ready` |
-| Which issues are waiting on a fix upstream? | `blocked_on_upstream` |
-| Which spec describes this epic? | `epic_spec` |
-| Which pull requests does this release include? | `release_prs` |
+| Where was the fix deployed, and which manifest confirms it? | `change_rollouts` |
 
 ## Sample data
 
-[Meridian](seed.md) is a fictional collaborative editor. Its sample contains
-102 records and 239 links. On a fresh load you can verify all five answers.
+[Meridian](seed.md) is a fictional editor with 113 records and 241 links.
 
-- The sync component has one linked accepted decision to use an RGA-based
-  data structure for concurrent editing.
-- Five issues pass the initial check, including a flaky sync test and a
-  Safari login bug. This check looks for blocking links. It cannot reserve
-  work or confirm a dependency has cleared.
-- The offline edit queue waits on a fix in the automerge-rs library.
-- The offline editing epic has an approved RFC at version 2.1.
-- Release 1.4.0 includes pull requests #198 and #205. The incident record
-  links the presence memory leak to #205.
-
-Try the [Software Factory review](seed.md#software-factory) with another
-reader. The release notes mention offline editing. Can they verify that
-it shipped from the recorded pull requests and deployments alone?
+- Collaboration owns Documents and Presence. Platform owns API gateway
+  and Identity. Billing’s owner is unknown.
+- API gateway and Presence call the document read endpoint.
+- Tomas Alvarez takes over Documents at 08:00 UTC on July 10, 2026.
+- Sync-core has one applicable accepted decision to use an RGA-based CRDT.
+- The presence fix is in the preview deployment only. Its manifest is
+  `builds/dep-v1-5-preview/manifest`.
 
 ## Run it
 
@@ -171,5 +168,5 @@ Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with th
 ```
 
 For [local setup](../docs/local-setup.md), use the folder
-`engineering-context-graph` and graph ID `dev`. Follow
-[AGENTS.md](AGENTS.md) to review a change on a branch.
+`engineering-context-graph` and graph ID `dev`. Follow [AGENTS.md](AGENTS.md)
+to propose a change on a branch.

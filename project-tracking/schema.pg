@@ -1,0 +1,93 @@
+// One workspace per graph. Issue and project slugs use the source namespace,
+// workspace, object type and immutable source ID. The display key can change.
+// The engineering graph uses the same slug on a WorkItem, without local status.
+node Team @description("A team whose backlog and cycles are planned together.") {
+    slug: String @key
+    name: String
+}
+
+node Person @description("A person who can own an issue, lead a project or report its health.") {
+    slug: String @key
+    name: String
+}
+
+node Agent @description("An agent to which a person can delegate work.") {
+    slug: String @key
+    name: String
+}
+
+node Initiative @description("An objective shared by one or more projects.") {
+    slug: String @key
+    title: String
+}
+
+node Project @description("An outcome and the work planned to deliver it across teams.") {
+    slug: String @key
+    title: String
+    summary: String?
+    status: enum(shaping, planned, active, paused, done, canceled)
+    targetDate: Date?
+    @check(slug, "^[^: ]+:[^: ]+:project:[^ ]+$")
+}
+
+node Milestone @description("A checkpoint within one project.") {
+    slug: String @key
+    title: String
+    targetDate: Date?
+}
+
+node Cycle @description("One team's planning interval, independent of releases and project milestones.") {
+    slug: String @key
+    name: String
+    startsOn: Date
+    endsOn: Date
+}
+
+node Issue @description("A single team's work item. Resolve display keys to slugs before linking.") {
+    slug: String @key
+    identifier: String @unique
+    title: String @index
+    description: String? @index
+    acceptanceCriteria: String?
+    status: enum(triage, backlog, todo, in_progress, needs_review, hold, done, canceled, duplicate)
+    priority: I32 @description("Zero is unset. One is urgent and four is low.")
+    labels: [String]?
+    createdAt: Date
+    @check(slug, "^[^: ]+:[^: ]+:issue:[^ ]+$")
+    @range(priority, 0..4)
+}
+
+node Comment @description("A message on one issue. The author is the source actor ID of a person or agent.") {
+    slug: String @key
+    body: String
+    author: String
+    at: DateTime
+}
+
+node ProjectUpdate @description("A person's assessment at a particular time. Keep earlier assessments.") {
+    slug: String @key
+    health: enum(on_track, at_risk, off_track)
+    body: String
+    at: DateTime
+}
+
+edge ProjectInInitiative: Project -> Initiative { @key(@src, @dst) }
+edge ProjectLedBy: Project -> Person @card(1..1) { @key(@src, @dst) }
+edge MilestoneOf: Milestone -> Project @card(1..1) { @key(@src, @dst) }
+edge CycleOf: Cycle -> Team @card(1..1) { @key(@src, @dst) }
+
+// Intake supplies the edge ID "team:" + the permanent issue slug. A key
+// containing the team would change on transfer. Keep the same edge ID.
+edge IssueTeam: Issue -> Team @card(1..1)
+edge IssueInProject: Issue -> Project @card(0..1) { @key(@src, @dst) }
+edge IssueInMilestone: Issue -> Milestone @card(0..1) { @key(@src, @dst) }
+edge IssueInCycle: Issue -> Cycle @card(0..1) { @key(@src, @dst) }
+edge AssignedTo: Issue -> Person @card(0..1) { @key(@src, @dst) }
+edge DelegatedTo: Issue -> Agent @card(0..1) { @key(@src, @dst) }
+edge BlockedBy: Issue -> Issue { @key(@src, @dst) }
+edge SubIssueOf: Issue -> Issue @card(0..1) { @key(@src, @dst) }
+edge DuplicateOf: Issue -> Issue @card(0..1) { @key(@src, @dst) }
+
+edge CommentOn: Comment -> Issue @card(1..1) { @key(@src, @dst) }
+edge UpdateOn: ProjectUpdate -> Project @card(1..1) { @key(@src, @dst) }
+edge UpdateBy: ProjectUpdate -> Person @card(1..1) { @key(@src, @dst) }

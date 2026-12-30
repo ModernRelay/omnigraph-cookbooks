@@ -1,152 +1,100 @@
-# Working with the Engineering Context Graph
+# Working in the Engineering Context Graph
 
-Use graph `dev`. Follow [local setup](../docs/local-setup.md) for the
-`engineering-context-graph` folder. Read the [workflow table](README.md#agents-and-workflows)
-for assignments and [seed.md](seed.md#software-factory) for a worked review.
+Use graph `dev` to connect the engineering directory, technical decisions,
+source control and operational evidence. Keep the backlog in the team’s
+tracker. Read the [README](README.md) and [setup](../docs/local-setup.md).
+Check the target, `omnigraph schema show`, `omnigraph queries list` and
+`omnigraph access` for the intended graph and branch.
 
-## Establish the scope
+The [sample policy](policies/graph.policy.yaml) gives readers access to
+the evidence and writers and admins permission to change and merge into
+`main`. There is no restricted agent role. With writer access, propose
+changes on a new branch and get a human review before merging. An actor
+in a record identifies the source of a fact. It conveys no permissions.
 
-- Confirm the target, graph and branch. Read the deployed schema, stored
-  operations and access report. Use the installed Omnigraph skill for syntax.
-- With the [example policy](policies/graph.policy.yaml), use `local-reader`
-  for investigation and `local-writer` on a review branch for a proposal.
-  Writers can write and merge `main`. Arrange a human reviewer before writing.
-  The actor in a record describes who did the work. The caller's credential
-  determines access.
-- Agree where the backlog is edited. If a tracker owns it, match its project
-  and issue ID to the graph before updating anything. If the graph owns it,
-  reuse the existing issue slug. Similar titles are leads, never enough to
-  merge records. Use repository and PR number together. For a review, record
-  the full head commit from the Git host.
-- Keep the graph commit with your findings. Pin related reads to the same
-  snapshot when the record is changing. Before acting, compare the latest
-  issue state, code revision and rollout with that evidence.
+## Prepare a change
 
-```bash
-omnigraph access --target local-reader --graph dev --branch main
-omnigraph schema show --target local-reader --graph dev
-omnigraph queries list --target local-reader --graph dev
-```
+1. Ask for a permanent source-qualified work ID. Resolve any display key
+   in the tracker first. Use the [tracker handoff](../project-tracking/AGENTS.md#resolve-the-work-first)
+   or encode the immutable ID from Linear, Jira or GitHub as
+   `<source>:<workspace>:<kind>:<id>`. Preserve that `WorkItem.slug`
+   even when the issue moves. An optional URL is a locator.
+2. Read `work_components`, `work_specs`, `work_implementations` and
+   `work_context`. The last query requires a service and owner. Check
+   any missing code targets against `service_code` and `unowned_services`.
+   Request a mapping when evidence is missing. Use `target_component`
+   for planned scope and `record_pr_component` for an actual diff.
+3. Check `decisions_for_component` and `unheld_invariants` against the
+   actual design documents. An accepted replacement must identify the
+   decision it supersedes and its own scope. `supersede_decision` alone
+   only records the link. Keep the earlier decision for historical review.
+4. Resolve service ownership separately from component maintenance,
+   repository access and team membership. Use `service_callers` to plan
+   tests and `service_dependencies` to identify upstream contracts.
+   These are direct calls. Follow the next hop as needed and track visits.
+5. Confirm the repository ID, change number, exact head revision and
+   previous attempts at the Git host. Check `pr_checks` and `pr_dependencies`.
+   A successful check on an older revision leaves the current one unverified.
+   Running tests, pushing or posting a review needs separate approval.
 
-The [example aliases](omnigraph-config.example.yaml) are optional. The
-[stored queries](queries/) define parameters and returned fields. Dates
-in this graph have day precision. Use the source system to order events
-within a day.
+## Verify delivery
 
-## Prepare a change from an issue
-
-1. Run `issue_detail`, `issue_owner`, `issue_comments` and
-   `issue_implementations` with the issue slug. Report missing acceptance
-   criteria or unclear ownership to the lead. Check existing PRs before
-   you open one. `assign_issue_owner` adds a link. It cannot transfer
-   ownership or reserve work for an agent.
-2. Use `issue_components` to find targets. For each, use
-   `issues_for_component` and `prs_for_component` to spot overlap.
-   Check the incoming `RepoHasComponent`, `SpecDescribes` and
-   `ComponentDependsOn` links separately. They give the repository,
-   component specs and direct consumers. A missing link leaves that
-   question open.
-3. For an epic use `epic_spec` and `epic_release`. If you have only the
-   issue, follow incoming `EpicContainsIssue` for membership.
-   `issue_parent_epic` checks a different link that affects readiness.
-4. Check `decisions_for_component` against incoming `DecisionSupersedes`
-   links. The read selects directly linked decisions marked accepted.
-   `record_decision` and `supersede_decision` alone leave the original
-   status and component links in place. If the replacement is missing
-   from the results, give both IDs to the owner for reconciliation.
-5. Inspect incoming `InvariantAboutComponent` links and the associated
-   guard references. `unheld_invariants` and `gaps_undermining_invariants`
-   cover the whole graph. A guard path tells you which check to run. For
-   a verdict, obtain the result at the reviewed commit from CI.
-
-Return the issue, accountable engineer, relevant specs and decisions,
-existing PRs, affected components, evidence and remaining questions.
-A worker's task claim belongs in its queue. A run ID belongs in the
-execution system. Preserve both references when handing work over.
-
-## Triage and capture
-
-| Event | Action | Check before continuing |
+| Question | Evidence to compare | When to stop |
 |---|---|---|
-| A new request arrives | Match the source first. Use `create_issue`, `add_issue_to_epic` and `link_issue_targets_component` for missing records. | Verify with `epic_issues`, `issue_components` and `issue_owner`. Ask before assigning a second owner. |
-| A worker asks what to start | Use `ready` as a first pass. Check `issue_blockers`, `issue_parents`, `issue_parent_epic`, `issue_gates`, `blocked_by_wait` and `issue_waits_on`. | Retained links can exclude finished dependencies. Check conditional dependencies separately. A priority of zero means unset here. |
-| An upstream fix ships | Compare `blocked_on_upstream` with the vendor release and the application's actual pin. Use `assumptions_for_blocker` to locate tests. | `mark_blocker_shipped` records a version. It leaves the wait link, local pin and workaround in place. Require evidence of adoption before announcing clearance. |
-| A PR changes | Match `pr_lookup` to the source. Use `create_pr` for a new PR or `update_pr_status` for an existing one. Record implementation and intended closure separately. | `link_issue_implemented_by_pr` and `link_pr_closes_issue` express different facts. Neither updates the issue status. Check the host and acceptance criteria first. |
-| A deployment finishes | Match the rollout ID, environment, release, date and outcome before `record_deployment`. Use a separate ID for each attempt. | Check the source receipt for later failures and rollbacks. An issue's target release is only a plan. |
-| An incident is investigated | Use `incident_components`, `incident_root_cause` and `learnings_for_incident`. | The cause read follows the implicated PR to its commits. Check direct incident links too. The incident lead confirms cause and resolution before `resolve_incident` or `add_learning`. |
+| What was planned? | `release_plan` and `work_implementations` against `release_prs` | Release notes refer to a feature whose PR is open or absent. Return the discrepancy. |
+| Which services might be affected? | `change_services`, service owners and direct callers | Today’s dependency map cannot reconstruct a past artifact. Ask for the build manifest. |
+| What actually ran? | `change_rollouts`, `service_deployments` and the deployment source | Missing receipts, failure, rollback, a later attempt or conflicting manifests prevent a claim about the current running version. |
+| Who could use it? | `flag_history` for the right service, flag, environment, audience and time | A setting for preview staff leaves customer availability unknown. Usage requires telemetry. |
+| What caused an incident? | `service_incidents`, `incident_rollout`, `incident_root_cause` and the postmortem | Affected services and simultaneous deployments alone do not identify a cause. Check the investigation’s finding. |
 
-The stored writes cover only part of the model. Creating a release,
-commit or incident and attaching a new component decision require a
-separately reviewed import. Keep Git, CI, deployment and incident tools
-authoritative for their events. Posting, merging code and deploying need
-their own permission and an independent check for previous attempts.
+Use `on_call` with an exact instant and time zone. A shift includes its
+start and excludes its end. Compare `incident_services` with
+`incident_responders` at the incident start. Check `incident_commanders`
+separately. Never invent a start time for a date-only report. Confirm
+missing, overlapping or invalid intervals with the scheduler.
+Hand the incident lead the receipts and gaps. Check the live paging tool
+before any authorized notification.
 
-## Software Factory review
+For a service transfer, confirm the old owner in `service_directory`.
+Use `remove_service_owner` with that team, then `set_service_owner` with
+the confirmed replacement on the same branch. Review membership, callers
+and duty coverage separately.
 
-On a fresh sample, check the issue and release together. These are the
-first reads for the [release exercise](seed.md#software-factory).
+## Propose a review note
 
-```bash
-omnigraph query issue_implementations --target local-reader --graph dev --params '{"issue":"iss-offline-queue"}'
-omnigraph query release_prs --target local-reader --graph dev --params '{"release":"rel-v1-5-0"}'
-```
+In the [sample](seed.md#software-factory), review `pr-offline-queue`
+against `rel-v1-5-0`. Check `pr_comments` first. If this finding already
+exists, return its ID. Otherwise propose it on a fresh local branch.
 
-For actual delivery, follow `DeploymentOfRelease` from the deployment to
-the release. This read also shows what the release notes claim. An empty
-result means the join found no deployment. Check the release itself before
-concluding that the release is missing.
-
-```bash
-omnigraph query -e 'query rollout($release: String) {
-    match { $r: Release { slug: $release } $d deploymentOfRelease $r }
-    return { $r.status, $r.releaseNotes, $d.slug, $d.env, $d.outcome, $d.startedAt }
-}' --params '{"release":"rel-v1-5-0"}' --target local-reader --graph dev
-```
-
-### Propose a finding
-
-Run this once on a fresh sample after checking the discrepancy. In your
-own project, use the evidence, author and date of the review. Use a stable
-comment slug for this issue, release and review revision.
-
-```bash
+```sh
 omnigraph branch create review/offline-queue --from main --target local-writer --graph dev
-omnigraph query -e 'query existing($slug: String) {
-    match { $c: Comment { slug: $slug } }
-    return { $c.body, $c.createdBy, $c.createdAt }
-}' --params '{"slug":"cmt-offline-v150-review-1"}' --target local-reader --graph dev --branch review/offline-queue
-```
-
-Continue only if the slug is unused and the issue has no equivalent finding.
-If the branch exists, inspect it first. Reusing a node slug can overwrite
-fields and repeating an unkeyed link can add another copy. For an uncertain
-write, check the receipt, comment, author and issue links before any retry.
-If the same finding is already present, return its reference. If the
-evidence changed, use a new comment that cites the earlier one.
-
-```bash
-omnigraph mutate add_comment_on_issue --target local-writer --graph dev --branch review/offline-queue \
-  --params '{"slug":"cmt-offline-v150-review-1","issue":"iss-offline-queue","actor":"agent:orion","at":"2026-07-10","body":"Ravi, please verify the offline beta before release. PR #301 is open and absent from v1.5.0. The only recorded deployment is to preview."}'
-omnigraph query issue_comments --target local-reader --graph dev --branch review/offline-queue --params '{"issue":"iss-offline-queue"}'
+omnigraph mutate add_review_note --target local-writer --graph dev --branch review/offline-queue \
+  --params '{"slug":"review-301-v150","pr":"pr-offline-queue","actor":"agent:orion","at":"2026-07-10","body":"PR #301 is open and absent from v1.5.0."}'
 omnigraph branch diff review/offline-queue --into main --target local-reader --graph dev
-omnigraph branch merge review/offline-queue --into main --dry-run --target local-writer --graph dev
 ```
 
-Expect one comment linked to the issue and its author. The issue owner,
-status and release membership must be unchanged. Save the commit and pass
-the diff and preview to the reviewer. Stop before merging. After an approved
-merge, verify the comment on `main` and recheck any changed evidence.
+Expect one comment linked to the PR and its author. Reread `pr_comments`
+on that branch. Give the reviewer the evidence, graph commit and merge
+preview. The Git host, tracker and production environment are unaffected.
 
 ## Search and imports
 
-Load the sample once into an empty graph. For later imports review identity,
-unique fields and link duplication on a branch. Keep decisions, commits,
-deployments, learnings and comments as historical records by convention.
-The schema permits keyed upserts. Never overwrite an earlier account to
-make it match a later one.
-
-Semantic search needs a configured query provider and populated vectors.
-See [cluster.yaml](cluster.yaml), the [embedding guide](https://github.com/ModernRelay/omnigraph/blob/v0.18.1/docs/user/search/embeddings.md#offline-file-pipeline)
-and [live updates](../docs/local-setup.md#live-updates). Check coverage and
-whether the search was exhaustive. The sample has no embeddings. Use exact
-identifiers and links to check for prior work.
+- Resolve services, teams and actors by stable directory ID. Scope a PR,
+  release or commit to its repository. Match a deployment to its source
+  attempt ID and service. Keep each retry by the deployment system as a
+  distinct attempt. Model a shared rollout as one attempt per service.
+- Use the [stored writes](queries/) where available. The team supplies
+  imports for directory membership, endpoint calls, CI receipts and flag
+  observations. Preserve the original source references.
+  Reject conflicting identities and check the branch head before writing.
+- Replaying one source event must reuse its ID, endpoints and values.
+  After an uncertain write inspect the branch and diff before retrying.
+  Keyed inserts can replace data. Record corrections with the supporting
+  source on a reviewed branch and keep the prior graph commit.
+- Record manifest entries only from the build evidence. Run
+  `manifest_discrepancies` for entries missing from the release list.
+  An empty result does not establish that every build was imported.
+- The [cluster configuration](cluster.yaml) leaves semantic search off.
+  Check provider configuration, stored vectors, indexes and coverage
+  before using it. Follow the installed Omnigraph skill for embeddings
+  and maintenance. Use exact IDs and links for verification.

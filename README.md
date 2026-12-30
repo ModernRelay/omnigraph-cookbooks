@@ -8,7 +8,7 @@ workflows agents run and sample data to try them on.
 | Cookbook | What it keeps | A question it answers |
 |---|---|---|
 | [Company brain](company-brain/) | A company's people, projects, claims, decisions and commitments, each tied to the exact words it rests on, shared by its people and agents. | Which decisions are current, project by project? |
-| [Engineering Context Graph](engineering-context-graph/) | Connect design decisions and service ownership to issues, pull requests, deployments and incidents so engineers and agents can plan and verify changes. | Which accepted decisions are linked to this component? |
+| [Engineering Context Graph](engineering-context-graph/) | Connect teams and services to design decisions, code changes, deployments and incidents so engineers and agents can assess impact and verify rollouts. | Which teams own the services and how do I reach them? |
 | [Agent work queue](beads/) | A dependency-aware issue queue for coding agents, in the style of beads: file work, link what waits on what, claim what is ready, close it. | What can an agent claim now? |
 | [Hardware program](hardware-program/) | Requirements, budgets, interfaces and verification for a hardware program, with "verified" and "over budget" worked out from the evidence on every read. | Does each budget still close? |
 | [Industry intelligence](industry-intel/) | Signals, patterns and insights about an industry, linked to the products and technologies they concern, with hybrid search over the sources. | Which patterns does new evidence contradict? |
@@ -18,6 +18,7 @@ workflows agents run and sample data to try them on.
 | [Personal health record](health-record/) | One person's lab results, readings, targets, hypotheses, medication and vaccine doses, with "off target", "overdue" and "incomplete" worked out on every read. | Which results are outside my own targets? |
 | [Code graph](code-graph/) | A repository's definitions and the references between them, resolved by the TypeScript compiler, with one graph state per commit for reviewing pull requests. | Who calls this function? |
 | [Agent operations](agent-ops/) | A control plane for production agents: each run with its prompt revision, trace, outputs and judgments, so you can see whether a prompt change helped. | Did the last change to its instructions make a workflow better? |
+| [Project and issue tracking](project-tracking/) | Plan projects across teams, triage requests, schedule issues in cycles and delegate work to agents while a person stays accountable. | Which issues are holding up this project? |
 
 Each cookbook's README is the page for its use case: the data model, how
 changes are reviewed, the workflows, the tools it takes data from and the
@@ -34,11 +35,9 @@ questions you can ask.
   and agents make to it, each with a name.
 - **Agent workflows.** What agents bring into the record, what they keep
   consistent in it, and whom they tell when something needs a person.
-- **Review on branches.** An agent makes its changes on a branch, and a person
-  reads the difference and merges it. company-brain, hardware-program,
-  health-record and agent-ops enforce this: an agent there cannot write the
-  main record or merge. In the others it is how the workflows are written, and nothing
-  enforces it.
+- **Review on branches.** An agent proposes a change. A person reviews the
+  difference and merges it. Each cookbook explains which roles its policy
+  restricts to branches and when review depends on team practice.
 - **Sample data.** A made-up case, described in `seed.md`, that every featured
   question returns an answer on.
 

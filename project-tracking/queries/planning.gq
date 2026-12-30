@@ -1,0 +1,206 @@
+query triage($team: String)
+    @description("Incoming issues for a team, oldest first. Review these before committing to a cycle.")
+{
+    match { $t: Team { slug: $team } $i issueTeam $t $i.status = "triage" }
+    return { $i.slug as issue, $i.identifier, $i.title, $i.createdAt }
+    order { $i.createdAt, $i.slug }
+}
+
+query team_backlog($team: String)
+    @description("All outstanding work for a team, including incoming reports and issues outside projects.")
+{
+    match {
+        $t: Team { slug: $team }
+        $i issueTeam $t
+        $i.status != "done" and $i.status != "canceled" and $i.status != "duplicate"
+    }
+    return { $i.slug as issue, $i.identifier, $i.title, $i.status, $i.priority }
+    order { $i.identifier }
+}
+
+query projects()
+    @description("Project leads, scope and target dates, including projects without an initiative or any issues.")
+{
+    match { $p: Project $p projectLedBy $lead }
+    return { $p.slug as project, $p.title, $p.summary, $p.status, $p.targetDate, $lead.name as lead }
+    order { $p.title, $p.slug }
+}
+
+query roadmap($initiative: String)
+    @description("Projects contributing to an initiative, with their leads, target dates and current state.")
+{
+    match { $g: Initiative { slug: $initiative } $p projectInInitiative $g $p projectLedBy $lead }
+    return { $p.slug as project, $p.title, $p.status, $p.targetDate, $lead.name as lead }
+    order { $p.targetDate, $p.slug }
+}
+
+query project_scope($project: String)
+    @description("Issues in a project grouped by the team responsible for each one.")
+{
+    match { $p: Project { slug: $project } $i issueInProject $p $i issueTeam $t }
+    return { $t.name as team, $i.slug as issue, $i.identifier, $i.title, $i.status }
+    order { $t.name, $i.identifier }
+}
+
+query project_progress($project: String)
+    @description("Count issues by state. A cancellation and a completed issue have different meanings.")
+{
+    match { $p: Project { slug: $project } $i issueInProject $p }
+    return { $i.status as status, count($i) as issues }
+    order { $i.status }
+}
+
+query milestones($project: String)
+    @description("Milestones and target dates for a project, including milestones with no issues yet.")
+{
+    match { $p: Project { slug: $project } $m milestoneOf $p }
+    return { $m.slug as milestone, $m.title, $m.targetDate }
+    order { $m.targetDate, $m.slug }
+}
+
+query milestone_scope($milestone: String)
+    @description("Issues attached to this checkpoint and their current state.")
+{
+    match { $m: Milestone { slug: $milestone } $i issueInMilestone $m }
+    return { $i.slug as issue, $i.identifier, $i.title, $i.status }
+    order { $i.identifier }
+}
+
+query team_cycles($team: String)
+    @description("The team's planning calendar, including cycles that have no issues yet.")
+{
+    match { $t: Team { slug: $team } $c cycleOf $t }
+    return { $c.slug as cycle, $c.name, $c.startsOn, $c.endsOn }
+    order { $c.startsOn, $c.slug }
+}
+
+query cycle_plan($cycle: String)
+    @description("The issues scheduled for a team cycle, including work that still has dependencies.")
+{
+    match { $c: Cycle { slug: $cycle } $c cycleOf $t $i issueInCycle $c }
+    return { $t.name as team, $c.startsOn, $c.endsOn, $i.slug as issue, $i.identifier, $i.title, $i.status, $i.priority }
+    order { $i.identifier }
+}
+
+query project_blockers($project: String)
+    @description("Unfinished project issues waiting on a prerequisite. A canceled prerequisite still needs a decision.")
+{
+    match {
+        $p: Project { slug: $project }
+        $i issueInProject $p
+        $i.status != "done" and $i.status != "canceled" and $i.status != "duplicate"
+        $i blockedBy $b
+        $b.status != "done"
+    }
+    return { $i.slug as issue, $i.identifier, $b.slug as blocker, $b.identifier as waitsFor, $b.status }
+    order { $i.identifier, $b.identifier }
+}
+
+query issue_detail($issue: String)
+    @description("The stable issue ID, current display key, team, report and acceptance criteria.")
+{
+    match { $i: Issue { slug: $issue } $i $link:issueTeam $t }
+    return { $i.slug as issue, $i.identifier, $i.title, $i.status, $i.priority, $i.description, $i.acceptanceCriteria, $i.labels, $t.slug as team, $link.@id as teamLink }
+}
+
+query issue_project($issue: String)
+    @description("The issue's project and lead, whether or not a milestone has been chosen.")
+{
+    match { $i: Issue { slug: $issue } $i issueInProject $p $p projectLedBy $lead }
+    return { $p.slug as project, $p.title, $p.status, $lead.slug as lead }
+}
+
+query issue_milestone($issue: String)
+    @description("The selected checkpoint and the project it belongs to.")
+{
+    match { $i: Issue { slug: $issue } $i issueInMilestone $m $m milestoneOf $p }
+    return { $m.slug as milestone, $m.title, $m.targetDate, $p.slug as project }
+}
+
+query issue_cycle($issue: String)
+    @description("The issue's planned interval and team. An empty result on a known issue means unscheduled.")
+{
+    match { $i: Issue { slug: $issue } $i issueInCycle $c $c cycleOf $t }
+    return { $c.slug as cycle, $c.name, $c.startsOn, $c.endsOn, $t.slug as team }
+}
+
+query find_issue($identifier: String)
+    @description("Resolve a current issue key to the durable ID used for handoffs.")
+{
+    match { $i: Issue { identifier: $identifier } }
+    return { $i.slug as issue, $i.title, $i.status }
+}
+
+query assignee($issue: String)
+    @description("The person accountable for this issue, whether or not a delegate is helping.")
+{
+    match { $i: Issue { slug: $issue } $i assignedTo $p }
+    return { $p.slug as person, $p.name }
+}
+
+query assigned_work($person: String)
+    @description("Unfinished work across teams for one person, including delegated issues.")
+{
+    match {
+        $p: Person { slug: $person }
+        $i assignedTo $p
+        $i.status != "done" and $i.status != "canceled" and $i.status != "duplicate"
+    }
+    return { $i.slug as issue, $i.identifier, $i.title, $i.status, $i.priority }
+    order { $i.identifier }
+}
+
+query issue_search($text: String)
+    @description("Find likely matches in issue titles before filing or marking a duplicate. Confirm the identity separately.")
+{
+    match { $i: Issue $i.title contains $text }
+    return { $i.slug as issue, $i.identifier, $i.title, $i.status }
+    order { $i.identifier }
+}
+
+query duplicates($issue: String)
+    @description("Other reports already linked to the canonical issue.")
+{
+    match { $i: Issue { slug: $issue } $d duplicateOf $i }
+    return { $d.slug as duplicate, $d.identifier, $d.title }
+}
+
+query delegated_work()
+    @description("Issues with an agent delegate and the person responsible for reviewing each result.")
+{
+    match { $i: Issue $i delegatedTo $a $i assignedTo $p }
+    return { $i.slug as issue, $i.identifier, $i.status, $p.name as assignee, $a.name as delegate }
+    order { $i.identifier }
+}
+
+query blockers($issue: String)
+    @description("All direct prerequisites, including completed ones, for a single issue.")
+{
+    match { $i: Issue { slug: $issue } $i blockedBy $b }
+    return { $b.slug as blocker, $b.identifier, $b.title, $b.status }
+    order { $b.identifier }
+}
+
+query sub_issues($issue: String)
+    @description("Child issues that break the work down. Only explicit dependencies affect the blocker list.")
+{
+    match { $p: Issue { slug: $issue } $i subIssueOf $p }
+    return { $i.slug as issue, $i.identifier, $i.title, $i.status }
+    order { $i.identifier }
+}
+
+query issue_comments($issue: String)
+    @description("Discussion and supporting links in chronological order.")
+{
+    match { $i: Issue { slug: $issue } $c commentOn $i }
+    return { $c.slug as comment, $c.body, $c.author, $c.at }
+    order { $c.at, $c.slug }
+}
+
+query project_updates($project: String)
+    @description("Dated health assessments and their authors. Compare the latest assessment with current blockers.")
+{
+    match { $p: Project { slug: $project } $u updateOn $p $u updateBy $a }
+    return { $u.slug as report, $u.at, $a.name as author, $u.health, $u.body }
+    order { $u.at desc, $u.slug }
+}

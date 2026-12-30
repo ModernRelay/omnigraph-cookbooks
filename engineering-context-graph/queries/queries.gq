@@ -1,22 +1,4 @@
-// Engineering Context Graph
-
-// ═══════════════════════════════════════════════════════════════
-// LOOKUP — single node by key
-// ═══════════════════════════════════════════════════════════════
-
-query issue_lookup($slug: String)
-    @description("Fetch an issue by slug")
-{
-    match { $i: Issue { slug: $slug } }
-    return { $i.slug, $i.title, $i.description, $i.status, $i.priority, $i.issueType, $i.legacyRef }
-}
-
-query epic_lookup($slug: String)
-    @description("Fetch an epic by slug")
-{
-    match { $e: Epic { slug: $slug } }
-    return { $e.slug, $e.title, $e.summary, $e.status, $e.legacyRef }
-}
+// Code, design decisions, releases and incident evidence.
 
 query pr_lookup($slug: String)
     @description("Fetch a PR by slug")
@@ -24,165 +6,6 @@ query pr_lookup($slug: String)
     match { $p: PR { slug: $slug } }
     return { $p.slug, $p.title, $p.status, $p.githubRef, $p.sourceBranch, $p.targetBranch }
 }
-
-// ═══════════════════════════════════════════════════════════════
-// Initial triage
-// ═══════════════════════════════════════════════════════════════
-
-query ready()
-    @description("Backlog and to-do issues without a recorded hard blocker, blocking parent or wait. A retained link excludes an issue even after the dependency clears.")
-    @instruction("Check conditional dependencies separately. This read does not claim work.")
-{
-    match {
-        $i: Issue
-        not { $_ issueBlocksIssue $i }
-        not { $_ issueParentChildIssue $i }
-        not { $_ epicParentChildIssue $i }
-        not { $i issueWaitsForIssue $_ }
-        not { $i issueWaitsForGate $_ }
-        not { $i issueWaitsForBlocker $_ }
-        $i.status != "in_progress"
-        $i.status != "needs_review"
-        $i.status != "hold"
-        $i.status != "done"
-        $i.status != "canceled"
-        $i.status != "duplicate"
-    }
-    return { $i.slug, $i.title, $i.priority, $i.issueType }
-    order { $i.priority }
-}
-
-query blocked()
-    @description("Non-terminal issues blocked by another issue (incoming IssueBlocksIssue). ready() also excludes parent/gate/wait/upstream blocks — see blocked_by_parent, blocked_by_epic, blocked_by_gate, blocked_by_wait, blocked_on_upstream for those dimensions.")
-{
-    match {
-        $i: Issue
-        $b: Issue
-        $b issueBlocksIssue $i
-        $i.status != "done"
-        $i.status != "canceled"
-        $i.status != "duplicate"
-    }
-    return { $i.slug, $i.title, $i.status, $b.slug, $b.status }
-}
-
-// The same issue can appear in several of these views. Inspect the linked
-// record before concluding that the dependency still blocks work.
-
-query blocked_by_parent()
-    @description("Non-terminal issues with a parent issue (incoming IssueParentChildIssue) — a child is blocked when its parent is")
-{
-    match {
-        $i: Issue
-        $p: Issue
-        $p issueParentChildIssue $i
-        $i.status != "done"
-        $i.status != "canceled"
-        $i.status != "duplicate"
-    }
-    return { $i.slug, $i.title, $i.status, $p.slug, $p.status }
-}
-
-query blocked_by_epic()
-    @description("Non-terminal issues gated by a parent epic (incoming EpicParentChildIssue — the blocking parent-child edge, distinct from EpicContainsIssue membership)")
-{
-    match {
-        $i: Issue
-        $e: Epic
-        $e epicParentChildIssue $i
-        $i.status != "done"
-        $i.status != "canceled"
-        $i.status != "duplicate"
-    }
-    return { $i.slug, $i.title, $i.status, $e.slug, $e.status }
-}
-
-query blocked_by_gate()
-    @description("Non-terminal issues waiting on a Gate (outgoing IssueWaitsForGate) — check the gate's status to see if it still blocks")
-{
-    match {
-        $i: Issue
-        $g: Gate
-        $i issueWaitsForGate $g
-        $i.status != "done"
-        $i.status != "canceled"
-        $i.status != "duplicate"
-    }
-    return { $i.slug, $i.title, $g.slug, $g.kind, $g.status }
-}
-
-query blocked_by_wait()
-    @description("Non-terminal issues waiting on another issue (outgoing IssueWaitsForIssue) — a soft aggregation dependency, distinct from a hard IssueBlocksIssue")
-{
-    match {
-        $i: Issue
-        $w: Issue
-        $i issueWaitsForIssue $w
-        $i.status != "done"
-        $i.status != "canceled"
-        $i.status != "duplicate"
-    }
-    return { $i.slug, $i.title, $w.slug, $w.status }
-}
-
-query blocked_on_upstream()
-    @description("Unfinished issues linked to an upstream dependency. Compare the shipped and pinned versions and any remaining workaround.")
-{
-    match {
-        $i: Issue
-        $i issueWaitsForBlocker $blk
-        $i.status != "done"
-        $i.status != "canceled"
-        $i.status != "duplicate"
-    }
-    return { $i.slug, $i.title, $blk.slug, $blk.system, $blk.status, $blk.shippedInVersion, $blk.pinnedVersion, $blk.residualWorkaround }
-}
-
-query stale_candidates()
-    @description("Active (non-terminal) issues, oldest-updated first")
-    @instruction("Threshold updatedAt client-side (e.g. older than N days) to get the 'stale' set — a date-comparison filter is applied by the caller, not in the query.")
-{
-    match {
-        $i: Issue
-        $i.status != "done"
-        $i.status != "canceled"
-        $i.status != "duplicate"
-    }
-    return { $i.slug, $i.title, $i.status, $i.updatedAt }
-    order { $i.updatedAt }
-}
-
-// ═══════════════════════════════════════════════════════════════
-// EPIC — membership & completion
-// ═══════════════════════════════════════════════════════════════
-
-query epic_issues($epic: String)
-    @description("All issues contained by an epic")
-{
-    match {
-        $e: Epic { slug: $epic }
-        $e epicContainsIssue $i
-    }
-    return { $i.slug, $i.title, $i.status, $i.priority }
-    order { $i.priority }
-}
-
-query epic_open_issues($epic: String)
-    @description("Non-terminal issues remaining in an epic (completion = 1 - open/total)")
-{
-    match {
-        $e: Epic { slug: $epic }
-        $e epicContainsIssue $i
-        $i.status != "done"
-        $i.status != "canceled"
-        $i.status != "duplicate"
-    }
-    return { $i.slug, $i.title, $i.status }
-}
-
-// ═══════════════════════════════════════════════════════════════
-// CODE / RELEASE — what landed where
-// ═══════════════════════════════════════════════════════════════
 
 query release_prs($release: String)
     @description("Pull requests listed in the release, with their status and GitHub references. Check deployment history separately for production availability.")
@@ -192,16 +15,6 @@ query release_prs($release: String)
         $r releaseIncludesPr $p
     }
     return { $p.slug, $p.title, $p.githubRef, $p.status }
-}
-
-query issue_implementations($issue: String)
-    @description("PRs that implement an issue")
-{
-    match {
-        $i: Issue { slug: $issue }
-        $i issueImplementedBy $p
-    }
-    return { $p.slug, $p.title, $p.status, $p.githubRef }
 }
 
 query prs_for_component($component: String)
@@ -214,27 +27,14 @@ query prs_for_component($component: String)
     return { $p.slug, $p.title, $p.status }
 }
 
-query issues_for_component($component: String)
-    @description("Issues targeting a component")
-{
-    match {
-        $c: Component { slug: $component }
-        $i issueTargetsComponent $c
-    }
-    return { $i.slug, $i.title, $i.status }
-}
-
-// ═══════════════════════════════════════════════════════════════
-// OPERATIONS — incident → root cause, blast radius, lessons
-// ═══════════════════════════════════════════════════════════════
-
 query incident_root_cause($incident: String)
-    @description("Multi-hop: incident → causing PR → its commits")
+    @description("Only changes explicitly implicated at both PR and commit level.")
 {
     match {
         $inc: Incident { slug: $incident }
         $inc incidentCausedByPr $pr
         $pr prIncludesCommit $commit
+        $inc incidentCausedByCommit $commit
     }
     return { $pr.slug, $pr.title, $commit.slug, $commit.sha }
 }
@@ -258,10 +58,6 @@ query learnings_for_incident($incident: String)
     }
     return { $l.slug, $l.title, $l.learningKind }
 }
-
-// ═══════════════════════════════════════════════════════════════
-// GOVERNANCE & SUBSTRATE — invariants, gaps, capabilities, assumptions
-// ═══════════════════════════════════════════════════════════════
 
 query unheld_invariants()
     @description("Invariants currently violated (incl. aspirational ones not yet held)")
@@ -290,7 +86,7 @@ query assumptions()
 }
 
 query assumptions_for_blocker($blocker: String)
-    @description("Surface-guard assumptions covering an external blocker (failing guard ⇒ blocker moved)")
+    @description("Assumptions and test references for an external dependency. Inspect the test results separately.")
 {
     match {
         $b: ExternalBlocker { slug: $blocker }
@@ -310,19 +106,16 @@ query capabilities_by_tier($tier: String)
 }
 
 query decisions_for_component($component: String)
-    @description("Decisions marked accepted and linked directly to the component. Check for a later decision that supersedes one of them.")
+    @description("Accepted component decisions without an accepted replacement.")
 {
     match {
         $c: Component { slug: $component }
         $d: Decision { status: "accepted" }
         $d decisionAppliesToComponent $c
+        not { $new decisionSupersedes $d $new.status = "accepted" }
     }
     return { $d.slug, $d.title, $d.status }
 }
-
-// ═══════════════════════════════════════════════════════════════
-// NEGATIVE — coverage gaps
-// ═══════════════════════════════════════════════════════════════
 
 query components_without_spec()
     @description("Components with no SpecFile describing them — documentation gap")
@@ -342,30 +135,6 @@ query capabilities_without_component()
         not { $cap capabilityImplementedBy $_ }
     }
     return { $cap.slug, $cap.name, $cap.status }
-}
-
-// ═══════════════════════════════════════════════════════════════
-// SEMANTIC SEARCH — nearest() over the gemini-embedding-2 vectors
-// Requires the graph's embedding provider for $q. Populate stored vectors via
-// the offline `omnigraph embed --input ... --output ... --spec ...` pipeline.
-// ═══════════════════════════════════════════════════════════════
-
-query search_issues($q: String)
-    @description("Semantic search over issues")
-{
-    match { $i: Issue }
-    return { $i.slug, $i.title, $i.status, $i.issueType }
-    order { nearest($i.embedding, $q) }
-    limit 10
-}
-
-query search_epics($q: String)
-    @description("Semantic search over epics")
-{
-    match { $e: Epic }
-    return { $e.slug, $e.title, $e.status }
-    order { nearest($e.embedding, $q) }
-    limit 10
 }
 
 query search_specs($q: String)
@@ -449,52 +218,11 @@ query search_incidents($q: String)
     limit 10
 }
 
-// ═══════════════════════════════════════════════════════════════
-// MUTATIONS  (declared with `query`; the body is insert/update statements)
-// ═══════════════════════════════════════════════════════════════
-// Check slugs and links before inserting. A keyed insert can overwrite fields
-// and an unkeyed link can be duplicated. Use a new slug for a correction to a
-// historical record. Where supplied, $actor identifies the author and $at
-// gives the date. Access comes from the caller's credentials.
-
-// ---- Create pointer nodes ----
-
-query create_issue($slug: String, $title: String, $status: String, $issueType: String, $actor: String, $at: Date)
-    @description("Create a work item. status: backlog|todo|in_progress|needs_review|hold|done|canceled|duplicate; issueType: bug|feature|task|chore|question|risk.")
-{
-    insert Issue { slug: $slug, title: $title, status: $status, issueType: $issueType, createdAt: $at, createdBy: $actor, updatedAt: $at, updatedBy: $actor }
-}
-
-query create_epic($slug: String, $title: String, $status: String, $actor: String, $at: Date)
-    @description("Create an epic. status: shaping|active|done|abandoned.")
-{
-    insert Epic { slug: $slug, title: $title, status: $status, createdAt: $at, createdBy: $actor, updatedAt: $at, updatedBy: $actor }
-}
-
-query create_pr($slug: String, $title: String, $status: String, $githubRef: String, $actor: String, $at: Date)
+query create_pr($slug: String, $repo: String, $title: String, $status: String, $githubRef: String, $actor: String, $at: Date)
     @description("Create a PR record (VCS-host-authoritative). status: draft|open|merged|closed; githubRef required, e.g. meridian#128.")
 {
     insert PR { slug: $slug, title: $title, status: $status, githubRef: $githubRef, createdAt: $at, createdBy: $actor, updatedAt: $at, updatedBy: $actor }
-}
-
-// ---- Update pointer-node status / fields ----
-
-query update_issue_status($slug: String, $status: String, $actor: String, $at: Date)
-    @description("Transition an issue's status.")
-{
-    update Issue set { status: $status, updatedAt: $at, updatedBy: $actor } where slug = $slug
-}
-
-query set_issue_priority($slug: String, $priority: I32, $actor: String, $at: Date)
-    @description("Set issue priority (0=none,1=urgent,2=high,3=medium,4=low).")
-{
-    update Issue set { priority: $priority, updatedAt: $at, updatedBy: $actor } where slug = $slug
-}
-
-query update_epic_status($slug: String, $status: String, $actor: String, $at: Date)
-    @description("Transition an epic's status.")
-{
-    update Epic set { status: $status, updatedAt: $at, updatedBy: $actor } where slug = $slug
+    insert PrInRepo { from: $slug, to: $repo }
 }
 
 query update_pr_status($slug: String, $status: String, $actor: String, $at: Date)
@@ -503,10 +231,11 @@ query update_pr_status($slug: String, $status: String, $actor: String, $at: Date
     update PR set { status: $status, updatedAt: $at, updatedBy: $actor } where slug = $slug
 }
 
-query resolve_incident($slug: String, $status: String, $actor: String, $at: Date)
-    @description("Update an incident's status; stamps resolvedAt (use status=resolved).")
+query resolve_incident($slug: String, $actor: String, $at: DateTime)
+    @description("Resolve an outstanding incident at the time confirmed by the incident lead.")
 {
-    update Incident set { status: $status, resolvedAt: $at, updatedAt: $at, updatedBy: $actor } where slug = $slug
+    update Incident set { status: "resolved", resolvedAt: $at, updatedAt: $at, updatedBy: $actor }
+    where slug = $slug and status != "resolved" and startedAt <= $at
 }
 
 query set_invariant_status($slug: String, $status: String, $actor: String, $at: Date)
@@ -521,64 +250,16 @@ query update_gap_state($slug: String, $state: String, $actor: String, $at: Date)
     update Gap set { state: $state, updatedAt: $at, updatedBy: $actor } where slug = $slug
 }
 
-query mark_blocker_shipped($slug: String, $status: String, $shippedInVersion: String, $actor: String, $at: Date)
-    @description("Update an external blocker (status: open|closed|shipped); record shippedInVersion.")
+query mark_blocker_shipped($slug: String, $shippedInVersion: String, $actor: String, $at: Date)
+    @description("Record the upstream version that shipped a fix. Check adoption in the dependent system separately.")
 {
-    update ExternalBlocker set { status: $status, shippedInVersion: $shippedInVersion, updatedAt: $at, updatedBy: $actor } where slug = $slug
+    update ExternalBlocker set { status: "shipped", shippedInVersion: $shippedInVersion, updatedAt: $at, updatedBy: $actor } where slug = $slug
 }
 
 query update_capability_status($slug: String, $status: String, $actor: String, $at: Date)
     @description("Move a capability through planned/shipped/deprecated.")
 {
     update Capability set { status: $status, updatedAt: $at, updatedBy: $actor } where slug = $slug
-}
-
-// ---- Link edges (endpoints are node slugs) ----
-
-query add_issue_to_epic($epic: String, $issue: String)
-    @description("EpicContainsIssue: place an issue under an epic.")
-{
-    insert EpicContainsIssue { from: $epic, to: $issue }
-}
-
-query link_issue_blocks_issue($from: String, $to: String)
-    @description("IssueBlocksIssue: source blocks target (target has it incoming).")
-{
-    insert IssueBlocksIssue { from: $from, to: $to }
-}
-
-query link_pr_closes_issue($pr: String, $issue: String)
-    @description("Record the issue the PR intends to close. The issue status is updated separately.")
-{
-    insert PrClosesIssue { from: $pr, to: $issue }
-}
-
-query link_issue_implemented_by_pr($issue: String, $pr: String)
-    @description("IssueImplementedBy: a PR implements an issue.")
-{
-    insert IssueImplementedBy { from: $issue, to: $pr }
-}
-
-query link_issue_targets_component($issue: String, $component: String)
-    @description("IssueTargetsComponent: which component the issue touches.")
-{
-    insert IssueTargetsComponent { from: $issue, to: $component }
-}
-
-query assign_issue_owner($issue: String, $actor: String)
-    @description("Add an owner link. Existing links stay in place. Check issue_owner before writing.")
-{
-    insert IssueOwnedBy { from: $issue, to: $actor }
-}
-
-// ---- Historical records ----
-
-query add_comment_on_issue($slug: String, $body: String, $issue: String, $actor: String, $at: Date)
-    @description("Post a new comment on an issue. Check the slug and thread before retrying.")
-{
-    insert Comment { slug: $slug, body: $body, createdAt: $at, createdBy: $actor }
-    insert CommentOnIssue { from: $slug, to: $issue }
-    insert CommentPostedBy { from: $slug, to: $actor }
 }
 
 query record_decision($slug: String, $title: String, $decision: String, $status: String, $actor: String, $at: Date)
@@ -593,12 +274,13 @@ query supersede_decision($newDecision: String, $oldDecision: String)
     insert DecisionSupersedes { from: $newDecision, to: $oldDecision }
 }
 
-query record_deployment($slug: String, $env: String, $outcome: String, $release: String, $actor: String, $at: Date)
-    @description("Record a deployment and its release. Use a distinct slug for each attempt.")
+query record_deployment($slug: String, $env: String, $outcome: String, $release: String, $service: String, $actor: String, $at: DateTime, $finished: DateTime?)
+    @description("Record one deployment attempt for a service with the release, start time and optional finish time.")
 {
-    insert Deployment { slug: $slug, env: $env, outcome: $outcome, startedAt: $at, createdAt: $at, createdBy: $actor }
+    insert Deployment { slug: $slug, env: $env, outcome: $outcome, startedAt: $at, finishedAt: $finished, createdAt: $at, createdBy: $actor }
     insert DeploymentOfRelease { from: $slug, to: $release }
     insert DeploymentTriggeredBy { from: $slug, to: $actor }
+    insert DeploymentTargets { from: $slug, to: $service }
 }
 
 query add_learning($slug: String, $title: String, $incident: String, $actor: String, $at: Date)

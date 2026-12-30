@@ -1,0 +1,145 @@
+query work_components($work: String)
+    @description("All code targets for a tracker reference, including libraries and clients without service records.")
+{
+    match { $w: WorkItem { slug: $work } $w workTargetsComponent $c }
+    return { $c.slug as component, $c.name }
+}
+
+query work_context($work: String)
+    @description("Code targets with a service and a confirmed owning team. Compare with work_components for gaps.")
+{
+    match {
+        $w: WorkItem { slug: $work }
+        $w workTargetsComponent $c
+        $s serviceUsesComponent $c
+        $s serviceOwnedBy $t
+    }
+    return { $c.slug as component, $s.slug as service, $t.slug as team, $t.name, $t.channel }
+}
+
+query work_specs($work: String)
+    @description("Specifications directly linked to a project or issue reference.")
+{
+    match { $w: WorkItem { slug: $work } $s specSpecifies $w }
+    return { $s.slug as spec, $s.title, $s.status, $s.version }
+}
+
+query work_implementations($work: String)
+    @description("Pull requests linked to a work item with the repository and current PR state.")
+{
+    match { $w: WorkItem { slug: $work } $w workImplementedBy $p $p prInRepo $r }
+    return { $r.slug as repo, $p.slug, $p.githubRef, $p.status, $p.title }
+}
+
+query release_plan($work: String)
+    @description("Release targets for a work item and the claims in the release notes. Check membership independently.")
+{
+    match { $w: WorkItem { slug: $work } $w workTargetsRelease $r }
+    return { $r.slug as release, $r.status, $r.releaseNotes }
+}
+
+query change_services($pr: String)
+    @description("Services using code touched by this PR in the current map. Check their actual deployment receipts separately.")
+{
+    match { $p: PR { slug: $pr } $s: Service exists { $p prTouchesComponent $c $s serviceUsesComponent $c } }
+    return { $s.slug as service, $s.name }
+    order { $s.slug }
+}
+
+query change_rollouts($work: String)
+    @description("Attempts whose service artifact includes this work, with the manifest, environment and outcome. Check flag state separately.")
+{
+    match {
+        $w: WorkItem { slug: $work }
+        $w workImplementedBy $p
+        $d $manifest:deploymentIncludesPr $p
+        $d deploymentOfRelease $r
+        $d deploymentTargets $s
+    }
+    return { $p.githubRef as pr, $r.slug as release, $s.slug as service, $d.slug as deployment, $d.env, $d.outcome, $d.startedAt, $manifest.receipt }
+    order { $d.startedAt desc, $d.slug }
+}
+
+query manifest_discrepancies()
+    @description("Service artifacts containing a change missing from the release list. Reconcile with the build and release owners.")
+{
+    match {
+        $d: Deployment
+        $d deploymentOfRelease $r
+        $d $m:deploymentIncludesPr $p
+        not { $r releaseIncludesPr $p }
+    }
+    return { $d.slug as deployment, $r.slug as release, $p.slug as change, $m.receipt }
+}
+
+query record_manifest_entry($deployment: String, $pr: String, $receipt: String)
+    @description("Record explicit evidence from the deployed build. Never infer this link from today's dependency map.")
+{
+    insert DeploymentIncludesPr { from: $deployment, to: $pr, receipt: $receipt }
+}
+
+query pr_checks($pr: String)
+    @description("Gate receipts recorded for this PR. Match the exact checked commit against the Git host before approval.")
+{
+    match { $p: PR { slug: $pr } $p prWaitsForGate $g $g gateCheckedCommit $c }
+    return { $g.slug as gate, $g.kind, $g.status, $g.externalRef, $c.sha }
+}
+
+query pr_dependencies($pr: String)
+    @description("External dependencies recorded against a pull request, with the pinned and shipped versions.")
+{
+    match { $p: PR { slug: $pr } $p prWaitsForBlocker $b }
+    return { $b.slug as blocker, $b.system, $b.status, $b.pinnedVersion, $b.shippedInVersion, $b.residualWorkaround }
+}
+
+query pr_comments($pr: String)
+    @description("Graph review notes about this PR, with stable IDs for checking retries.")
+{
+    match { $p: PR { slug: $pr } $c commentOnPr $p $c commentPostedBy $a }
+    return { $c.slug as comment, $c.body, $a.slug as author, $c.createdAt }
+    order { $c.createdAt, $c.slug }
+}
+
+query incident_rollout($incident: String)
+    @description("The deployment explicitly identified as causal and its service. The on-call responder and incident commander can differ.")
+{
+    match {
+        $i: Incident { slug: $incident }
+        $i incidentCausedByDeployment $d
+        $d deploymentTargets $s
+        $d deploymentOfRelease $r
+    }
+    return { $d.slug as deployment, $s.slug as service, $r.versionTag, $d.env, $d.outcome, $d.startedAt }
+}
+
+query register_work($work: String, $url: String?)
+    @description("Register a source-qualified tracker ID and optional locator without copying mutable planning fields.")
+{
+    insert WorkItem { slug: $work, url: $url }
+}
+
+query link_work($work: String, $pr: String)
+    @description("Connect an existing tracker reference to an implementation without changing the tracker.")
+{
+    insert WorkImplementedBy { from: $work, to: $pr }
+}
+
+query target_component($work: String, $component: String)
+    @description("Indicate which component a work item is expected to affect during planning.")
+{
+    insert WorkTargetsComponent { from: $work, to: $component }
+}
+
+query record_pr_component($pr: String, $component: String)
+    @description("Record a component actually modified by a PR after checking the diff.")
+{
+    insert PrTouchesComponent { from: $pr, to: $component }
+}
+
+query add_review_note($slug: String, $body: String, $pr: String, $actor: String, $at: Date)
+    @description("Leave a review finding in the graph. Nothing is posted to the Git host.")
+{
+    insert Comment { slug: $slug, body: $body, createdAt: $at, createdBy: $actor }
+    insert CommentOnPr { from: $slug, to: $pr }
+    insert CommentPostedBy { from: $slug, to: $actor }
+}

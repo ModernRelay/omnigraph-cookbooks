@@ -5,7 +5,7 @@ links to the corresponding `CLAUDE.md`; edit the target once.
 
 ## Scope and sources
 
-These are eleven self-contained Omnigraph bundles: schemas, seed data,
+These are self-contained Omnigraph bundles: schemas, seed data,
 stored queries and applied policies. The only application code is the beads
 cookbook's `ob` client in `beads/client/`, the code-graph cookbook's `cg`
 client in `code-graph/client/` and its seed tools in `code-graph/sources/`,
@@ -22,6 +22,7 @@ and worked queries.
 | `pharma-intel` | `pharma` |
 | `second-brain` | `brain` |
 | `vc-os` | `vcos` |
+| `project-tracking` | `tracker` |
 | `engineering-context-graph` | `dev` |
 | `beads` | `beads` |
 | `company-brain` | `company` |
@@ -45,7 +46,7 @@ before a schema change, a bulk load or a retry after an uncertain write.
 
 ## Changes and validation
 
-- Run `python3 scripts/check-cookbooks.py` for all ten local journeys, or
+- Run `python3 scripts/check-cookbooks.py` for all local journeys, or
   name cookbooks to run only those. It uses the released CLI/server, isolated
   operator homes, disposable roots and the local HTTPS gateway; it never
   touches a deployed graph. For beads and code-graph the checker also drives
@@ -181,11 +182,9 @@ Moving a cookbook to the template changes its README, its `CLAUDE.md` and its
   leave `use_case`, `needs` and `capabilities` out of `site.json`. Do not pick
   the nearest one. If it lacks a link the cookbook shows, leave that need or
   capability out. Leave `search.keywords` as they are.
-- **Roles.** Only company-brain, hardware-program, health-record, agent-ops
-  and code-graph have an agent role that is kept to branches. For any other
-  cookbook, read the graph policy named in `cluster.yaml` and say who can write `main` and
-  who can merge. Where nothing keeps an agent on a branch, say that review of
-  its work is a practice there and not enforced. Do not add or change a role.
+- **Roles.** Read the graph policy named in `cluster.yaml`. Say who can
+  write `main` and who can merge. Explain when review depends on team
+  practice. Do not add or change a role during editorial work.
 - **Schema, queries and seed.** If a workflow needs a stored write the
   cookbook does not have, leave the workflow out or name the gap. Do not
   document an ad-hoc mutation as the way to do it. If the record has no place
@@ -445,9 +444,8 @@ need only `main` live. Adoption, missing-root recreation and out-of-band schema
 changes are refused.
 
 All bundles include `act-admin`, `act-writer`, `act-reader` role policies.
-company-brain, hardware-program, health-record, agent-ops and code-graph add `act-agent`
-(company-brain also named agents; in code-graph it is the pull-request
-indexer), which write only on unprotected branches and cannot merge or delete
+Check the graph policy for additional roles. Where present, `act-agent`
+can write only on unprotected branches and cannot merge or delete
 branches. agent-ops also has `act-executor`, which records runs on `main` and
 cannot merge or delete branches. Static actor-to-token JSON remains supported. `omnigraph access
 --target NAME --graph ID --branch B` reports what a target's role may do. The

@@ -1,0 +1,55 @@
+query cycle_conflicts()
+    @description("Stop review for any issue scheduled in a different team's cycle.")
+{
+    match { $i: Issue $i issueInCycle $c $c cycleOf $t not { $i issueTeam $t } }
+    return { $i.slug as issue, $c.slug as cycle, $t.slug as expectedTeam }
+}
+
+query milestone_conflicts()
+    @description("A milestone must belong to the issue's project.")
+{
+    match { $i: Issue $i issueInMilestone $m $m milestoneOf $p not { $i issueInProject $p } }
+    return { $i.slug as issue, $m.slug as milestone, $p.slug as expectedProject }
+}
+
+query unowned_delegations()
+    @description("Return delegated issues that need a human assignee before work proceeds.")
+{
+    match { $i: Issue $i delegatedTo $a not { $i assignedTo $_ } }
+    return { $i.slug as issue, $a.slug as agent }
+}
+
+query unresolved_duplicates()
+    @description("Issues marked as duplicates but missing a distinct canonical issue.")
+{
+    match { $i: Issue { status: "duplicate" } not { $i duplicateOf $c $c.slug != $i.slug and $c.status != "duplicate" } }
+    return { $i.slug as issue }
+}
+
+query stale_duplicate_links()
+    @description("Reopened reports that still point to another issue as their canonical record.")
+{
+    match { $i: Issue $i duplicateOf $c $i.status != "duplicate" }
+    return { $i.slug as issue, $c.slug as canonical }
+}
+
+query planning_links()
+    @description("All prerequisite links, including those outside the current project. Check the full list for cycles before adding a dependency.")
+{
+    match { $i: Issue $i blockedBy $b }
+    return { $i.slug as issue, $b.slug as prerequisite }
+    order { $i.slug, $b.slug }
+}
+
+query unplanned($team: String)
+    @description("Backlog and to-do issues in a team that have no cycle commitment.")
+{
+    match {
+        $t: Team { slug: $team }
+        $i issueTeam $t
+        $i.status in ["todo", "backlog"]
+        not { $i issueInCycle $_ }
+    }
+    return { $i.slug as issue, $i.identifier, $i.title, $i.priority }
+    order { $i.identifier }
+}

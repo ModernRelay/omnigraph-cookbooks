@@ -1,0 +1,171 @@
+query service_directory()
+    @description("Services with a recorded owning team and its contact channel. Check unowned_services for omissions.")
+{
+    match { $s: Service $s serviceOwnedBy $t }
+    return { $s.slug as service, $s.name, $t.slug as team, $t.name as owner, $t.channel }
+    order { $s.name }
+}
+
+query unowned_services()
+    @description("Services whose owning team still needs confirmation.")
+{
+    match { $s: Service not { $s serviceOwnedBy $_ } }
+    return { $s.slug as service, $s.name }
+}
+
+query team_members($team: String)
+    @description("People listed on this team. A roster alone does not establish on-call coverage.")
+{
+    match { $t: Team { slug: $team } $p memberOfTeam $t }
+    return { $p.slug as member, $p.name }
+    order { $p.name }
+}
+
+query subteams($team: String)
+    @description("Teams reporting directly to this group.")
+{
+    match { $t: Team { slug: $team } $s teamPartOf $t }
+    return { $s.slug as team, $s.name, $s.channel }
+    order { $s.name }
+}
+
+query on_call($service: String, $at: DateTime)
+    @description("Recorded responders at an instant, including the start of each shift and excluding its end.")
+{
+    match {
+        $s: Service { slug: $service }
+        $s $d:onCall $a
+        $d.startsAt <= $at and $d.endsAt > $at
+    }
+    return { $a.slug as actor, $a.name as responder, $d.startsAt, $d.endsAt, $d.receipt }
+    order { $d.startsAt, $a.slug }
+}
+
+query component_maintainers($component: String)
+    @description("Directory contacts for this code, independent of the team running each service.")
+{
+    match { $c: Component { slug: $component } $c componentMaintainedBy $a }
+    return { $a.slug as actor, $a.name, $a.actorKind }
+    order { $a.slug }
+}
+
+query service_code($service: String)
+    @description("Components and repositories contributing to a service. Use the code graph at a known revision for symbol references.")
+{
+    match { $s: Service { slug: $service } $s serviceUsesComponent $c $r repoHasComponent $c }
+    return { $c.slug as component, $c.name, $r.slug as repo, $r.githubRef }
+    order { $r.slug, $c.slug }
+}
+
+query service_callers($service: String)
+    @description("Direct callers of the service's endpoints, including callers whose owners are unknown.")
+{
+    match {
+        $s: Service { slug: $service }
+        $e endpointOf $s
+        $client callsEndpoint $e
+    }
+    return { $e.operation as endpoint, $client.slug as caller, $client.name }
+    order { $e.operation, $client.slug }
+}
+
+query service_dependencies($service: String)
+    @description("Endpoints called by this service and the services providing them, independent of team coverage.")
+{
+    match { $s: Service { slug: $service } $s callsEndpoint $e $e endpointOf $other }
+    return { $e.operation as endpoint, $other.slug as service, $other.name }
+    order { $other.slug, $e.operation }
+}
+
+query service_incidents($service: String)
+    @description("Incidents affecting a service. An affected service may be a downstream victim.")
+{
+    match { $s: Service { slug: $service } $inc incidentAffectsService $s }
+    return { $inc.slug as incident, $inc.title, $inc.severity, $inc.startedAt, $inc.status }
+    order { $inc.startedAt desc }
+}
+
+query incident_services($incident: String)
+    @description("All affected services, including those with no recorded duty coverage.")
+{
+    match { $i: Incident { slug: $incident } $i incidentAffectsService $s }
+    return { $s.slug as service, $s.name, $i.startedAt }
+    order { $s.slug }
+}
+
+query incident_responders($incident: String)
+    @description("Scheduled responders for each affected service when the incident began. Compare with incident_services for missing coverage.")
+{
+    match {
+        $i: Incident { slug: $incident }
+        $i incidentAffectsService $s
+        $s $d:onCall $a
+        $d.startsAt <= $i.startedAt and $d.endsAt > $i.startedAt
+    }
+    return { $s.slug as service, $a.slug as actor, $a.name as responder, $i.startedAt, $d.receipt }
+    order { $s.slug, $a.slug, $d.startsAt }
+}
+
+query incident_commanders($incident: String)
+    @description("Who led the incident response according to the incident record.")
+{
+    match { $i: Incident { slug: $incident } $i incidentCommandedBy $a }
+    return { $a.slug as actor, $a.name as commander }
+    order { $a.slug }
+}
+
+query service_deployments($service: String, $env: String)
+    @description("Release attempts for exactly this service and environment, including failures and rollbacks.")
+{
+    match {
+        $s: Service { slug: $service }
+        $d deploymentTargets $s
+        $d.env = $env
+        $d deploymentOfRelease $r
+    }
+    return { $r.slug as release, $r.versionTag, $d.slug as deployment, $d.startedAt, $d.outcome }
+    order { $d.startedAt desc, $d.slug }
+}
+
+query flag_history($service: String, $env: String)
+    @description("Feature and flag observations by environment and audience. A successful deployment alone says nothing about enablement.")
+{
+    match {
+        $s: Service { slug: $service }
+        $f $o:flagObservedOn $s
+        $f flagControls $cap
+        $o.env = $env
+    }
+    return { $f.slug as flag, $cap.name as feature, $o.audience, $o.enabled, $o.observedAt, $o.receipt }
+    order { $o.observedAt desc, $o.audience }
+}
+
+query register_service($service: String, $name: String, $summary: String?)
+    @description("Register an operational service from the catalog. Record ownership only when confirmed.")
+{
+    insert Service { slug: $service, name: $name, summary: $summary }
+}
+
+query link_service_code($service: String, $component: String)
+    @description("Record a code dependency for a service. This never changes earlier deployment receipts.")
+{
+    insert ServiceUsesComponent { from: $service, to: $component }
+}
+
+query record_shift($service: String, $actor: String, $start: DateTime, $end: DateTime, $receipt: String)
+    @description("Record a shift from the duty schedule. Check the interval and resolve overlapping coverage with the provider.")
+{
+    insert OnCall { from: $service, to: $actor, startsAt: $start, endsAt: $end, receipt: $receipt }
+}
+
+query set_service_owner($service: String, $team: String)
+    @description("Assign an unowned service to a team, or replay the same assignment.")
+{
+    insert ServiceOwnedBy { from: $service, to: $team }
+}
+
+query remove_service_owner($service: String, $team: String)
+    @description("Remove only the named owner. Confirm the new owner on the same review branch.")
+{
+    delete ServiceOwnedBy where @src = $service and @dst = $team
+}

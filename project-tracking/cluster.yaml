@@ -1,0 +1,22 @@
+# Project and issue tracking
+version: 1
+
+metadata:
+  name: project-tracking
+
+state:
+  backend: cluster
+  lock: true
+
+graphs:
+  tracker:
+    schema: schema.pg
+    queries: queries/
+
+policies:
+  graph-access:
+    file: policies/graph.policy.yaml
+    applies_to: [tracker]
+  cluster-access:
+    file: policies/server.policy.yaml
+    applies_to: [cluster]
