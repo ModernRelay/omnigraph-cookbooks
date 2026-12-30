@@ -3,7 +3,7 @@
   "name": "Venture firm",
   "category": "Investing",
   "blurb": "A venture firm's deals, portfolio, people and investment theses, with every signal tied to the beliefs it supports or contradicts.",
-  "about": "An operating system for a venture firm, where every deal and thesis is held against the evidence for and against it, so you go into investment committee knowing what contradicts the deal. Deals, portfolio companies, people, meetings and theses are linked, and every decision traces back to the beliefs it rested on. Agents prepare briefs, capture calls and propose lessons, and a partner reviews what they write.",
+  "about": "A venture firm can use Omnigraph to prepare for investment committee, track commitments to founders and revisit the assumptions behind an investment. Agents can connect call notes to deals, find a colleague who knows a founder and flag evidence that challenges a thesis. Partners decide how that evidence changes the investment case.",
   "sample": "Quito Capital, a fictional AI-infrastructure fund",
   "questions": [
     {

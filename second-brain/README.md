@@ -1,26 +1,24 @@
-# Second brain: a memory of your life that you can check
+# Second brain
 
-A second brain your agents keep, where every note, task and promise links back
-to the message it came from. It holds one person's people, projects, notes,
-tasks, habits and reading, linked to each other. Agents capture what arrives
-and tidy what is there, and you review their work on a branch before it joins
-the record.
+A second brain helps you keep track of people, projects and commitments
+across conversations. An agent can turn a message into a proposed task,
+link it to the person and source, and prepare a brief before your next
+meeting. You decide which commitments to accept and whether to follow up.
 
-Your life is spread over messages, email, a calendar, a notes app and a task
-list. Nothing connects "Theo loves Islay malts" to the text where you promised
-him a book, so an agent that reads them answers from whichever it found. This
-cookbook sets Omnigraph up as the one place your people, commitments and
-thinking are held.
+A promise made in email can matter months later when you meet someone
+again. Store the task with the project it advances and a reference to
+the original message. Another agent can pick up the work without the
+conversation in which you first asked for help.
 
-- **Every note has its source.** A note, task or fact links back to the
-  message, email or voice memo it came from.
-- **Debts are visible both ways.** What you owe a person and what they owe you
-  are tasks with a direction, so neither is lost in a thread.
-- **Agents capture, you decide.** An agent files what arrives and drafts the
-  follow-ups. You review its work on a branch and merge it.
+- **Prepare for a meeting.** Find shared projects, recorded preferences
+  and commitments involving each attendee.
+- **Review your week.** Compare active projects, open tasks and questions.
+  Draft a note about what changed.
+- **Follow up.** Distinguish what you owe from what you are waiting for
+  when a task has a recorded direction. The supplied task creation
+  operation leaves that field unset.
 
-> If you are an agent: the commands, roles and workflows are in
-> [AGENTS.md](AGENTS.md). Read that file before running anything.
+> Agents should read [AGENTS.md](AGENTS.md) before proposing changes.
 
 ## The data model
 
@@ -90,9 +88,10 @@ merged.
   branch, and you compare it with `main` before it lands.
 - **Trying something.** A new way of organising projects or areas can be
   tried on a branch and dropped.
-- **Review is a habit here.** The example access policy lets a writer change
-  `main` directly, and has no separate agent role. Give an agent a token that
-  can write only a branch, and treat a merge by it as your decision.
+- **Who can merge.** The example has no separate agent role. A writer
+  can change `main` and merge. Ask agents to propose changes on branches
+  and review their work yourself. Enforcing that division requires a
+  different policy.
 
 ## Agents and workflows
 
@@ -113,33 +112,25 @@ needs you. You review what they wrote and decide what to do.
 | Act | Follow-up draft | Drafts a nudge to a person who owes you something, for you to send | `tasks_they_owe`, `tasks_waiting_on_person` |
 | Act | Meeting prep | Before an event, lists who is coming, what they like and what you owe them | `event_attendees`, `preferences_for_person`, `person_tasks_i_owe` |
 
-Every workflow has the same parts:
+For meeting preparation, start with the calendar entry. Confirm the
+attendees and match them to people in the graph. Look up prior events
+and commitments for each person. If the names are ambiguous, ask before
+linking the records. Compare any proposed task with the original message
+and check its owner before merging.
 
-1. Something starts it: a message arriving, a date, or you asking.
-2. The agent reads the state it needs through stored queries.
-3. It acts. It writes to the record on a branch, or it tells you or drafts
-   something outside the record.
-4. You decide. You merge the branch, or you send the message yourself.
-
-- **The cookbook has no stored write for every change.** Stored writes add
-  records and links. None sets a task's direction, due date or status, marks a
-  task done, logs a habit completion or merges two people, so those changes
-  are not available as stored workflows and the list above leaves them out.
-- **Nothing records that you were reminded.** The briefing, the nudge and the
-  draft leave no mark, so the agent repeats them each time it is asked. Run
-  them on a schedule you choose.
-- **The record does not hold back outside actions.** A reminder or a message
-  goes out through the agent's own tools, and nothing here reviews it first.
-  Keep these workflows to telling and drafting, and send anything to another
-  person yourself. The cookbook includes no integrations for them.
-- **Bring your own agent.** Any agent that can run the `omnigraph` CLI can use
-  the stored queries; the commands are in [AGENTS.md](AGENTS.md). This cookbook
-  ships no skill of its own.
+- **Missing commitments.** `add_task` records an initial status. It cannot
+  set direction or due date. A promise can exist in the graph and be
+  missing from `person_tasks_i_owe` until your importer supplies the
+  direction. This cookbook has no stored operation for completing a task.
+- **Sending a follow-up.** Keep the message as a draft until authorized.
+  Check the conversation for an earlier reply. The graph has no record
+  of delivery or of an earlier reminder.
 
 ## Data sources
 
-The record connects your tools, and each tool stays the authority for its own
-data.
+Keep original messages and calendar invitations in the tools that own
+them. Your notes and task links can live directly in Omnigraph. Pick
+one place to maintain each task’s status.
 
 | Source | Examples | Feeds |
 |---|---|---|
