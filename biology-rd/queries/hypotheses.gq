@@ -27,6 +27,21 @@ query hypothesis_tests($hypothesis: String)
     order { experiment asc }
 }
 
+query uncited_findings($hypothesis: String)
+    @description("Find observations from tests of this hypothesis that no claim cites and no correction replaces. Check the source before deciding whether a result matters.") {
+    match {
+        $h: Hypothesis { slug: $hypothesis }
+        $e tests $h
+        $o recordedIn $e
+        $o fromArtifact $a
+        not { $c cites $o }
+        not { $new corrects $o }
+    }
+    return { $e.slug as experiment, $o.slug as observation, $o.finding as finding,
+             $a.uri as source, $o.locator as locator }
+    order { experiment asc, observation asc }
+}
+
 query hypothesis_evidence($hypothesis: String?)
     @description("Compare how reviewers interpret a claim against one hypothesis, or omit the ID to see all interpretations.") {
     match {

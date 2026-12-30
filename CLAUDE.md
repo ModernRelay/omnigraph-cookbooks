@@ -30,6 +30,7 @@ and worked queries.
 | `agent-ops` | `agents` |
 | `code-graph` | `code` |
 | `biology-rd` | `bio` |
+| `research` | `research` |
 
 The graph ID is the key in `cluster.yaml`, not the folder name. Configurations
 omit `storage`, so local roots default to their directory. Explicit storage
@@ -72,6 +73,12 @@ before a schema change, a bulk load or a retry after an uncertain write.
   covers it offline once its `site.json` names a `use_case`.
 - Update user instructions in the same change as a command or behavior. Prefer
   a link to an existing owner over copying another lifecycle walkthrough.
+- [Research](research/) owns the shared research schema and queries. Each
+  deployment needs its own regular files. Edit the shared definitions there,
+  copy the query files into `biology-rd/queries/`, and replace the part of
+  `biology-rd/schema.pg` before `// Biology R&D extensions` with the Research
+  schema and a blank line. Keep lab extensions below that line and in their
+  own query files. Run `--site` to catch drift and qualify both cookbooks.
 - The root [README](README.md) is the landing page for the collection, for a
   person choosing a cookbook: what a cookbook is, the table of every cookbook and
   how to try one. Its only fenced block is the onboarding prompt. Each row of its
@@ -183,7 +190,7 @@ Moving a cookbook to the template changes its README, its `CLAUDE.md` and its
   the nearest one. If it lacks a link the cookbook shows, leave that need or
   capability out. Leave `search.keywords` as they are.
 - **Roles.** Only company-brain, hardware-program, health-record, agent-ops,
-  code-graph and biology-rd have an agent role that is kept to branches. For any other
+  code-graph, biology-rd and research have an agent role that is kept to branches. For any other
   cookbook, read the graph policy named in `cluster.yaml` and say who can write `main` and
   who can merge. Where nothing keeps an agent on a branch, say that review of
   its work is a practice there and not enforced. Do not add or change a role.
@@ -446,7 +453,8 @@ need only `main` live. Adoption, missing-root recreation and out-of-band schema
 changes are refused.
 
 All bundles include `act-admin`, `act-writer`, `act-reader` role policies.
-company-brain, hardware-program, health-record, agent-ops, code-graph and biology-rd add `act-agent`
+company-brain, hardware-program, health-record, agent-ops, code-graph,
+biology-rd and research add `act-agent`
 (company-brain also named agents; in code-graph it is the pull-request
 indexer), which write only on unprotected branches and cannot merge or delete
 branches. agent-ops also has `act-executor`, which records runs on `main` and

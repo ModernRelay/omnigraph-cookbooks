@@ -73,6 +73,11 @@ graph TD
 - **A rerun has its own history.** Even when two runs produce the same
   file, each keeps its own inputs, software release and start time.
 
+The [Research cookbook](../research/) covers experiments, findings and
+decisions across disciplines. Biology R&D includes those records and adds
+the registry, inventory, notebook and run history. A lab can deploy
+Biology R&D on its own.
+
 ## Branching and merging
 
 One agent can reconcile a registry export while another analyzes results.
@@ -102,7 +107,7 @@ the result.
 
 | Kind | Workflow | What to ask the agent | Stored queries |
 |---|---|---|---|
-| Maintain | Review prior work | Before we start, summarize earlier tests and reported observations. Flag uncited findings and disagreements between reviewers. | `hypothesis_tests`, `observations`, `citations`, `hypothesis_evidence` |
+| Maintain | Review prior work | Before we start, summarize earlier tests and the papers our notes cite. Flag uncited findings and disagreements between reviewers. | `hypothesis_tests`, `bibliography`, `uncited_findings`, `hypothesis_evidence` |
 | Capture | Plan a study | From our agreed plan, record the question, hypothesis, comparison groups and what we’ll count as one subject. | `record_experiment`, `record_hypothesis`, `test_hypothesis`, `record_group` |
 | Capture | Register a biological entity | Check this accession against the issuing database. Link the source edition to the lab identity I confirm. | `record_by_accession`, `register_biological_record`, `record_edition`, `identify_entity` |
 | Maintain | Reconcile a database release | Which accessions now point to a new sequence version? Which labels changed? List experiments that used the previous versions. | `record_editions`, `edition_sequences`, `record_sequence_revision`, `sequence_experiments` |

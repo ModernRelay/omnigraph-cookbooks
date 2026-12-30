@@ -1,45 +1,11 @@
-query record_experiment($slug: String, $question: String) @description("Register a research question under a stable experiment ID.") {
-    insert Experiment { slug: $slug, question: $question }
-}
-
-query record_observation($slug: String, $experiment: String, $finding: String, $artifact: String,
-                         $locator: String, $technical_repeat: String?, $observed_at: DateTime?)
-    @description("Record a finding and its source locator. Include a technical repeat label only when reported.") {
-    insert Observation { slug: $slug, finding: $finding, locator: $locator,
-                         technical_repeat: $technical_repeat, observed_at: $observed_at }
-    insert FromArtifact { from: $slug, to: $artifact }
-    insert RecordedIn { from: $slug, to: $experiment }
-}
-
-query record_claim($slug: String, $statement: String, $observation: String, $outcome: String?) @description("Record an interpretation together with its first citation.") {
-    insert Claim { slug: $slug, statement: $statement, outcome: $outcome }
-    insert Cites { from: $slug, to: $observation }
-}
-
-query cite_observation($claim: String, $observation: String) @description("Link another observation to an existing claim.") {
-    insert Cites { from: $claim, to: $observation }
-}
-
-// Registry, provenance and review
-
 query record_project($slug: String, $title: String)
     @description("Register a research project.") {
     insert Project { slug: $slug, title: $title }
 }
 
-query record_person($slug: String, $name: String)
-    @description("Register a contributor independently of their login.") {
-    insert Person { slug: $slug, name: $name }
-}
-
 query record_instrument($slug: String, $label: String)
     @description("Register an instrument by asset ID.") {
     insert Instrument { slug: $slug, label: $label }
-}
-
-query record_artifact($slug: String, $uri: String, $available_at: DateTime?)
-    @description("Register a source revision and, if known, when it became available to the team.") {
-    insert Artifact { slug: $slug, uri: $uri, available_at: $available_at }
 }
 
 query record_derivation($output: String, $input: String)
@@ -116,44 +82,13 @@ query link_transfer($credit: String, $debit: String)
     insert TransferredFrom { from: $credit, to: $debit }
 }
 
-query record_measurement($observation: String, $quantity: String, $value: F64, $unit: String,
-                         $comparator: String?, $standard_uncertainty: F64?)
-    @description("Attach a reported value or bound and its unit to a sourced observation.") {
-    insert Reading { slug: $observation, quantity: $quantity, value: $value, unit: $unit,
-                     comparator: $comparator, standard_uncertainty: $standard_uncertainty }
-    insert ReadingOf { from: $observation, to: $observation }
-}
-
 query link_measured_sample($observation: String, $sample: String)
     @description("Identify the particular lot this finding describes when the source names one.") {
     insert Measured { from: $observation, to: $sample }
 }
 
-query record_review($slug: String, $verdict: String, $reason: String, $occurred: DateTime, $claim: String, $person: String)
-    @description("Record a judgment on a claim and the reason for it.") {
-    insert Review { slug: $slug, verdict: $verdict, reason: $reason, occurred: $occurred }
-    insert Assesses { from: $slug, to: $claim }
-    insert ReviewedBy { from: $slug, to: $person }
-}
-
-query record_review_check($review: String, $artifact: String, $item: String, $result: String, $reason: String)
-    @description("Record one documented checklist answer. Give a new review its own answers.") {
-    insert CheckedAgainst { from: $review, to: $artifact, item: $item, result: $result, reason: $reason }
-}
-
-query record_decision($slug: String, $rationale: String, $occurred: DateTime, $review: String, $person: String)
-    @description("Record the decision made after a review.") {
-    insert Decision { slug: $slug, rationale: $rationale, occurred: $occurred }
-    insert FollowsReview { from: $slug, to: $review }
-    insert DecidedBy { from: $slug, to: $person }
-}
-
 query link_in_project($experiment: String, $project: String) @description("Link an experiment record to a project record.") {
     insert InProject { from: $experiment, to: $project }
-}
-
-query link_performed_by($experiment: String, $person: String) @description("Link an experiment record to a person record.") {
-    insert PerformedBy { from: $experiment, to: $person }
 }
 
 query link_used_instrument($experiment: String, $instrument: String) @description("Link an experiment record to an instrument record.") {
@@ -170,23 +105,4 @@ query link_reports_claim($document: String, $claim: String) @description("Link a
 
 query link_references_work($document: String, $reference: String) @description("Link a document record to a reference artifact.") {
     insert ReferencesWork { from: $document, to: $reference }
-}
-
-query correct_observation($slug: String, $previous: String, $experiment: String,
-                          $finding: String, $artifact: String, $locator: String, $reason: String,
-                          $technical_repeat: String?, $observed_at: DateTime?)
-    @description("File a replacement finding with its source and reason. Existing citations stay on the original.") {
-    insert Observation { slug: $slug, finding: $finding, locator: $locator,
-                         technical_repeat: $technical_repeat, observed_at: $observed_at }
-    insert RecordedIn { from: $slug, to: $experiment }
-    insert FromArtifact { from: $slug, to: $artifact }
-    insert Corrects { from: $slug, to: $previous, reason: $reason }
-}
-
-query revise_claim($slug: String, $previous: String, $statement: String,
-                   $observation: String, $reason: String, $outcome: String?)
-    @description("Propose new wording with its own evidence. Prior reviews remain with the earlier wording.") {
-    insert Claim { slug: $slug, statement: $statement, outcome: $outcome }
-    insert Cites { from: $slug, to: $observation }
-    insert Revises { from: $slug, to: $previous, reason: $reason }
 }

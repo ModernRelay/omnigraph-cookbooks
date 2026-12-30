@@ -3,6 +3,18 @@ node Experiment {
     question: String
 }
 
+node Person {
+    slug: String @key
+    name: String
+}
+edge PerformedBy: Experiment -> Person { @key(@src, @dst) }
+
+node Artifact {
+    slug: String @key
+    uri: String @unique
+    available_at: DateTime? @description("When this revision became available to the team, if known. This does not establish who read it.")
+}
+
 node Observation {
     slug: String @key
     finding: String
@@ -10,20 +22,91 @@ node Observation {
     observed_at: DateTime? @description("When the observation was made, if reported. A correction can describe that same event.")
     technical_repeat: String? @description("Source label for an explicit technical repeat. A later visit alone does not qualify.")
 }
+edge RecordedIn: Observation -> Experiment @card(1..1) { @key(@src, @dst) }
+edge FromArtifact: Observation -> Artifact @card(1..1) { @key(@src, @dst) }
+
+// Preserve the finding and its citations. A correction gets its own source.
+edge Corrects: Observation -> Observation @card(0..1) {
+    reason: String
+    @key(@src, @dst)
+    @unique(@dst)
+}
+
+// A scalar is optional, but its quantity, value and unit belong together.
+node Reading {
+    slug: String @key
+    quantity: String
+    value: F64
+    unit: String
+    comparator: enum(lt, le, gt, ge)?
+    standard_uncertainty: F64?
+    @range(standard_uncertainty, 0.0..)
+    @check(quantity, ".+")
+    @check(unit, ".+")
+}
+edge ReadingOf: Reading -> Observation @card(1..1) {
+    @key(@src, @dst)
+    @unique(@dst)
+}
 
 node Claim
-    @instruction("After review, keep the wording, outcome, citations and annotation targets together. Change any of them on a new claim revision.")
+    @instruction("After review, use a new claim revision for any change to the wording, outcome, citations or other links that define what was reviewed.")
 {
     slug: String @key
     statement: String
     // Outcome reported in this wording, independent of a reviewer's judgment.
     outcome: enum(positive, negative, inconclusive)?
 }
-
-edge RecordedIn: Observation -> Experiment @card(1..1) { @key(@src, @dst) }
 edge Cites: Claim -> Observation @card(1..) {
     @key(@src, @dst)
 }
+
+// Preserve judgments on the wording that was actually reviewed.
+edge Revises: Claim -> Claim @card(0..1) {
+    reason: String
+    @key(@src, @dst)
+}
+
+node Review {
+    slug: String @key
+    verdict: enum(accept, revise, reject)
+    reason: String
+    occurred: DateTime
+}
+edge Assesses: Review -> Claim @card(1..1) { @key(@src, @dst) }
+edge ReviewedBy: Review -> Person @card(1..1) { @key(@src, @dst) }
+
+// Coalesce exact transcripts, including concurrent imports. A different
+// answer for the same item must conflict instead of overwriting the first.
+edge CheckedAgainst: Review -> Artifact {
+    item: String @description("Item identifier within this checklist revision.")
+    result: enum(pass, fail, unverifiable, skipped)
+    reason: String @description("Short source explanation, including any missing evidence. Appears in the edge ID.")
+    @key(@src, @dst, item, result, reason)
+    @unique(@src, @dst, item)
+}
+
+// A proposal can predate any evidence. Each interpretation belongs to one
+// attributed review of one version of a claim.
+node Hypothesis {
+    slug: String @key
+    statement: String
+}
+edge Tests: Experiment -> Hypothesis { @key(@src, @dst) }
+edge Interprets: Review -> Hypothesis @card(0..1) {
+    stance: enum(supports, contradicts, inconclusive)
+    @key(@src, @dst, stance)
+}
+
+node Decision {
+    slug: String @key
+    rationale: String
+    occurred: DateTime
+}
+edge FollowsReview: Decision -> Review @card(1..1) { @key(@src, @dst) }
+edge DecidedBy: Decision -> Person @card(1..1) { @key(@src, @dst) }
+
+// Biology R&D extensions
 
 // A unit can recur across conditions. Missing IDs create no shared subject.
 node StudyUnit
@@ -61,26 +144,14 @@ edge ContrastTerm: Observation -> StudyGroup {
     @unique(@src, @dst)
 }
 
-// Registry, provenance and review
 node Project {
     slug: String @key
     title: String
 }
 
-node Person {
-    slug: String @key
-    name: String
-}
-
 node Instrument {
     slug: String @key
     label: String
-}
-
-node Artifact {
-    slug: String @key
-    uri: String @unique
-    available_at: DateTime? @description("When this revision became available to the team, if known. This does not establish who read it.")
 }
 
 // Immediate file dependencies. A citation alone does not establish derivation.
@@ -156,69 +227,12 @@ edge TransferredFrom: StockEvent -> StockEvent @card(0..1) {
     @unique(@dst)
 }
 
-// A scalar is optional, but its quantity, value and unit belong together.
 // A reported lot is independent of both the scalar and experiment participation.
-node Reading {
-    slug: String @key
-    quantity: String
-    value: F64
-    unit: String
-    comparator: enum(lt, le, gt, ge)?
-    standard_uncertainty: F64?
-    @range(standard_uncertainty, 0.0..)
-    @check(quantity, ".+")
-    @check(unit, ".+")
-}
-edge ReadingOf: Reading -> Observation @card(1..1) {
-    @key(@src, @dst)
-    @unique(@dst)
-}
 edge Measured: Observation -> Sample @card(0..1) { @key(@src, @dst) }
 
-node Review {
-    slug: String @key
-    verdict: enum(accept, revise, reject)
-    reason: String
-    occurred: DateTime
-}
-edge Assesses: Review -> Claim @card(1..1) { @key(@src, @dst) }
-edge ReviewedBy: Review -> Person @card(1..1) { @key(@src, @dst) }
-
-// Coalesce exact transcripts, including concurrent imports. A different
-// answer for the same item must conflict instead of overwriting the first.
-edge CheckedAgainst: Review -> Artifact {
-    item: String @description("Item identifier within this checklist revision.")
-    result: enum(pass, fail, unverifiable, skipped)
-    reason: String @description("Short source explanation, including any missing evidence. Appears in the edge ID.")
-    @key(@src, @dst, item, result, reason)
-    @unique(@src, @dst, item)
-}
-
-// A proposal can predate any evidence. Each interpretation belongs to one
-// attributed review of one version of a claim.
-node Hypothesis {
-    slug: String @key
-    statement: String
-}
-edge Tests: Experiment -> Hypothesis { @key(@src, @dst) }
-edge Interprets: Review -> Hypothesis @card(0..1) {
-    stance: enum(supports, contradicts, inconclusive)
-    @key(@src, @dst, stance)
-}
-
-node Decision {
-    slug: String @key
-    rationale: String
-    occurred: DateTime
-}
-edge FollowsReview: Decision -> Review @card(1..1) { @key(@src, @dst) }
-edge DecidedBy: Decision -> Person @card(1..1) { @key(@src, @dst) }
-
 edge InProject: Experiment -> Project { @key(@src, @dst) }
-edge PerformedBy: Experiment -> Person { @key(@src, @dst) }
 edge UsedInstrument: Experiment -> Instrument { @key(@src, @dst) }
 edge UsedSample: Experiment -> Sample { @key(@src, @dst) }
-edge FromArtifact: Observation -> Artifact @card(1..1) { @key(@src, @dst) }
 edge ReportsClaim: Document -> Claim { @key(@src, @dst) }
 edge ReferencesWork: Document -> Artifact { @key(@src, @dst) }
 
@@ -307,16 +321,3 @@ node Analysis {
 }
 edge Analyzed: Analysis -> SequenceRevision @card(1..) { @key(@src, @dst) }
 edge Produced: Analysis -> Artifact @card(1..) { @key(@src, @dst) }
-
-// Preserve the finding and its citations. A correction gets its own source.
-edge Corrects: Observation -> Observation @card(0..1) {
-    reason: String
-    @key(@src, @dst)
-    @unique(@dst)
-}
-
-// Preserve judgments on the wording that was actually reviewed.
-edge Revises: Claim -> Claim @card(0..1) {
-    reason: String
-    @key(@src, @dst)
-}
