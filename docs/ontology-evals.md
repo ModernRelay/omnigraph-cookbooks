@@ -223,8 +223,7 @@ and exclude provably equivalent mutations with a reason.
    relevant domain model. Read the installed Omnigraph skill, especially
    the schema design reference. Reuse the [checker’s](../scripts/check-cookbooks.py)
    isolated environments and fixtures. For a composition example, compare
-   [Biology R&D](../biology-rd/) with its optional
-   [publication catalogue](../examples/publication-catalogue/).
+   [Research](../research/) with [Biology R&D](../biology-rd/).
 2. **Build a thin deterministic comparison.** Start with the ownership case
    above and a second unrelated workload such as work-item assignment.
    Compare at least two actual encodings on the same facts and questions.

@@ -15,16 +15,17 @@ evidence and permissions.
   every project and change any unprotected branch. Assign a separate branch
   per proposal. Writers and admins can write main and merge. A person ID
   records attribution and grants no permission.
-- Use the same IDs in stored writes and imports. Follow the
-  [review steps](#researcher-review) before a writer merges.
+- Use [Research’s evidence rules](../research/AGENTS.md#writing-the-same-record-from-different-sources)
+  for shared records. The definitions ship here too. Stay on graph `bio`
+  for lab work. Follow the [review steps](#researcher-review) for lab changes.
 - A branch controls changes to the graph. Get separate authorization for
   compute jobs, messages and physical work. Check external run or delivery
   history before repeating an action.
 
 ## Plan a study
 
-Compare `hypothesis_tests` with the expected experiments. Check which
-`observations` are missing from `citations`. Read the [notebook](queries/notebook.gq)
+Compare `hypothesis_tests` with the expected experiments. Read the
+[notebook entries and references](queries/notebook.gq), `uncited_findings`
 and earlier reviews. Flag missing results and inaccessible sources.
 Summarize what the lab has tried and which uncertainty the new test
 would resolve.
@@ -56,7 +57,6 @@ Keep spelling, case, punctuation and leading zeros.
 
 | Type | Remaining elements |
 |---|---|
-| `Observation` | Experiment ID, artifact ID, exact locator |
 | `BiologicalRecord` | Provider, accession |
 | `RecordEdition` | Record ID, source version as text |
 | `SequenceRevision` | Record ID, positive integer sequence version |

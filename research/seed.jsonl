@@ -1,0 +1,45 @@
+{"type":"Hypothesis","data":{"slug":"fifo-capacity","statement":"Starting empty on the same sequence of page requests, FIFO never incurs more page faults with four frames than with three."}}
+{"type":"Person","data":{"slug":"alex","name":"Alex Roy"}}
+{"type":"Person","data":{"slug":"riley","name":"Riley Chen"}}
+{"type":"Experiment","data":{"slug":"cycle","question":"How does adding a fourth frame change FIFO page faults on three cycles of four pages?"}}
+{"type":"Artifact","data":{"slug":"cycle-v1","uri":"archive/cycle.csv","available_at":"2026-05-01T10:00:00Z"}}
+{"type":"Observation","data":{"slug":"cycle-3","finding":"FIFO had 12 page faults with 3 frames.","locator":"row=2","observed_at":"2026-05-01T09:00:00Z"}}
+{"type":"Reading","data":{"slug":"cycle-3","quantity":"page faults","value":12,"unit":"count"}}
+{"type":"Observation","data":{"slug":"cycle-4","finding":"FIFO had 4 page faults with 4 frames.","locator":"row=3","observed_at":"2026-05-01T09:00:00Z"}}
+{"type":"Reading","data":{"slug":"cycle-4","quantity":"page faults","value":4,"unit":"count"}}
+{"type":"Experiment","data":{"slug":"mixed","question":"How does adding a fourth frame change FIFO page faults on a trace that visits five distinct pages?"}}
+{"type":"Artifact","data":{"slug":"mixed-v1","uri":"archive/mixed.csv","available_at":"2026-05-03T10:00:00Z"}}
+{"type":"Observation","data":{"slug":"mixed-3","finding":"FIFO had 9 page faults with 3 frames.","locator":"row=2","observed_at":"2026-05-03T09:00:00Z"}}
+{"type":"Reading","data":{"slug":"mixed-3","quantity":"page faults","value":9,"unit":"count"}}
+{"type":"Observation","data":{"slug":"mixed-4","finding":"FIFO had 10 page faults with 4 frames.","locator":"row=3","observed_at":"2026-05-03T09:00:00Z"}}
+{"type":"Reading","data":{"slug":"mixed-4","quantity":"page faults","value":10,"unit":"count"}}
+{"type":"Claim","data":{"slug":"cycle-improvement","statement":"On the repeated four-page cycle, adding a fourth frame cut FIFO page faults from 12 to 4.","outcome":"positive"}}
+{"type":"Review","data":{"slug":"alex-cycle","verdict":"accept","reason":"I reproduced both counts. The extra frame held the whole cycle.","occurred":"2026-05-02T09:00:00Z"}}
+{"type":"Review","data":{"slug":"riley-cycle","verdict":"accept","reason":"Both counts are correct, but four frames fit the whole cycle. The prediction also covers larger working sets.","occurred":"2026-05-02T10:00:00Z"}}
+{"type":"Decision","data":{"slug":"prototype-default","rationale":"Use four frames by default in the prototype while we test other workloads.","occurred":"2026-05-02T11:00:00Z"}}
+{"edge":"Tests","from":"cycle","to":"fifo-capacity","data":{}}
+{"edge":"PerformedBy","from":"cycle","to":"alex","data":{}}
+{"edge":"RecordedIn","from":"cycle-3","to":"cycle","data":{}}
+{"edge":"FromArtifact","from":"cycle-3","to":"cycle-v1","data":{}}
+{"edge":"ReadingOf","from":"cycle-3","to":"cycle-3","data":{}}
+{"edge":"RecordedIn","from":"cycle-4","to":"cycle","data":{}}
+{"edge":"FromArtifact","from":"cycle-4","to":"cycle-v1","data":{}}
+{"edge":"ReadingOf","from":"cycle-4","to":"cycle-4","data":{}}
+{"edge":"Tests","from":"mixed","to":"fifo-capacity","data":{}}
+{"edge":"PerformedBy","from":"mixed","to":"riley","data":{}}
+{"edge":"RecordedIn","from":"mixed-3","to":"mixed","data":{}}
+{"edge":"FromArtifact","from":"mixed-3","to":"mixed-v1","data":{}}
+{"edge":"ReadingOf","from":"mixed-3","to":"mixed-3","data":{}}
+{"edge":"RecordedIn","from":"mixed-4","to":"mixed","data":{}}
+{"edge":"FromArtifact","from":"mixed-4","to":"mixed-v1","data":{}}
+{"edge":"ReadingOf","from":"mixed-4","to":"mixed-4","data":{}}
+{"edge":"Cites","from":"cycle-improvement","to":"cycle-3","data":{}}
+{"edge":"Cites","from":"cycle-improvement","to":"cycle-4","data":{}}
+{"edge":"Assesses","from":"alex-cycle","to":"cycle-improvement","data":{}}
+{"edge":"ReviewedBy","from":"alex-cycle","to":"alex","data":{}}
+{"edge":"Interprets","from":"alex-cycle","to":"fifo-capacity","data":{"stance":"supports"}}
+{"edge":"Assesses","from":"riley-cycle","to":"cycle-improvement","data":{}}
+{"edge":"ReviewedBy","from":"riley-cycle","to":"riley","data":{}}
+{"edge":"Interprets","from":"riley-cycle","to":"fifo-capacity","data":{"stance":"inconclusive"}}
+{"edge":"FollowsReview","from":"prototype-default","to":"alex-cycle","data":{}}
+{"edge":"DecidedBy","from":"prototype-default","to":"alex","data":{}}

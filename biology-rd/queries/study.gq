@@ -132,10 +132,3 @@ query misplaced_observations()
     return { $o.slug as observation, $e.slug as experiment, $g.slug as group_id, $other.slug as group_experiment }
     order { observation asc, group_id asc }
 }
-
-query experiment_results($experiment: String)
-    @description("Find claims citing findings from this experiment, including unreviewed results and unclassified claims.") {
-    match { $e: Experiment { slug: $experiment } $o recordedIn $e $c cites $o }
-    return distinct { $c.slug as claim, $c.statement as statement, $c.outcome as outcome }
-    order { claim asc }
-}

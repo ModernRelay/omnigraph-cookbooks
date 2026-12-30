@@ -31,6 +31,7 @@ and worked queries.
 | `agent-ops` | `agents` |
 | `code-graph` | `code` |
 | `biology-rd` | `bio` |
+| `research` | `research` |
 
 The graph ID is the key in `cluster.yaml`, not the folder name. Configurations
 omit `storage`, so local roots default to their directory. Explicit storage
@@ -73,6 +74,12 @@ before a schema change, a bulk load or a retry after an uncertain write.
   covers it offline once its `site.json` names a `use_case`.
 - Update user instructions in the same change as a command or behavior. Prefer
   a link to an existing owner over copying another lifecycle walkthrough.
+- [Research](research/) owns the shared research schema and queries. Each
+  deployment needs its own regular files. Edit the shared definitions there,
+  copy the query files into `biology-rd/queries/`, and replace the part of
+  `biology-rd/schema.pg` before `// Biology R&D extensions` with the Research
+  schema and a blank line. Keep lab extensions below that line and in their
+  own query files. Run `--site` to catch drift and qualify both cookbooks.
 - The root [README](README.md) is the landing page for the collection, for a
   person choosing a cookbook: what a cookbook is, the table of every cookbook and
   how to try one. Its only fenced block is the onboarding prompt. Each row of its
