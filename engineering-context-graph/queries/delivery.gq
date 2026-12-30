@@ -1,3 +1,10 @@
+query work_reference($work: String)
+    @description("Check that a permanent tracker ID exists before interpreting an empty list of changes. Read its locator before replacing the reference.")
+{
+    match { $w: WorkItem { slug: $work } }
+    return { $w.slug as work, $w.url as url }
+}
+
 query work_components($work: String)
     @description("All code targets for a tracker reference, including libraries and clients without service records.")
 {
@@ -17,25 +24,55 @@ query work_context($work: String)
     return { $c.slug as component, $s.slug as service, $t.slug as team, $t.name, $t.channel }
 }
 
-query work_specs($work: String)
-    @description("Specifications directly linked to a project or issue reference.")
+query work_specs($refs: [String])
+    @description("Pass the issue and its project together. Each specification names the work it actually covers.")
 {
-    match { $w: WorkItem { slug: $work } $s specSpecifies $w }
-    return { $s.slug as spec, $s.title, $s.status, $s.version }
+    match { $w: WorkItem $w.slug in $refs $s specSpecifies $w }
+    return { $w.slug as work, $s.slug as spec, $s.title, $s.status, $s.version, $s.url }
+    order { $w.slug, $s.slug }
+}
+
+query work_mentions($work: String)
+    @description("Source entries that cite a pull request. Check the referenced discussion before attributing implementation.")
+{
+    match { $w: WorkItem { slug: $work } $w $m:workMentionsPr $p }
+    return { $p.slug as pr, $p.sourceRef, $m.receipt }
+    order { $p.slug, $m.receipt }
 }
 
 query work_implementations($work: String)
-    @description("Pull requests linked to a work item with the repository and current PR state.")
+    @description("Pull requests confirmed to implement this work, including open changes. Inspect each scope reference.")
 {
-    match { $w: WorkItem { slug: $work } $w workImplementedBy $p $p prInRepo $r }
-    return { $r.slug as repo, $p.slug, $p.githubRef, $p.status, $p.title }
+    match { $w: WorkItem { slug: $work } $w $i:workImplementedBy $p $p prInRepo $r }
+    return { $r.slug as repo, $p.slug, $p.sourceRef, $p.status, $p.title, $i.receipt as scope }
+}
+
+query work_gates($work: String)
+    @description("Approvals and other outstanding or completed checks attached to this work independently of a PR.")
+{
+    match { $w: WorkItem { slug: $work } $w workWaitsForGate $g }
+    return { $g.slug as gate, $g.kind, $g.status, $g.externalRef }
+}
+
+query work_capabilities($work: String)
+    @description("Product capabilities tracked by this work. Check their flags for the intended service and audience.")
+{
+    match { $w: WorkItem { slug: $work } $c capabilityTrackedBy $w }
+    return { $c.slug as capability, $c.name, $c.status }
 }
 
 query release_plan($work: String)
     @description("Release targets for a work item and the claims in the release notes. Check membership independently.")
 {
-    match { $w: WorkItem { slug: $work } $w workTargetsRelease $r }
-    return { $r.slug as release, $r.status, $r.releaseNotes }
+    match { $w: WorkItem { slug: $work } $w $t:workTargetsRelease $r $r releaseInRepo $repo }
+    return { $r.slug as release, $repo.slug as repo, $r.versionTag, $r.status, $t.receipt as plan, $r.releaseNotes }
+}
+
+query release_prs($release: String)
+    @description("Changes on the release owner's list. Compare each entry with the actual service manifest.")
+{
+    match { $r: Release { slug: $release } $r $entry:releaseListsPr $p }
+    return { $p.slug, $p.title, $p.sourceRef, $p.status, $entry.receipt }
 }
 
 query change_services($pr: String)
@@ -56,8 +93,15 @@ query change_rollouts($work: String)
         $d deploymentOfRelease $r
         $d deploymentTargets $s
     }
-    return { $p.githubRef as pr, $r.slug as release, $s.slug as service, $d.slug as deployment, $d.env, $d.outcome, $d.startedAt, $manifest.receipt }
+    return { $p.slug as pr, $p.sourceRef, $r.slug as release, $s.slug as service, $d.slug as deployment, $d.env, $d.outcome, $d.startedAt, $manifest.receipt }
     order { $d.startedAt desc, $d.slug }
+}
+
+query deployment_initiators($deployment: String)
+    @description("People or automation recorded as starting this attempt. Check the deployment system for approval.")
+{
+    match { $d: Deployment { slug: $deployment } $d deploymentTriggeredBy $a }
+    return { $a.slug as actor, $a.name, $a.actorKind }
 }
 
 query manifest_discrepancies()
@@ -67,9 +111,18 @@ query manifest_discrepancies()
         $d: Deployment
         $d deploymentOfRelease $r
         $d $m:deploymentIncludesPr $p
-        not { $r releaseIncludesPr $p }
+        not { $r releaseListsPr $p }
     }
     return { $d.slug as deployment, $r.slug as release, $p.slug as change, $m.receipt }
+}
+
+query record_deployment($slug: String, $env: String, $outcome: String, $release: String, $service: String, $actor: String, $at: DateTime, $finished: DateTime?)
+    @description("Record one deployment attempt for a service with the release, start time and optional finish time.")
+{
+    insert Deployment { slug: $slug, env: $env, outcome: $outcome, startedAt: $at, finishedAt: $finished, createdAt: $at, createdBy: $actor }
+    insert DeploymentOfRelease { from: $slug, to: $release }
+    insert DeploymentTriggeredBy { from: $slug, to: $actor }
+    insert DeploymentTargets { from: $slug, to: $service }
 }
 
 query record_manifest_entry($deployment: String, $pr: String, $receipt: String)
@@ -78,11 +131,68 @@ query record_manifest_entry($deployment: String, $pr: String, $receipt: String)
     insert DeploymentIncludesPr { from: $deployment, to: $pr, receipt: $receipt }
 }
 
-query pr_checks($pr: String)
-    @description("Gate receipts recorded for this PR. Match the exact checked commit against the Git host before approval.")
+query pr_lookup($slug: String)
+    @description("Fetch a PR by slug")
 {
-    match { $p: PR { slug: $pr } $p prWaitsForGate $g $g gateCheckedCommit $c }
+    match { $p: PR { slug: $slug } }
+    return { $p.slug, $p.title, $p.status, $p.sourceRef, $p.sourceBranch, $p.targetBranch }
+}
+
+query prs_for_component($component: String)
+    @description("Changes that touched this component. Check actual revisions in the repository.")
+{
+    match {
+        $c: Component { slug: $component }
+        $p prTouchesComponent $c
+    }
+    return { $p.slug, $p.title, $p.status }
+}
+
+query create_pr($slug: String, $repo: String, $title: String, $status: String, $sourceRef: String, $actor: String, $at: Date)
+    @description("Register the Git host's change and repository. Check the permanent ID before writing.")
+{
+    insert PR { slug: $slug, title: $title, status: $status, sourceRef: $sourceRef, createdAt: $at, createdBy: $actor, updatedAt: $at, updatedBy: $actor }
+    insert PrInRepo { from: $slug, to: $repo }
+}
+
+query update_pr_status($slug: String, $status: String, $actor: String, $at: Date)
+    @description("Transition a PR's status (draft/open/merged/closed).")
+{
+    update PR set { status: $status, updatedAt: $at, updatedBy: $actor } where slug = $slug
+}
+
+query pr_commits($pr: String)
+    @description("Revisions recorded for a change. Resolve the current head at the Git host.")
+{
+    match { $p: PR { slug: $pr } $p prIncludesCommit $c }
+    return { $c.slug as commit, $c.sha, $c.message }
+}
+
+query pr_gates($pr: String)
+    @description("Recorded prerequisites, including approvals and runs with no known revision. Compare with the host's required checks.")
+{
+    match { $p: PR { slug: $pr } $p prWaitsForGate $g }
+    return { $g.slug as gate, $g.kind, $g.status, $g.externalRef }
+}
+
+query pr_checks($pr: String, $sha: String)
+    @description("CI attempts bound to this exact revision. Compare the full SHA and all attempt IDs against the Git host.")
+{
+    match {
+        $p: PR { slug: $pr }
+        $p prWaitsForGate $g
+        $g.kind = "ci_green"
+        $g gateCheckedCommit $c
+        $c.sha = $sha
+    }
     return { $g.slug as gate, $g.kind, $g.status, $g.externalRef, $c.sha }
+}
+
+query prerequisite_prs($pr: String)
+    @description("Other changes this PR depends on. Verify whether a merged prerequisite is on the branch under review.")
+{
+    match { $p: PR { slug: $pr } $other prBlocksPr $p }
+    return { $other.slug as pr, $other.sourceRef, $other.status }
 }
 
 query pr_dependencies($pr: String)
@@ -92,36 +202,42 @@ query pr_dependencies($pr: String)
     return { $b.slug as blocker, $b.system, $b.status, $b.pinnedVersion, $b.shippedInVersion, $b.residualWorkaround }
 }
 
-query pr_comments($pr: String)
-    @description("Graph review notes about this PR, with stable IDs for checking retries.")
-{
-    match { $p: PR { slug: $pr } $c commentOnPr $p $c commentPostedBy $a }
-    return { $c.slug as comment, $c.body, $a.slug as author, $c.createdAt }
-    order { $c.createdAt, $c.slug }
-}
-
-query incident_rollout($incident: String)
-    @description("The deployment explicitly identified as causal and its service. The on-call responder and incident commander can differ.")
+query review_notes($pr: String)
+    @description("Findings with their reviewer and exact revision. Recheck old findings against a new head.")
 {
     match {
-        $i: Incident { slug: $incident }
-        $i incidentCausedByDeployment $d
-        $d deploymentTargets $s
-        $d deploymentOfRelease $r
+        $p: PR { slug: $pr }
+        $n reviewOfPr $p
+        $n reviewAtCommit $c
+        $n reviewBy $a
     }
-    return { $d.slug as deployment, $s.slug as service, $r.versionTag, $d.env, $d.outcome, $d.startedAt }
+    return { $n.slug as note, $n.body, $n.at, $a.slug as author, $c.slug as commit, $c.sha }
+    order { $n.at, $n.slug }
+}
+
+query review_conflicts()
+    @description("Review notes whose recorded revision is missing from the PR history. Check the host before merging.")
+{
+    match { $n: ReviewNote $n reviewOfPr $p $n reviewAtCommit $c not { $p prIncludesCommit $c } }
+    return { $n.slug as note, $p.slug as pr, $c.sha }
 }
 
 query register_work($work: String, $url: String?)
-    @description("Register a source-qualified tracker ID and optional locator without copying mutable planning fields.")
+    @description("Create or replace a tracker reference. Read work_reference first. A null URL clears an existing locator.")
 {
     insert WorkItem { slug: $work, url: $url }
 }
 
-query link_work($work: String, $pr: String)
-    @description("Connect an existing tracker reference to an implementation without changing the tracker.")
+query record_mention($work: String, $pr: String, $receipt: String)
+    @description("Keep a cited PR with a stable locator for the specific source entry.")
 {
-    insert WorkImplementedBy { from: $work, to: $pr }
+    insert WorkMentionsPr { from: $work, to: $pr, receipt: $receipt }
+}
+
+query record_implementation($work: String, $pr: String, $receipt: String)
+    @description("Link a PR after confirming its intended scope. Cite the evidence identifying the work.")
+{
+    insert WorkImplementedBy { from: $work, to: $pr, receipt: $receipt }
 }
 
 query target_component($work: String, $component: String)
@@ -136,10 +252,11 @@ query record_pr_component($pr: String, $component: String)
     insert PrTouchesComponent { from: $pr, to: $component }
 }
 
-query add_review_note($slug: String, $body: String, $pr: String, $actor: String, $at: Date)
-    @description("Leave a review finding in the graph. Nothing is posted to the Git host.")
+query add_review_note($slug: String, $body: String, $pr: String, $commit: String, $actor: String, $at: DateTime)
+    @description("Record a finding on the inspected revision. Check review_conflicts before merging. Nothing is posted to the Git host.")
 {
-    insert Comment { slug: $slug, body: $body, createdAt: $at, createdBy: $actor }
-    insert CommentOnPr { from: $slug, to: $pr }
-    insert CommentPostedBy { from: $slug, to: $actor }
+    insert ReviewNote { slug: $slug, body: $body, at: $at }
+    insert ReviewOfPr { from: $slug, to: $pr }
+    insert ReviewAtCommit { from: $slug, to: $commit }
+    insert ReviewBy { from: $slug, to: $actor }
 }

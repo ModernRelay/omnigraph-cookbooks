@@ -34,7 +34,7 @@ query stale_duplicate_links()
 }
 
 query planning_links()
-    @description("All prerequisite links, including those outside the current project. Check the full list for cycles before adding a dependency.")
+    @description("All prerequisite links, including those outside the current project. Check the combined plan for loops before merging.")
 {
     match { $i: Issue $i blockedBy $b }
     return { $i.slug as issue, $b.slug as prerequisite }

@@ -16,21 +16,6 @@ graphs:
   dev:
     schema: schema.pg
     queries: queries/        # registers every `query <name>` in queries/*.gq as a stored query
-    # embedding_provider: default   # uncomment WITH the `providers:` block below to enable semantic search
-
-# Optional query-time embeddings. Supply GEMINI_API_KEY in the server
-# environment, uncomment both the provider below and the graph binding above,
-# then plan/apply through the running server. Generate stored vectors with
-# the offline omnigraph embed pipeline and load the resulting JSONL;
-# load never generates @embed fields. See AGENTS.md, "Search and imports".
-#
-# providers:
-#   embedding:
-#     default:
-#       kind: gemini
-#       base_url: https://generativelanguage.googleapis.com/v1beta
-#       model: gemini-embedding-2
-#       api_key: ${GEMINI_API_KEY}
 
 policies:
   graph-access:

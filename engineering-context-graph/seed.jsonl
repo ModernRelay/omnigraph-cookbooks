@@ -5,8 +5,7 @@
 {"type": "Actor", "data": {"slug": "act-priya", "name": "Priya Shah", "actorKind": "human", "handle": "priya", "email": "priya@meridian.example", "createdAt": "2025-09-01", "createdBy": "act-nadia", "updatedAt": "2025-09-01", "updatedBy": "act-nadia"}}
 {"type": "Actor", "data": {"slug": "agent:orion", "name": "Orion", "actorKind": "agent", "handle": "orion", "createdAt": "2025-11-01", "createdBy": "act-nadia", "updatedAt": "2025-11-01", "updatedBy": "act-nadia"}}
 {"type": "Actor", "data": {"slug": "svc-ci", "name": "CI Runner", "actorKind": "service", "handle": "ci", "createdAt": "2025-09-01", "createdBy": "act-nadia", "updatedAt": "2025-09-01", "updatedBy": "act-nadia"}}
-{"type": "Repo", "data": {"slug": "repo-meridian", "name": "meridian", "defaultBranch": "main", "host": "github", "visibility": "private", "githubRef": "meridian-labs/meridian", "createdAt": "2025-09-02", "createdBy": "act-nadia", "updatedAt": "2025-09-02", "updatedBy": "act-nadia"}}
-{"type": "Repo", "data": {"slug": "repo-infra", "name": "meridian-infra", "defaultBranch": "main", "host": "github", "visibility": "private", "githubRef": "meridian-labs/infra", "createdAt": "2025-09-02", "createdBy": "act-tomas", "updatedAt": "2025-09-02", "updatedBy": "act-tomas"}}
+{"type": "Repo", "data": {"slug": "repo-meridian", "name": "meridian", "defaultBranch": "main", "host": "github", "visibility": "private", "sourceRef": "meridian-labs/meridian", "createdAt": "2025-09-02", "createdBy": "act-nadia", "updatedAt": "2025-09-02", "updatedBy": "act-nadia"}}
 {"type": "Component", "data": {"slug": "cmp-sync-core", "name": "sync-core", "summary": "CRDT convergence engine — merges concurrent edits into one document state.", "criticality": "critical", "createdAt": "2025-09-03", "createdBy": "act-nadia", "updatedAt": "2025-09-03", "updatedBy": "act-nadia"}}
 {"type": "Component", "data": {"slug": "cmp-api-gateway", "name": "api-gateway", "summary": "Public HTTP/WebSocket entrypoint; routes to sync, auth, presence.", "criticality": "high", "createdAt": "2025-09-03", "createdBy": "act-nadia", "updatedAt": "2025-09-03", "updatedBy": "act-nadia"}}
 {"type": "Component", "data": {"slug": "cmp-auth", "name": "auth", "summary": "Authentication, sessions, and tenant boundary enforcement.", "criticality": "critical", "createdAt": "2025-09-03", "createdBy": "act-nadia", "updatedAt": "2025-09-03", "updatedBy": "act-nadia"}}
@@ -18,7 +17,6 @@
 {"type": "SpecFile", "data": {"slug": "spc-offline-sync-rfc", "title": "RFC: Offline editing & sync", "status": "approved", "version": "2.1", "url": "https://docs.meridian.example/rfc/offline-sync", "createdAt": "2025-10-06", "createdBy": "act-nadia", "updatedAt": "2026-01-20", "updatedBy": "act-nadia"}}
 {"type": "SpecFile", "data": {"slug": "spc-tenant-isolation", "title": "Spec: Tenant isolation model", "status": "approved", "version": "1.3", "url": "https://docs.meridian.example/spec/tenant-isolation", "createdAt": "2025-11-10", "createdBy": "act-priya", "updatedAt": "2026-02-01", "updatedBy": "act-priya"}}
 {"type": "SpecFile", "data": {"slug": "spc-crdt-model", "title": "Spec: CRDT document model", "status": "approved", "version": "3.0", "url": "https://docs.meridian.example/spec/crdt-model", "createdAt": "2025-09-15", "createdBy": "act-ravi", "updatedAt": "2026-03-01", "updatedBy": "act-ravi"}}
-{"type": "SpecFile", "data": {"slug": "spc-crdt-model-v0", "title": "Spec: CRDT document model (draft)", "status": "superseded", "version": "0.9", "createdAt": "2025-09-05", "createdBy": "act-ravi", "updatedAt": "2025-09-15", "updatedBy": "act-ravi"}}
 {"type": "SpecFile", "data": {"slug": "spc-billing-v2", "title": "Spec: Usage-based billing v2", "status": "draft", "version": "0.4", "createdAt": "2026-05-01", "createdBy": "act-priya", "updatedAt": "2026-06-15", "updatedBy": "act-priya"}}
 {"type": "Decision", "data": {"slug": "dec-crdt-v0", "title": "Adopt a CRDT for concurrent editing", "context": "Needed a merge strategy for concurrent edits.", "decision": "Use a generic last-writer-wins CRDT.", "consequences": "Simple, but drops concurrent edits to the same field.", "status": "superseded", "createdAt": "2025-09-06", "createdBy": "act-nadia"}}
 {"type": "Decision", "data": {"slug": "dec-crdt-choice", "title": "Adopt an RGA-based CRDT for sync-core", "context": "LWW dropped concurrent edits; users noticed lost characters.", "decision": "Adopt a Replicated Growable Array (RGA) sequence CRDT backed by the automerge-rs library.", "consequences": "Character-level convergence; adds a tombstone-gc dependency on the upstream library.", "status": "accepted", "createdAt": "2025-09-14", "createdBy": "act-nadia"}}
@@ -26,51 +24,42 @@
 {"type": "Decision", "data": {"slug": "dec-no-custom-wal", "title": "Do not build a custom write-ahead log", "context": "A proposal suggested a bespoke WAL for durability.", "decision": "Forbid custom WALs; rely on the storage engine's durability primitives.", "consequences": "Less code to own; must respect the engine's fsync semantics.", "status": "accepted", "createdAt": "2025-12-02", "createdBy": "act-ravi"}}
 {"type": "Decision", "data": {"slug": "dec-presence-backpressure", "title": "Add backpressure to presence fan-out", "context": "A presence regression leaked memory under load in prod.", "decision": "Bound presence queues and shed load past a per-room threshold.", "consequences": "Bounded memory; presence updates may be coalesced under extreme load.", "status": "accepted", "createdAt": "2026-04-06", "createdBy": "act-tomas"}}
 {"type": "Decision", "data": {"slug": "dec-billing-provider", "title": "Use Stripe metered billing for usage v2", "context": "Evaluating billing providers for usage-based pricing.", "decision": "Use Stripe usage records for metered billing.", "consequences": "Fast to ship; couples billing to Stripe's usage-record API.", "status": "proposed", "createdAt": "2026-05-04", "createdBy": "act-priya"}}
-{"type": "Invariant", "data": {"slug": "inv-convergence", "statement": "Concurrent edits to a document converge to a single state on all replicas.", "status": "holds", "guardRef": "tests/sync/convergence_test.rs", "specRef": "spc-crdt-model", "createdAt": "2025-09-15", "createdBy": "act-ravi", "updatedAt": "2025-09-15", "updatedBy": "act-ravi"}}
-{"type": "Invariant", "data": {"slug": "inv-tenant-isolation", "statement": "No document data crosses a tenant boundary.", "status": "holds", "guardRef": "tests/auth/tenant_isolation_test.rs", "specRef": "spc-tenant-isolation", "createdAt": "2025-11-11", "createdBy": "act-priya", "updatedAt": "2025-11-11", "updatedBy": "act-priya"}}
-{"type": "Invariant", "data": {"slug": "inv-single-writer", "statement": "Each document has at most one authoritative writer at any instant.", "status": "violated", "guardRef": "tests/sync/single_writer_test.rs", "specRef": "spc-crdt-model", "createdAt": "2025-10-10", "createdBy": "act-ravi", "updatedAt": "2026-04-02", "updatedBy": "act-ravi"}}
+{"type": "Invariant", "data": {"slug": "inv-convergence", "statement": "Concurrent edits to a document converge to a single state on all replicas.", "status": "holds", "guardRef": "tests/sync/convergence_test.rs", "createdAt": "2025-09-15", "createdBy": "act-ravi", "updatedAt": "2025-09-15", "updatedBy": "act-ravi"}}
+{"type": "Invariant", "data": {"slug": "inv-tenant-isolation", "statement": "No document data crosses a tenant boundary.", "status": "holds", "guardRef": "tests/auth/tenant_isolation_test.rs", "createdAt": "2025-11-11", "createdBy": "act-priya", "updatedAt": "2025-11-11", "updatedBy": "act-priya"}}
+{"type": "Invariant", "data": {"slug": "inv-single-writer", "statement": "Each document has at most one authoritative writer at any instant.", "status": "violated", "guardRef": "tests/sync/single_writer_test.rs", "createdAt": "2025-10-10", "createdBy": "act-ravi", "updatedAt": "2026-04-02", "updatedBy": "act-ravi"}}
 {"type": "Invariant", "data": {"slug": "inv-webhook-idempotent", "statement": "Redelivering a webhook produces no additional side effects.", "status": "holds", "guardRef": "tests/webhooks/idempotency_test.rs", "createdAt": "2025-09-25", "createdBy": "act-ravi", "updatedAt": "2025-09-25", "updatedBy": "act-ravi"}}
-{"type": "Principle", "data": {"slug": "prn-respect-substrate", "statement": "Respect the storage engine's transactional guarantees; do not reimplement them.", "rationale": "Reinventing durability/consistency is where subtle data-loss bugs live.", "polarity": "prescribes", "status": "active", "specRef": "spc-crdt-model", "createdAt": "2025-09-20", "createdBy": "act-nadia", "updatedAt": "2025-09-20", "updatedBy": "act-nadia"}}
-{"type": "Principle", "data": {"slug": "prn-no-custom-wal", "statement": "Do not build a custom write-ahead log.", "rationale": "The storage engine already provides durable, ordered writes.", "polarity": "forbids", "correctAlternative": "Use the storage engine's durability primitives.", "status": "active", "createdAt": "2025-12-02", "createdBy": "act-ravi", "updatedAt": "2025-12-02", "updatedBy": "act-ravi"}}
-{"type": "Principle", "data": {"slug": "prn-no-string-sql", "statement": "Never build queries by string concatenation.", "rationale": "String-built queries are an injection and correctness hazard.", "polarity": "forbids", "correctAlternative": "Use parameterized queries / the typed query builder.", "status": "active", "createdAt": "2025-09-20", "createdBy": "act-ravi", "updatedAt": "2025-09-20", "updatedBy": "act-ravi"}}
-{"type": "Gap", "data": {"slug": "gap-single-writer", "title": "Split-brain writer under network partition", "currentBehavior": "Under a partition, two replicas can each believe they are the authoritative writer.", "targetBehavior": "A partitioned replica steps down to read-only until it can re-establish a single writer.", "state": "widened", "createdAt": "2025-10-11", "createdBy": "act-ravi", "updatedAt": "2026-05-10", "updatedBy": "act-ravi"}}
-{"type": "Gap", "data": {"slug": "gap-presence-scale", "title": "Presence fan-out is O(n^2) in room size", "currentBehavior": "Every presence update is broadcast to every peer directly.", "targetBehavior": "Presence updates fan out through a tree in O(n log n).", "state": "narrowing", "createdAt": "2026-04-08", "createdBy": "act-mei", "updatedAt": "2026-06-30", "updatedBy": "act-mei"}}
 {"type": "ExternalBlocker", "data": {"slug": "blk-crdt-lib", "system": "automerge-rs", "upstreamUrl": "https://github.com/example/automerge-rs/issues/914", "status": "open", "pinnedVersion": "0.5.9", "residualWorkaround": "Run a manual tombstone gc pass nightly.", "createdAt": "2026-02-03", "createdBy": "act-ravi", "updatedAt": "2026-06-20", "updatedBy": "act-ravi"}}
 {"type": "ExternalBlocker", "data": {"slug": "blk-storage-engine", "system": "SlateDB", "upstreamUrl": "https://github.com/example/slatedb/releases/tag/0.3.0", "status": "shipped", "pinnedVersion": "0.2.0", "shippedInVersion": "0.3.0", "createdAt": "2025-11-20", "createdBy": "act-ravi", "updatedAt": "2026-01-15", "updatedBy": "act-ravi"}}
-{"type": "Assumption", "data": {"slug": "asm-crdt-gc", "statement": "automerge-rs reclaims tombstones within one gc cycle.", "status": "holds", "guardRef": "tests/sync/gc_guard_test.rs", "assumptionKind": "runtime", "createdAt": "2026-02-03", "createdBy": "act-ravi", "updatedAt": "2026-02-03", "updatedBy": "act-ravi"}}
+{"type": "Assumption", "data": {"slug": "asm-crdt-gc", "statement": "automerge-rs reclaims tombstones within one gc cycle.", "status": "violated", "guardRef": "tests/sync/gc_guard_test.rs", "assumptionKind": "runtime", "createdAt": "2026-02-03", "createdBy": "act-ravi", "updatedAt": "2026-05-12", "updatedBy": "act-ravi"}}
 {"type": "Assumption", "data": {"slug": "asm-storage-ordering", "statement": "SlateDB range scans return keys in sorted order.", "status": "holds", "assumptionKind": "manual", "createdAt": "2025-11-20", "createdBy": "act-ravi", "updatedAt": "2025-11-20", "updatedBy": "act-ravi"}}
 {"type": "Capability", "data": {"slug": "cap-realtime-cursors", "name": "Real-time cursors", "summary": "Live cursor and selection presence for co-editors.", "tier": "owned", "status": "shipped", "createdAt": "2025-10-01", "createdBy": "act-mei", "updatedAt": "2025-10-01", "updatedBy": "act-mei"}}
 {"type": "Capability", "data": {"slug": "cap-offline-editing", "name": "Offline editing", "summary": "Edit while disconnected and replay on reconnect.", "tier": "owned", "status": "planned", "createdAt": "2026-02-01", "createdBy": "act-nadia", "updatedAt": "2026-02-01", "updatedBy": "act-nadia"}}
 {"type": "Capability", "data": {"slug": "cap-crdt-merge", "name": "Conflict-free merge", "summary": "Character-level convergence of concurrent edits.", "tier": "inherited", "status": "shipped", "createdAt": "2025-09-15", "createdBy": "act-ravi", "updatedAt": "2025-09-15", "updatedBy": "act-ravi"}}
 {"type": "Capability", "data": {"slug": "cap-audit-log", "name": "Tamper-evident audit log", "summary": "Append-only audit trail of document access.", "tier": "owned", "status": "shipped", "createdAt": "2025-12-10", "createdBy": "act-priya", "updatedAt": "2025-12-10", "updatedBy": "act-priya"}}
-{"type": "Release", "data": {"slug": "rel-v1-3-0", "versionTag": "v1.3.0", "status": "released", "releaseNotes": "Observability baseline: sync-latency dashboards and traces.", "githubRef": "meridian-labs/meridian/releases/v1.3.0", "createdAt": "2026-01-25", "createdBy": "act-tomas", "updatedAt": "2026-01-30", "updatedBy": "act-tomas"}}
-{"type": "Release", "data": {"slug": "rel-v1-4-0", "versionTag": "v1.4.0", "status": "released", "releaseNotes": "Tenant isolation enforcement and presence optimizations.", "breakingChanges": "- Storage reads now require tenant_id; clients pinned <1.4 must upgrade.", "githubRef": "meridian-labs/meridian/releases/v1.4.0", "createdAt": "2026-03-15", "createdBy": "act-tomas", "updatedAt": "2026-03-20", "updatedBy": "act-tomas"}}
-{"type": "Release", "data": {"slug": "rel-v1-5-0", "versionTag": "v1.5.0", "status": "cut", "releaseNotes": "Offline sync (beta) and the presence memory-leak hotfix.", "releaseNotesDoc": "https://docs.meridian.example/releases/v1.5.0", "artifactsChecklist": "[{\"path\":\"CHANGELOG.md\",\"done\":true},{\"path\":\"docs/releases/v1.5.0.md\",\"done\":true},{\"path\":\"clients/js/package.json\",\"done\":false}]", "createdAt": "2026-06-20", "createdBy": "act-nadia", "updatedAt": "2026-07-02", "updatedBy": "act-nadia"}}
-{"type": "PR", "data": {"slug": "pr-partition-guard", "title": "Guard against split-brain writes under partition", "body": "Partitioned replicas step down to read-only until a single writer is re-established.", "status": "merged", "sourceBranch": "fix/partition-guard", "targetBranch": "main", "invariantReviewDone": true, "githubRef": "meridian#241", "createdAt": "2026-03-20", "createdBy": "act-ravi", "updatedAt": "2026-04-02", "updatedBy": "act-ravi"}}
-{"type": "PR", "data": {"slug": "pr-tenant-check", "title": "Filter every storage read by tenant_id", "body": "Push tenant_id filtering into the storage query layer.", "status": "merged", "sourceBranch": "feat/tenant-check", "targetBranch": "main", "invariantReviewDone": true, "githubRef": "meridian#198", "createdAt": "2026-02-20", "createdBy": "act-ravi", "updatedAt": "2026-03-05", "updatedBy": "act-ravi"}}
-{"type": "PR", "data": {"slug": "pr-presence-optimize", "title": "Speed up presence broadcast", "body": "Cache peer lists per room to avoid recompute on each update.", "status": "merged", "sourceBranch": "perf/presence-cache", "targetBranch": "main", "invariantReviewDone": false, "githubRef": "meridian#205", "createdAt": "2026-03-10", "createdBy": "act-mei", "updatedAt": "2026-03-14", "updatedBy": "act-mei"}}
-{"type": "PR", "data": {"slug": "pr-presence-hotfix", "title": "Evict presence sessions on disconnect", "body": "Fix the leak introduced by the peer-list cache; add backpressure.", "status": "merged", "sourceBranch": "hotfix/presence-leak", "targetBranch": "main", "invariantReviewDone": true, "githubRef": "meridian#258", "createdAt": "2026-04-04", "createdBy": "act-tomas", "updatedAt": "2026-04-06", "updatedBy": "act-tomas"}}
-{"type": "PR", "data": {"slug": "pr-offline-queue", "title": "Offline edit queue + replay", "body": "Append-only op-log buffered offline and replayed through the CRDT.", "status": "open", "sourceBranch": "feat/offline-queue", "targetBranch": "main", "invariantReviewDone": false, "githubRef": "meridian#301", "createdAt": "2026-05-15", "createdBy": "act-ravi", "updatedAt": "2026-07-01", "updatedBy": "act-ravi"}}
-{"type": "PR", "data": {"slug": "pr-billing-webhooks", "title": "Stripe usage-record webhook handler (draft)", "body": "Idempotent handler for Stripe usage webhooks.", "status": "draft", "sourceBranch": "feat/billing-webhooks", "targetBranch": "main", "invariantReviewDone": false, "githubRef": "meridian#312", "createdAt": "2026-06-05", "createdBy": "act-ravi", "updatedAt": "2026-06-08", "updatedBy": "act-ravi"}}
-{"type": "PR", "data": {"slug": "pr-legacy-wal", "title": "Temporary WAL shim for storage migration", "body": "Short-lived WAL shim to bridge the storage-engine upgrade. Granted a one-time exception to the no-custom-WAL principle.", "status": "merged", "sourceBranch": "chore/wal-shim", "targetBranch": "main", "invariantReviewDone": true, "githubRef": "meridian#141", "createdAt": "2025-10-20", "createdBy": "act-ravi", "updatedAt": "2025-10-25", "updatedBy": "act-ravi"}}
-{"type": "Commit", "data": {"slug": "commit-a1b2", "sha": "1873a10687a18223c6b0b82a5bc942530c8ad70f", "message": "sync: step down to read-only on partition", "githubRef": "meridian-labs/meridian@1873a10687a18223c6b0b82a5bc942530c8ad70f", "authoredAt": "2026-03-31", "createdAt": "2026-03-31", "createdBy": "act-ravi"}}
-{"type": "Commit", "data": {"slug": "commit-c3d4", "sha": "4a3d095af545029a58503ca27af4faf2c253091a", "message": "storage: filter reads by tenant_id", "githubRef": "meridian-labs/meridian@4a3d095af545029a58503ca27af4faf2c253091a", "authoredAt": "2026-03-03", "createdAt": "2026-03-03", "createdBy": "act-ravi"}}
-{"type": "Commit", "data": {"slug": "commit-e5f6", "sha": "e5f6a7b3651d6695a411caa51945cf2b2e71cfe0", "message": "presence: cache peer list per room", "githubRef": "meridian-labs/meridian@e5f6a7b3651d6695a411caa51945cf2b2e71cfe0", "authoredAt": "2026-03-12", "createdAt": "2026-03-12", "createdBy": "act-mei"}}
-{"type": "Commit", "data": {"slug": "commit-g7h8", "sha": "b5610471de25fe3e0bbc9cdaf345dd8b2f2e26dc", "message": "presence: evict on disconnect + backpressure", "githubRef": "meridian-labs/meridian@b5610471de25fe3e0bbc9cdaf345dd8b2f2e26dc", "authoredAt": "2026-04-06", "createdAt": "2026-04-06", "createdBy": "act-tomas"}}
-{"type": "Commit", "data": {"slug": "commit-i9j0", "sha": "cea33ab18697580ad99103812ab1585632793356", "message": "sync: buffer offline ops in an op-log", "githubRef": "meridian-labs/meridian@cea33ab18697580ad99103812ab1585632793356", "authoredAt": "2026-05-20", "createdAt": "2026-05-20", "createdBy": "act-ravi"}}
+{"type": "Release", "data": {"slug": "rel-v1-3-0", "versionTag": "v1.3.0", "status": "released", "releaseNotes": "Observability baseline: sync-latency dashboards and traces.", "sourceRef": "meridian-labs/meridian/releases/v1.3.0", "createdAt": "2026-01-25", "createdBy": "act-tomas", "updatedAt": "2026-01-30", "updatedBy": "act-tomas"}}
+{"type": "Release", "data": {"slug": "rel-v1-4-0", "versionTag": "v1.4.0", "status": "released", "releaseNotes": "Tenant isolation enforcement and presence optimizations.", "breakingChanges": "- Storage reads now require tenant_id; clients pinned <1.4 must upgrade.", "sourceRef": "meridian-labs/meridian/releases/v1.4.0", "createdAt": "2026-03-15", "createdBy": "act-tomas", "updatedAt": "2026-03-20", "updatedBy": "act-tomas"}}
+{"type": "Release", "data": {"slug": "rel-v1-5-0", "versionTag": "v1.5.0", "status": "cut", "releaseNotes": "Offline sync (beta) and the presence memory-leak hotfix.", "releaseNotesDoc": "https://docs.meridian.example/releases/v1.5.0", "createdAt": "2026-06-20", "createdBy": "act-nadia", "updatedAt": "2026-07-02", "updatedBy": "act-nadia"}}
+{"type": "PR", "data": {"slug": "pr-partition-guard", "title": "Guard against split-brain writes under partition", "body": "Partitioned replicas step down to read-only until a single writer is re-established.", "status": "merged", "sourceBranch": "fix/partition-guard", "targetBranch": "main", "sourceRef": "meridian#241", "createdAt": "2026-03-20", "createdBy": "act-ravi", "updatedAt": "2026-04-02", "updatedBy": "act-ravi"}}
+{"type": "PR", "data": {"slug": "pr-tenant-check", "title": "Filter every storage read by tenant_id", "body": "Push tenant_id filtering into the storage query layer.", "status": "merged", "sourceBranch": "feat/tenant-check", "targetBranch": "main", "sourceRef": "meridian#198", "createdAt": "2026-02-20", "createdBy": "act-ravi", "updatedAt": "2026-03-05", "updatedBy": "act-ravi"}}
+{"type": "PR", "data": {"slug": "pr-presence-optimize", "title": "Speed up presence broadcast", "body": "Cache peer lists per room to avoid recompute on each update.", "status": "merged", "sourceBranch": "perf/presence-cache", "targetBranch": "main", "sourceRef": "meridian#205", "createdAt": "2026-03-10", "createdBy": "act-mei", "updatedAt": "2026-03-14", "updatedBy": "act-mei"}}
+{"type": "PR", "data": {"slug": "pr-presence-hotfix", "title": "Evict presence sessions on disconnect", "body": "Fix the leak introduced by the peer-list cache; add backpressure.", "status": "merged", "sourceBranch": "hotfix/presence-leak", "targetBranch": "main", "sourceRef": "meridian#258", "createdAt": "2026-04-04", "createdBy": "act-tomas", "updatedAt": "2026-04-06", "updatedBy": "act-tomas"}}
+{"type": "PR", "data": {"slug": "pr-offline-queue", "title": "Offline edit queue + replay", "body": "Append-only op-log buffered offline and replayed through the CRDT.", "status": "open", "sourceBranch": "feat/offline-queue", "targetBranch": "main", "sourceRef": "meridian#301", "createdAt": "2026-05-15", "createdBy": "act-ravi", "updatedAt": "2026-07-01", "updatedBy": "act-ravi"}}
+{"type": "PR", "data": {"slug": "pr-billing-webhooks", "title": "Stripe usage-record webhook handler (draft)", "body": "Idempotent handler for Stripe usage webhooks.", "status": "draft", "sourceBranch": "feat/billing-webhooks", "targetBranch": "main", "sourceRef": "meridian#312", "createdAt": "2026-06-05", "createdBy": "act-ravi", "updatedAt": "2026-06-08", "updatedBy": "act-ravi"}}
+{"type": "PR", "data": {"slug": "pr-legacy-wal", "title": "Temporary WAL shim for storage migration", "body": "Short-lived WAL shim to bridge the storage-engine upgrade. Granted a one-time exception to the no-custom-WAL principle.", "status": "merged", "sourceBranch": "chore/wal-shim", "targetBranch": "main", "sourceRef": "meridian#141", "createdAt": "2025-10-20", "createdBy": "act-ravi", "updatedAt": "2025-10-25", "updatedBy": "act-ravi"}}
+{"type": "Commit", "data": {"slug": "commit-a1b2", "sha": "1873a10687a18223c6b0b82a5bc942530c8ad70f", "message": "sync: step down to read-only on partition", "sourceRef": "meridian-labs/meridian@1873a10687a18223c6b0b82a5bc942530c8ad70f", "authoredAt": "2026-03-31", "createdAt": "2026-03-31", "createdBy": "act-ravi"}}
+{"type": "Commit", "data": {"slug": "commit-c3d4", "sha": "4a3d095af545029a58503ca27af4faf2c253091a", "message": "storage: filter reads by tenant_id", "sourceRef": "meridian-labs/meridian@4a3d095af545029a58503ca27af4faf2c253091a", "authoredAt": "2026-03-03", "createdAt": "2026-03-03", "createdBy": "act-ravi"}}
+{"type": "Commit", "data": {"slug": "commit-e5f6", "sha": "e5f6a7b3651d6695a411caa51945cf2b2e71cfe0", "message": "presence: cache peer list per room", "sourceRef": "meridian-labs/meridian@e5f6a7b3651d6695a411caa51945cf2b2e71cfe0", "authoredAt": "2026-03-12", "createdAt": "2026-03-12", "createdBy": "act-mei"}}
+{"type": "Commit", "data": {"slug": "commit-g7h8", "sha": "b5610471de25fe3e0bbc9cdaf345dd8b2f2e26dc", "message": "presence: evict on disconnect + backpressure", "sourceRef": "meridian-labs/meridian@b5610471de25fe3e0bbc9cdaf345dd8b2f2e26dc", "authoredAt": "2026-04-06", "createdAt": "2026-04-06", "createdBy": "act-tomas"}}
+{"type": "Commit", "data": {"slug": "commit-i9j0", "sha": "cea33ab18697580ad99103812ab1585632793356", "message": "sync: buffer offline ops in an op-log", "sourceRef": "meridian-labs/meridian@cea33ab18697580ad99103812ab1585632793356", "authoredAt": "2026-05-20", "createdAt": "2026-05-20", "createdBy": "act-ravi"}}
 {"type": "Deployment", "data": {"slug": "dep-v1-3-prod", "env": "prod", "outcome": "success", "startedAt": "2026-01-30T09:00:00Z", "finishedAt": "2026-01-30T09:12:00Z", "createdAt": "2026-01-30T09:00:00Z", "createdBy": "act-tomas"}}
 {"type": "Deployment", "data": {"slug": "dep-v1-4-staging", "env": "staging", "outcome": "success", "startedAt": "2026-03-16T09:00:00Z", "finishedAt": "2026-03-16T09:12:00Z", "createdAt": "2026-03-16T09:00:00Z", "createdBy": "svc-ci"}}
 {"type": "Deployment", "data": {"slug": "dep-v1-4-prod", "env": "prod", "outcome": "success", "startedAt": "2026-03-20T09:00:00Z", "finishedAt": "2026-03-20T09:12:00Z", "createdAt": "2026-03-20T09:00:00Z", "createdBy": "act-tomas"}}
 {"type": "Deployment", "data": {"slug": "dep-v1-5-preview", "env": "preview", "outcome": "success", "startedAt": "2026-06-21T09:00:00Z", "finishedAt": "2026-06-21T09:12:00Z", "createdAt": "2026-06-21T09:00:00Z", "createdBy": "svc-ci"}}
-{"type": "Incident", "data": {"slug": "inc-presence-leak", "title": "Presence service OOM in production", "summary": "After v1.4.0, presence memory grew unbounded because sessions were never evicted on disconnect; api-gateway latency spiked as presence GC-thrashed.", "status": "resolved", "severity": "s2", "env": "prod", "startedAt": "2026-04-04T11:32:00Z", "mitigatedAt": "2026-04-05T07:15:00Z", "resolvedAt": "2026-04-06T16:00:00Z", "createdAt": "2026-04-04T11:33:00Z", "createdBy": "act-tomas", "updatedAt": "2026-04-06T16:00:00Z", "updatedBy": "act-tomas"}}
+{"type": "Incident", "data": {"slug": "inc-presence-leak", "title": "Presence service OOM in production", "summary": "Presence cached peer lists without evicting disconnected sessions. API gateway latency rose. Hourly pod restarts mitigated the leak until PR #258.", "status": "resolved", "severity": "s2", "env": "prod", "startedAt": "2026-04-04T11:32:00Z", "mitigatedAt": "2026-04-05T07:15:00Z", "resolvedAt": "2026-04-06T16:00:00Z", "createdAt": "2026-04-04T11:33:00Z", "createdBy": "act-tomas", "updatedAt": "2026-04-06T16:00:00Z", "updatedBy": "act-tomas"}}
 {"type": "Learning", "data": {"slug": "lrn-presence-postmortem", "title": "Presence leak: cache without an eviction path", "body": "A per-room peer-list cache had no eviction on disconnect. Add backpressure and always pair a cache with an eviction path; require an invariant review on perf PRs touching long-lived state.", "learningKind": "incident_review", "createdAt": "2026-04-08", "createdBy": "act-tomas"}}
 {"type": "Learning", "data": {"slug": "lrn-crdt-gc-gotcha", "title": "automerge-rs gc needs a manual nightly pass at our scale", "body": "Tombstones are not reclaimed within one cycle under our write volume; the nightly manual gc pass is a required workaround until the upstream fix ships.", "learningKind": "gotcha", "createdAt": "2026-05-12", "createdBy": "act-ravi"}}
 {"type": "Learning", "data": {"slug": "lrn-observability-retro", "title": "Dashboards earlier would have caught the convergence-lag regression", "body": "Observability baseline landed after two lag regressions; instrument the sync path before, not after, shipping a new merge strategy.", "learningKind": "retro", "createdAt": "2026-02-10", "createdBy": "act-nadia"}}
-{"type": "Comment", "data": {"slug": "cmt-presence-regress-1", "body": "This cache never evicts on disconnect — that's the leak. Rolling forward a hotfix.", "createdAt": "2026-04-04", "createdBy": "act-tomas"}}
-{"type": "Comment", "data": {"slug": "cmt-incident-1", "body": "Mitigated by restarting presence pods hourly; permanent fix (eviction + backpressure) in #258.", "createdAt": "2026-04-05", "createdBy": "act-tomas"}}
-{"type": "Label", "data": {"slug": "lbl-security", "name": "security", "color": "#d64545", "scope": "cross-cutting", "createdAt": "2025-09-05", "createdBy": "act-nadia", "updatedAt": "2025-09-05", "updatedBy": "act-nadia"}}
-{"type": "Label", "data": {"slug": "lbl-perf", "name": "performance", "color": "#f2a900", "scope": "cross-cutting", "createdAt": "2025-09-05", "createdBy": "act-nadia", "updatedAt": "2025-09-05", "updatedBy": "act-nadia"}}
-{"type": "Label", "data": {"slug": "lbl-crdt", "name": "crdt", "color": "#3b82f6", "scope": "sync", "createdAt": "2025-09-05", "createdBy": "act-nadia", "updatedAt": "2025-09-05", "updatedBy": "act-nadia"}}
+{"type": "ReviewNote", "data": {"slug": "review-presence-regression", "body": "This cache never evicts on disconnect — that's the leak. Rolling forward a hotfix.", "at": "2026-04-04T12:30:00Z"}}
 {"type": "Gate", "data": {"slug": "gate-ci-green", "kind": "ci_green", "status": "passed", "externalRef": "ci/meridian/run/48211", "createdAt": "2026-06-15", "createdBy": "svc-ci", "updatedAt": "2026-07-01", "updatedBy": "svc-ci"}}
 {"type": "Gate", "data": {"slug": "gate-security-review", "kind": "manual_approval", "status": "pending", "externalRef": "secreview/tenant-migration", "createdAt": "2026-06-05", "createdBy": "act-priya", "updatedAt": "2026-06-20", "updatedBy": "act-priya"}}
 {"type": "WorkItem", "data": {"slug": "tracker:meridian:issue:101"}}
@@ -111,8 +100,6 @@
 {"type": "Deployment", "data": {"slug": "dep-docs-v1-4-prod", "env": "prod", "outcome": "success", "startedAt": "2026-03-20T10:00:00Z", "finishedAt": "2026-03-20T10:12:00Z", "createdAt": "2026-03-20T10:00:00Z", "createdBy": "act-tomas"}}
 {"type": "Deployment", "data": {"slug": "dep-docs-v1-5-preview", "env": "preview", "outcome": "success", "startedAt": "2026-06-21T10:00:00Z", "finishedAt": "2026-06-21T10:12:00Z", "createdAt": "2026-06-21T10:00:00Z", "createdBy": "svc-ci"}}
 {"type": "FeatureFlag", "data": {"slug": "flag-offline", "name": "Offline editing beta"}}
-{"edge": "RepoOwnedBy", "from": "repo-meridian", "to": "act-nadia", "data": {}}
-{"edge": "RepoOwnedBy", "from": "repo-infra", "to": "act-tomas", "data": {}}
 {"edge": "RepoHasComponent", "from": "repo-meridian", "to": "cmp-sync-core", "data": {}}
 {"edge": "ComponentMaintainedBy", "from": "cmp-sync-core", "to": "act-ravi", "data": {}}
 {"edge": "RepoHasComponent", "from": "repo-meridian", "to": "cmp-api-gateway", "data": {}}
@@ -129,16 +116,15 @@
 {"edge": "ComponentMaintainedBy", "from": "cmp-billing", "to": "act-priya", "data": {}}
 {"edge": "RepoHasComponent", "from": "repo-meridian", "to": "cmp-webhooks", "data": {}}
 {"edge": "ComponentMaintainedBy", "from": "cmp-webhooks", "to": "act-ravi", "data": {}}
-{"edge": "ComponentHasSubcomponent", "from": "cmp-api-gateway", "to": "cmp-webhooks", "data": {}}
 {"edge": "ComponentDependsOn", "from": "cmp-api-gateway", "to": "cmp-auth", "data": {}}
 {"edge": "ComponentDependsOn", "from": "cmp-api-gateway", "to": "cmp-sync-core", "data": {}}
 {"edge": "ComponentDependsOn", "from": "cmp-presence", "to": "cmp-sync-core", "data": {}}
 {"edge": "ComponentDependsOn", "from": "cmp-web-client", "to": "cmp-api-gateway", "data": {}}
 {"edge": "ComponentDependsOn", "from": "cmp-sync-core", "to": "cmp-storage", "data": {}}
 {"edge": "ComponentDependsOn", "from": "cmp-billing", "to": "cmp-webhooks", "data": {}}
-{"edge": "WorkTargetsRelease", "from": "tracker:meridian:project:1", "to": "rel-v1-5-0", "data": {}}
-{"edge": "WorkTargetsRelease", "from": "tracker:meridian:project:2", "to": "rel-v1-4-0", "data": {}}
-{"edge": "WorkTargetsRelease", "from": "tracker:meridian:project:4", "to": "rel-v1-3-0", "data": {}}
+{"edge": "WorkTargetsRelease", "from": "tracker:meridian:project:1", "to": "rel-v1-5-0", "data": {"receipt": "releases/rel-v1-5-0/plan"}}
+{"edge": "WorkTargetsRelease", "from": "tracker:meridian:project:2", "to": "rel-v1-4-0", "data": {"receipt": "releases/rel-v1-4-0/plan"}}
+{"edge": "WorkTargetsRelease", "from": "tracker:meridian:project:4", "to": "rel-v1-3-0", "data": {"receipt": "releases/rel-v1-3-0/plan"}}
 {"edge": "WorkTargetsComponent", "from": "tracker:meridian:issue:101", "to": "cmp-sync-core", "data": {}}
 {"edge": "WorkTargetsComponent", "from": "tracker:meridian:issue:102", "to": "cmp-storage", "data": {}}
 {"edge": "WorkTargetsComponent", "from": "tracker:meridian:issue:103", "to": "cmp-sync-core", "data": {}}
@@ -158,47 +144,27 @@
 {"edge": "WorkTargetsComponent", "from": "tracker:meridian:issue:117", "to": "cmp-auth", "data": {}}
 {"edge": "WorkTargetsComponent", "from": "tracker:meridian:issue:118", "to": "cmp-sync-core", "data": {}}
 {"edge": "WorkWaitsForGate", "from": "tracker:meridian:issue:109", "to": "gate-security-review", "data": {}}
-{"edge": "WorkTargetsRelease", "from": "tracker:meridian:issue:103", "to": "rel-v1-5-0", "data": {}}
-{"edge": "WorkTargetsRelease", "from": "tracker:meridian:issue:104", "to": "rel-v1-5-0", "data": {}}
+{"edge": "WorkTargetsRelease", "from": "tracker:meridian:issue:103", "to": "rel-v1-5-0", "data": {"receipt": "releases/rel-v1-5-0/plan"}}
+{"edge": "WorkTargetsRelease", "from": "tracker:meridian:issue:104", "to": "rel-v1-5-0", "data": {"receipt": "releases/rel-v1-5-0/plan"}}
 {"edge": "SpecSpecifies", "from": "spc-offline-sync-rfc", "to": "tracker:meridian:project:1", "data": {}}
 {"edge": "SpecSpecifies", "from": "spc-tenant-isolation", "to": "tracker:meridian:project:2", "data": {}}
 {"edge": "SpecSpecifies", "from": "spc-billing-v2", "to": "tracker:meridian:project:3", "data": {}}
 {"edge": "SpecDescribes", "from": "spc-offline-sync-rfc", "to": "cmp-sync-core", "data": {}}
 {"edge": "SpecDescribes", "from": "spc-crdt-model", "to": "cmp-sync-core", "data": {}}
 {"edge": "SpecDescribes", "from": "spc-tenant-isolation", "to": "cmp-auth", "data": {}}
-{"edge": "SpecReferences", "from": "spc-offline-sync-rfc", "to": "spc-crdt-model", "data": {}}
-{"edge": "SpecSupersedes", "from": "spc-crdt-model", "to": "spc-crdt-model-v0", "data": {}}
-{"edge": "SpecAuthoredBy", "from": "spc-offline-sync-rfc", "to": "act-nadia", "data": {}}
-{"edge": "SpecAuthoredBy", "from": "spc-tenant-isolation", "to": "act-priya", "data": {}}
-{"edge": "SpecAuthoredBy", "from": "spc-crdt-model", "to": "act-ravi", "data": {}}
-{"edge": "SpecAuthoredBy", "from": "spc-crdt-model-v0", "to": "act-ravi", "data": {}}
-{"edge": "SpecAuthoredBy", "from": "spc-billing-v2", "to": "act-priya", "data": {}}
 {"edge": "DecisionSupersedes", "from": "dec-crdt-choice", "to": "dec-crdt-v0", "data": {}}
 {"edge": "DecisionAppliesToComponent", "from": "dec-crdt-choice", "to": "cmp-sync-core", "data": {}}
 {"edge": "DecisionAppliesToComponent", "from": "dec-tenant-boundary", "to": "cmp-storage", "data": {}}
 {"edge": "DecisionAppliesToComponent", "from": "dec-tenant-boundary", "to": "cmp-auth", "data": {}}
 {"edge": "DecisionAppliesToComponent", "from": "dec-no-custom-wal", "to": "cmp-storage", "data": {}}
-{"edge": "DecisionAppliesToSpec", "from": "dec-crdt-choice", "to": "spc-crdt-model", "data": {}}
-{"edge": "DecisionEmergedFromWork", "from": "dec-billing-provider", "to": "tracker:meridian:issue:107", "data": {}}
 {"edge": "DecisionEmergedFromIncident", "from": "dec-presence-backpressure", "to": "inc-presence-leak", "data": {}}
-{"edge": "DecisionAuthoredBy", "from": "dec-crdt-v0", "to": "act-nadia", "data": {}}
-{"edge": "DecisionAuthoredBy", "from": "dec-crdt-choice", "to": "act-nadia", "data": {}}
-{"edge": "DecisionAuthoredBy", "from": "dec-tenant-boundary", "to": "act-priya", "data": {}}
-{"edge": "DecisionAuthoredBy", "from": "dec-no-custom-wal", "to": "act-ravi", "data": {}}
-{"edge": "DecisionAuthoredBy", "from": "dec-presence-backpressure", "to": "act-tomas", "data": {}}
-{"edge": "DecisionAuthoredBy", "from": "dec-billing-provider", "to": "act-priya", "data": {}}
+{"edge": "InvariantDescribedIn", "from": "inv-convergence", "to": "spc-crdt-model", "data": {}}
+{"edge": "InvariantDescribedIn", "from": "inv-tenant-isolation", "to": "spc-tenant-isolation", "data": {}}
+{"edge": "InvariantDescribedIn", "from": "inv-single-writer", "to": "spc-crdt-model", "data": {}}
 {"edge": "InvariantAboutComponent", "from": "inv-convergence", "to": "cmp-sync-core", "data": {}}
 {"edge": "InvariantAboutComponent", "from": "inv-tenant-isolation", "to": "cmp-auth", "data": {}}
 {"edge": "InvariantAboutComponent", "from": "inv-single-writer", "to": "cmp-sync-core", "data": {}}
 {"edge": "InvariantAboutComponent", "from": "inv-webhook-idempotent", "to": "cmp-webhooks", "data": {}}
-{"edge": "InvariantDescribedIn", "from": "inv-convergence", "to": "spc-crdt-model", "data": {}}
-{"edge": "InvariantDescribedIn", "from": "inv-tenant-isolation", "to": "spc-tenant-isolation", "data": {}}
-{"edge": "InvariantDescribedIn", "from": "inv-single-writer", "to": "spc-crdt-model", "data": {}}
-{"edge": "PrincipleDescribedIn", "from": "prn-respect-substrate", "to": "spc-crdt-model", "data": {}}
-{"edge": "GapUnderminesInvariant", "from": "gap-single-writer", "to": "inv-single-writer", "data": {}}
-{"edge": "GapDescribedIn", "from": "gap-single-writer", "to": "spc-crdt-model", "data": {}}
-{"edge": "WorkNarrowsGap", "from": "tracker:meridian:issue:101", "to": "gap-single-writer", "data": {}}
-{"edge": "WorkNarrowsGap", "from": "tracker:meridian:issue:106", "to": "gap-presence-scale", "data": {}}
 {"edge": "AssumptionCoversBlocker", "from": "asm-crdt-gc", "to": "blk-crdt-lib", "data": {}}
 {"edge": "AssumptionCoversBlocker", "from": "asm-storage-ordering", "to": "blk-storage-engine", "data": {}}
 {"edge": "AssumptionAboutComponent", "from": "asm-crdt-gc", "to": "cmp-sync-core", "data": {}}
@@ -207,29 +173,14 @@
 {"edge": "CapabilityImplementedBy", "from": "cap-crdt-merge", "to": "cmp-sync-core", "data": {}}
 {"edge": "CapabilityImplementedBy", "from": "cap-audit-log", "to": "cmp-storage", "data": {}}
 {"edge": "CapabilityTrackedBy", "from": "cap-offline-editing", "to": "tracker:meridian:project:1", "data": {}}
-{"edge": "CapabilityDescribedIn", "from": "cap-crdt-merge", "to": "spc-crdt-model", "data": {}}
 {"edge": "ReleaseInRepo", "from": "rel-v1-3-0", "to": "repo-meridian", "data": {}}
 {"edge": "ReleaseInRepo", "from": "rel-v1-4-0", "to": "repo-meridian", "data": {}}
 {"edge": "ReleaseInRepo", "from": "rel-v1-5-0", "to": "repo-meridian", "data": {}}
-{"edge": "ReleaseSupersedes", "from": "rel-v1-4-0", "to": "rel-v1-3-0", "data": {}}
-{"edge": "ReleaseSupersedes", "from": "rel-v1-5-0", "to": "rel-v1-4-0", "data": {}}
-{"edge": "PrAuthoredBy", "from": "pr-partition-guard", "to": "act-ravi", "data": {}}
-{"edge": "PrAuthoredBy", "from": "pr-tenant-check", "to": "act-ravi", "data": {}}
-{"edge": "PrAuthoredBy", "from": "pr-presence-optimize", "to": "act-mei", "data": {}}
-{"edge": "PrAuthoredBy", "from": "pr-presence-hotfix", "to": "act-tomas", "data": {}}
-{"edge": "PrAuthoredBy", "from": "pr-offline-queue", "to": "act-ravi", "data": {}}
-{"edge": "PrAuthoredBy", "from": "pr-billing-webhooks", "to": "act-ravi", "data": {}}
-{"edge": "PrAuthoredBy", "from": "pr-legacy-wal", "to": "act-ravi", "data": {}}
-{"edge": "PrReviewedBy", "from": "pr-partition-guard", "to": "act-nadia", "data": {}}
-{"edge": "PrReviewedBy", "from": "pr-tenant-check", "to": "act-nadia", "data": {}}
-{"edge": "PrReviewedBy", "from": "pr-presence-optimize", "to": "act-tomas", "data": {}}
-{"edge": "PrReviewedBy", "from": "pr-presence-hotfix", "to": "act-nadia", "data": {}}
-{"edge": "PrReviewedBy", "from": "pr-legacy-wal", "to": "act-nadia", "data": {}}
-{"edge": "WorkImplementedBy", "from": "tracker:meridian:issue:101", "to": "pr-partition-guard", "data": {}}
-{"edge": "WorkImplementedBy", "from": "tracker:meridian:issue:102", "to": "pr-tenant-check", "data": {}}
-{"edge": "WorkImplementedBy", "from": "tracker:meridian:issue:105", "to": "pr-presence-hotfix", "data": {}}
-{"edge": "WorkImplementedBy", "from": "tracker:meridian:issue:103", "to": "pr-offline-queue", "data": {}}
-{"edge": "WorkImplementedBy", "from": "tracker:meridian:issue:108", "to": "pr-billing-webhooks", "data": {}}
+{"edge": "WorkImplementedBy", "from": "tracker:meridian:issue:101", "to": "pr-partition-guard", "data": {"receipt": "reviews/pr-partition-guard/scope"}}
+{"edge": "WorkImplementedBy", "from": "tracker:meridian:issue:102", "to": "pr-tenant-check", "data": {"receipt": "reviews/pr-tenant-check/scope"}}
+{"edge": "WorkImplementedBy", "from": "tracker:meridian:issue:105", "to": "pr-presence-hotfix", "data": {"receipt": "reviews/pr-presence-hotfix/scope"}}
+{"edge": "WorkImplementedBy", "from": "tracker:meridian:issue:103", "to": "pr-offline-queue", "data": {"receipt": "reviews/pr-offline-queue/scope"}}
+{"edge": "WorkImplementedBy", "from": "tracker:meridian:issue:108", "to": "pr-billing-webhooks", "data": {"receipt": "reviews/pr-billing-webhooks/scope"}}
 {"edge": "PrTouchesComponent", "from": "pr-partition-guard", "to": "cmp-sync-core", "data": {}}
 {"edge": "PrTouchesComponent", "from": "pr-tenant-check", "to": "cmp-storage", "data": {}}
 {"edge": "PrTouchesComponent", "from": "pr-tenant-check", "to": "cmp-auth", "data": {}}
@@ -242,24 +193,16 @@
 {"edge": "PrBlocksPr", "from": "pr-partition-guard", "to": "pr-offline-queue", "data": {}}
 {"edge": "PrWaitsForBlocker", "from": "pr-offline-queue", "to": "blk-crdt-lib", "data": {}}
 {"edge": "PrWaitsForGate", "from": "pr-offline-queue", "to": "gate-ci-green", "data": {}}
-{"edge": "PrNarrowsGap", "from": "pr-partition-guard", "to": "gap-single-writer", "data": {}}
-{"edge": "PrWidensGap", "from": "pr-presence-optimize", "to": "gap-presence-scale", "data": {}}
-{"edge": "PrincipleExceptionForPr", "from": "prn-no-custom-wal", "to": "pr-legacy-wal", "data": {}}
 {"edge": "PrIncludesCommit", "from": "pr-partition-guard", "to": "commit-a1b2", "data": {}}
-{"edge": "CommitAuthoredBy", "from": "commit-a1b2", "to": "act-ravi", "data": {}}
 {"edge": "PrIncludesCommit", "from": "pr-tenant-check", "to": "commit-c3d4", "data": {}}
-{"edge": "CommitAuthoredBy", "from": "commit-c3d4", "to": "act-ravi", "data": {}}
 {"edge": "PrIncludesCommit", "from": "pr-presence-optimize", "to": "commit-e5f6", "data": {}}
-{"edge": "CommitAuthoredBy", "from": "commit-e5f6", "to": "act-mei", "data": {}}
 {"edge": "PrIncludesCommit", "from": "pr-presence-hotfix", "to": "commit-g7h8", "data": {}}
-{"edge": "CommitAuthoredBy", "from": "commit-g7h8", "to": "act-tomas", "data": {}}
 {"edge": "PrIncludesCommit", "from": "pr-offline-queue", "to": "commit-i9j0", "data": {}}
-{"edge": "CommitAuthoredBy", "from": "commit-i9j0", "to": "act-ravi", "data": {}}
-{"edge": "ReleaseIncludesPr", "from": "rel-v1-3-0", "to": "pr-legacy-wal", "data": {}}
-{"edge": "ReleaseIncludesPr", "from": "rel-v1-4-0", "to": "pr-tenant-check", "data": {}}
-{"edge": "ReleaseIncludesPr", "from": "rel-v1-4-0", "to": "pr-presence-optimize", "data": {}}
-{"edge": "ReleaseIncludesPr", "from": "rel-v1-5-0", "to": "pr-partition-guard", "data": {}}
-{"edge": "ReleaseIncludesPr", "from": "rel-v1-5-0", "to": "pr-presence-hotfix", "data": {}}
+{"edge": "ReleaseListsPr", "from": "rel-v1-3-0", "to": "pr-legacy-wal", "data": {"receipt": "releases/rel-v1-3-0/changes/pr-legacy-wal"}}
+{"edge": "ReleaseListsPr", "from": "rel-v1-4-0", "to": "pr-tenant-check", "data": {"receipt": "releases/rel-v1-4-0/changes/pr-tenant-check"}}
+{"edge": "ReleaseListsPr", "from": "rel-v1-4-0", "to": "pr-presence-optimize", "data": {"receipt": "releases/rel-v1-4-0/changes/pr-presence-optimize"}}
+{"edge": "ReleaseListsPr", "from": "rel-v1-5-0", "to": "pr-partition-guard", "data": {"receipt": "releases/rel-v1-5-0/changes/pr-partition-guard"}}
+{"edge": "ReleaseListsPr", "from": "rel-v1-5-0", "to": "pr-presence-hotfix", "data": {"receipt": "releases/rel-v1-5-0/changes/pr-presence-hotfix"}}
 {"edge": "DeploymentOfRelease", "from": "dep-v1-3-prod", "to": "rel-v1-3-0", "data": {}}
 {"edge": "DeploymentTriggeredBy", "from": "dep-v1-3-prod", "to": "act-tomas", "data": {}}
 {"edge": "DeploymentOfRelease", "from": "dep-v1-4-staging", "to": "rel-v1-4-0", "data": {}}
@@ -276,19 +219,6 @@
 {"edge": "IncidentCommandedBy", "from": "inc-presence-leak", "to": "act-tomas", "data": {}}
 {"edge": "LearningAnalyzesIncident", "from": "lrn-presence-postmortem", "to": "inc-presence-leak", "data": {}}
 {"edge": "LearningAboutComponent", "from": "lrn-presence-postmortem", "to": "cmp-presence", "data": {}}
-{"edge": "LearningReferencesDecision", "from": "lrn-presence-postmortem", "to": "dec-presence-backpressure", "data": {}}
-{"edge": "LearningAboutBlocker", "from": "lrn-crdt-gc-gotcha", "to": "blk-crdt-lib", "data": {}}
-{"edge": "LearningAboutAssumption", "from": "lrn-crdt-gc-gotcha", "to": "asm-crdt-gc", "data": {}}
-{"edge": "LearningFromWork", "from": "lrn-observability-retro", "to": "tracker:meridian:project:4", "data": {}}
-{"edge": "CommentOnPr", "from": "cmt-presence-regress-1", "to": "pr-presence-optimize", "data": {}}
-{"edge": "CommentPostedBy", "from": "cmt-presence-regress-1", "to": "act-tomas", "data": {}}
-{"edge": "CommentOnIncident", "from": "cmt-incident-1", "to": "inc-presence-leak", "data": {}}
-{"edge": "CommentPostedBy", "from": "cmt-incident-1", "to": "act-tomas", "data": {}}
-{"edge": "PrTagged", "from": "pr-partition-guard", "to": "lbl-crdt", "data": {}}
-{"edge": "ComponentTagged", "from": "cmp-sync-core", "to": "lbl-crdt", "data": {}}
-{"edge": "IncidentTagged", "from": "inc-presence-leak", "to": "lbl-perf", "data": {}}
-{"edge": "LearningTagged", "from": "lrn-presence-postmortem", "to": "lbl-perf", "data": {}}
-{"edge": "SpecTagged", "from": "spc-crdt-model", "to": "lbl-crdt", "data": {}}
 {"edge": "TeamPartOf", "from": "team-collaboration", "to": "team-engineering", "data": {}}
 {"edge": "TeamPartOf", "from": "team-editor", "to": "team-engineering", "data": {}}
 {"edge": "TeamPartOf", "from": "team-platform", "to": "team-engineering", "data": {}}
@@ -352,3 +282,15 @@
 {"edge": "DeploymentIncludesPr", "from": "dep-docs-v1-4-prod", "to": "pr-tenant-check", "data": {"receipt": "builds/dep-docs-v1-4-prod/manifest"}}
 {"edge": "DeploymentIncludesPr", "from": "dep-v1-5-preview", "to": "pr-presence-hotfix", "data": {"receipt": "builds/dep-v1-5-preview/manifest"}}
 {"edge": "DeploymentIncludesPr", "from": "dep-docs-v1-5-preview", "to": "pr-partition-guard", "data": {"receipt": "builds/dep-docs-v1-5-preview/manifest"}}
+{"edge": "TeamRole", "from": "act-ravi", "to": "team-collaboration", "data": {"role": "tech_lead", "receipt": "directory/collaboration/technical-leads"}}
+{"edge": "TeamRole", "from": "act-ravi", "to": "team-collaboration", "data": {"role": "manager", "receipt": "directory/collaboration/managers"}}
+{"edge": "TeamRole", "from": "act-tomas", "to": "team-platform", "data": {"role": "tech_lead", "receipt": "directory/platform/technical-leads"}}
+{"edge": "WorkMentionsPr", "from": "tracker:meridian:issue:103", "to": "pr-partition-guard", "data": {"receipt": "issues/103/notes/5"}}
+{"edge": "WorkMentionsPr", "from": "tracker:meridian:issue:103", "to": "pr-partition-guard", "data": {"receipt": "issues/103/notes/7"}}
+{"edge": "ReviewOfPr", "from": "review-presence-regression", "to": "pr-presence-optimize", "data": {}}
+{"edge": "ReviewAtCommit", "from": "review-presence-regression", "to": "commit-e5f6", "data": {}}
+{"edge": "ReviewBy", "from": "review-presence-regression", "to": "act-tomas", "data": {}}
+{"edge": "LearningAboutComponent", "from": "lrn-crdt-gc-gotcha", "to": "cmp-sync-core", "data": {}}
+{"edge": "LearningAboutComponent", "from": "lrn-observability-retro", "to": "cmp-sync-core", "data": {}}
+{"edge": "DecisionAppliesToComponent", "from": "dec-presence-backpressure", "to": "cmp-presence", "data": {}}
+{"edge": "DecisionAppliesToComponent", "from": "dec-billing-provider", "to": "cmp-billing", "data": {}}

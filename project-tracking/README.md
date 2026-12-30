@@ -16,7 +16,7 @@ otherwise manage in [Linear](https://linear.app/) or Jira. If you plan to
 keep your tracker and want to connect issues to running services, start
 with the [Engineering Context Graph](../engineering-context-graph/).
 You can use either cookbook independently. When you use both, pass
-[the permanent work ID](../docs/engineering-ontology.md#what-crosses-the-boundary)
+[permanent issue and project IDs](../docs/engineering-ontology.md#what-crosses-the-boundary)
 between them.
 
 > Agents should read [AGENTS.md](AGENTS.md) before proposing changes.
@@ -63,9 +63,10 @@ and change any unprotected branch. Only writers and admins can change
 The [schema](schema.pg) rejects two assignees, two teams or two cycles
 on one issue. The reviewer checks that the cycle belongs to the right
 team, the milestone belongs to the same project and every delegate has
-a human reviewer. Run the [review queries](queries/review.gq) on the
-proposed result before merging. A merge publishes the plan. Starting a
-coding job or sending an update needs separate authorization.
+a human reviewer. Two proposals can each be feasible and together make
+issues wait on one another. Check the [combined plan](AGENTS.md#review-the-combined-plan)
+before merging. A merge publishes the plan. Starting a coding job or
+sending an update needs separate authorization.
 
 ## Agents and workflows
 
@@ -74,7 +75,7 @@ coding job or sending an update needs separate authorization.
 | Capture | Triage feedback | Match a report to prior issues. Propose a duplicate or [file the request](AGENTS.md#file-a-request) with its team and source. | `issue_search`, `find_issue`, `triage`, `mark_duplicate` |
 | Capture | Define a project | Turn an approved objective into a project, lead and checkpoints. The product lead confirms scope and dates. | `create_project`, `link_initiative`, `create_milestone`, `scope_issue` |
 | Maintain | Plan a cycle | Compare the team backlog and current commitments with available capacity. The team chooses what fits and checks work carried over. | `team_backlog`, `cycle_plan`, `schedule_issue`, `cycle_conflicts` |
-| Maintain | Coordinate dependencies | Find the prerequisite, its assignee and the work waiting for it. Ask the owner before dropping a canceled prerequisite. | `project_blockers`, `assignee`, `blockers`, `remove_blocker` |
+| Maintain | Coordinate dependencies | Check the combined plan for loops across projects. Ask the owner before dropping a canceled prerequisite. | `project_blockers`, `planning_links`, `assignee`, `remove_blocker` |
 | Maintain | Review progress | Compare counts and open dependencies with the previous report. The lead approves a new assessment. | `project_scope`, `project_progress`, `project_updates`, `report_health` |
 | Act | Delegate an issue | Confirm the human assignee and acceptance criteria. With approval, send the brief to a coding tool and record its run link. | `issue_detail`, `assigned_work`, `delegate_issue`, `add_comment` |
 | Act | Review completed work | Check the submitted result and its evidence with the assignee. End the delegation and update the issue after acceptance. | `delegated_work`, `issue_comments`, `end_delegation`, `transition_issue` |
@@ -82,10 +83,11 @@ coding job or sending an update needs separate authorization.
 ### Handoff to engineering
 
 1. A lead selects a request and agrees on the criteria for accepting it.
-   The agent resolves the display key with `find_issue` and returns the
-   stable ID, assignee, dependencies and criteria.
-2. A coding agent uses that ID in the [engineering graph](../engineering-context-graph/#software-factory)
-   to find affected systems, design decisions and existing changes.
+   The agent resolves the display key with `find_issue`, checks
+   `issue_project` and returns the permanent issue and project IDs,
+   assignee, dependencies and criteria.
+2. A coding agent uses those IDs in the [engineering graph](../engineering-context-graph/#software-factory)
+   to find project specifications, affected systems and existing changes.
    Check the Git host for work already underway before starting a job.
 3. The assignee reviews the change at a specific revision. Record the
    outcome on the issue. The release lead checks the deployed artifact

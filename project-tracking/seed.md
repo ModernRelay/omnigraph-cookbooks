@@ -50,10 +50,20 @@ The issue, its discussion and any links to code must survive.
 {"edge":"IssueTeam","id":"team:tracker:meridian:issue:103","from":"tracker:meridian:issue:103","to":"team-editor","data":{}}
 ```
 
-Pass the returned slug to `work_implementations` in the independent
+Pass the returned slug and the project from `issue_project` to the
 [engineering sample](../engineering-context-graph/seed.md#software-factory).
-It still finds PR #301. The change of backlog gives Editor no ownership
-of the Documents service.
+The original issue ID still finds PR #301. The project ID
+`tracker:meridian:project:1` finds the approved offline editing RFC.
+The change of backlog gives Editor no ownership of the Documents service.
+
+## Review two plans together
+
+Starting from the original sample, have one proposal make issue 103
+wait for issue 107 and another make 107 wait for 103. Use the permanent
+IDs with `add_blocker`. Neither proposal contains a loop by itself.
+The [combined plan](AGENTS.md#review-the-combined-plan) contains one in
+both merge orders. `cycle_conflicts` stays empty because neither team
+changed its schedule. Leave the test plans unpublished.
 
 ## Verify completion
 

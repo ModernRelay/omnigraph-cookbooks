@@ -3,8 +3,8 @@
   "name": "Engineering Context Graph",
   "category": "Engineering",
   "blurb": "Connect teams and services to design decisions, code changes, deployments and incidents so engineers and agents can assess impact and verify rollouts.",
-  "about": "An engineering context graph maps the engineering organization and the software development lifecycle. Engineers and AI agents can find who owns a service, see which systems depend on it, trace a change from design to production and investigate incidents. The graph connects evidence across the service catalog, issue tracker, repositories and operational tools.",
-  "sample": "Meridian, a fictional collaborative editor with a shared release, different service deployments and a production incident",
+  "about": "An engineering context graph connects the people who run software with the decisions, code and deployments behind it. Engineers and coding agents can prepare a change, identify who needs to review it and verify which services received it. During an incident, responders can follow the same records from an affected service to a deployment and the findings of an earlier investigation.",
+  "sample": "Meridian, a fictional editor with a project RFC, an open change, a preview-only fix and a production incident",
   "questions": [
     {
       "q": "Which teams own the services and how do I reach them?",
@@ -76,6 +76,10 @@
     {
       "need": "need:history-kept-and-restorable",
       "shown_in": "Branching and merging"
+    },
+    {
+      "need": "need:duplicate-work-unseen",
+      "shown_in": "Software Factory"
     }
   ],
   "capabilities": [

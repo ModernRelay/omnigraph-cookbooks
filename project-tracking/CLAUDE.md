@@ -85,11 +85,23 @@ and any unresolved questions. Leave publication to the reviewer.
 | Resolve a dependency | Check `planning_links` across projects. Follow prerequisites back from the proposed blocker before using `add_blocker`. | The link would close a loop, point to itself, or rely on a canceled or duplicate prerequisite. Ask whether to replace or drop it. |
 | Report progress | Compare `project_progress`, `project_blockers` and `project_updates`. Record a new `report_health` with the actual author, time and reasoning. | A completion count conflicts with the owner’s assessment. Surface both to the lead. |
 
-Run `cycle_conflicts`, `milestone_conflicts`, `unowned_delegations`,
-`unresolved_duplicates` and `stale_duplicate_links`. Resolve every row
-before merge. These checks are review steps. The schema limits the number
-and types of assignees, teams, projects, cycles and milestones. It permits
-intermediate plans that still need reconciliation.
+## Review the combined plan
+
+1. Have a writer create a disposable candidate from the current baseline
+   and merge the proposals under review into that candidate. Keep `main`
+   unchanged. Resolve conflicts with the affected teams.
+2. Run `cycle_conflicts`, `milestone_conflicts`, `unowned_delegations`,
+   `unresolved_duplicates` and `stale_duplicate_links` on the candidate.
+   Resolve every row. The first query checks scheduling by team.
+3. Read **all** `planning_links` on the candidate. Treat each prerequisite
+   as preceding its issue. Repeatedly remove issues with no remaining
+   prerequisite. If any remain, trace a loop through the outstanding
+   links and return it to the owners. A single project can hide a loop
+   that crosses teams. An incomplete read leaves the plan unverified.
+4. Review the combined diff and preview the merge. Check the heads again
+   before publishing. If either side moved, rebuild and repeat. This is
+   a reviewer procedure. Omnigraph can merge two individually valid
+   plans that together create a dependency loop.
 
 To move an issue between projects, use `clear_milestone` and
 `remove_from_project` with the prior IDs. Confirm the new scope before
@@ -100,9 +112,11 @@ Review the complete change on one branch.
 ## Delegate and accept
 
 Confirm a person owns the issue and agrees on acceptance criteria. Pass
-the immutable ID and criteria to the worker. For software work, request
-[engineering evidence](../engineering-context-graph/AGENTS.md) under the
-same ID. Inspect prior attempts in the worker system before any dispatch.
+the immutable issue ID, the project ID from `issue_project` if present,
+the criteria, dependencies and the tracker revision to the worker.
+For software work, request [engineering evidence](../engineering-context-graph/AGENTS.md#prepare-an-implementation)
+with both IDs. A project spec can guide implementation without proving
+issue acceptance. Inspect prior attempts before any dispatch.
 Graph permissions grant no authority to launch jobs or contact people.
 
 Return the run link, revision and findings for the assignee to check.

@@ -17,8 +17,16 @@ query team_members($team: String)
     @description("People listed on this team. A roster alone does not establish on-call coverage.")
 {
     match { $t: Team { slug: $team } $p memberOfTeam $t }
-    return { $p.slug as member, $p.name }
+    return { $p.slug as member, $p.name, $p.actorKind }
     order { $p.name }
+}
+
+query team_roles($team: String)
+    @description("Current responsibilities reported by the directory. An actor can hold several roles on the same team.")
+{
+    match { $t: Team { slug: $team } $a $r:teamRole $t }
+    return { $a.slug as actor, $a.name, $r.role as role, $r.receipt }
+    order { $r.role, $a.slug }
 }
 
 query subteams($team: String)
@@ -50,11 +58,35 @@ query component_maintainers($component: String)
 }
 
 query service_code($service: String)
-    @description("Components and repositories contributing to a service. Use the code graph at a known revision for symbol references.")
+    @description("All components linked to the service, including those still missing a repository.")
 {
-    match { $s: Service { slug: $service } $s serviceUsesComponent $c $r repoHasComponent $c }
-    return { $c.slug as component, $c.name, $r.slug as repo, $r.githubRef }
-    order { $r.slug, $c.slug }
+    match { $s: Service { slug: $service } $s serviceUsesComponent $c }
+    return { $c.slug as component, $c.name, $c.summary, $c.criticality }
+    order { $c.slug }
+}
+
+query component_repos($component: String)
+    @description("Repository IDs and host paths for this code. Resolve a specific revision in the Git host.")
+{
+    match { $c: Component { slug: $component } $r repoHasComponent $c }
+    return { $r.slug as repo, $r.name, $r.host, $r.sourceRef }
+    order { $r.slug }
+}
+
+query component_consumers($component: String)
+    @description("Direct code dependencies on the selected component. Trace the next hop separately when an interface changes.")
+{
+    match { $c: Component { slug: $component } $other componentDependsOn $c }
+    return { $other.slug as consumer, $other.name, $other.criticality }
+    order { $other.slug }
+}
+
+query component_services($component: String)
+    @description("Services that use the component, including services still missing an owner.")
+{
+    match { $c: Component { slug: $component } $s serviceUsesComponent $c }
+    return { $s.slug as service, $s.name }
+    order { $s.slug }
 }
 
 query service_callers($service: String)
@@ -65,16 +97,16 @@ query service_callers($service: String)
         $e endpointOf $s
         $client callsEndpoint $e
     }
-    return { $e.operation as endpoint, $client.slug as caller, $client.name }
-    order { $e.operation, $client.slug }
+    return { $e.slug as endpointId, $e.operation as endpoint, $client.slug as caller, $client.name }
+    order { $e.operation, $e.slug, $client.slug }
 }
 
 query service_dependencies($service: String)
     @description("Endpoints called by this service and the services providing them, independent of team coverage.")
 {
     match { $s: Service { slug: $service } $s callsEndpoint $e $e endpointOf $other }
-    return { $e.operation as endpoint, $other.slug as service, $other.name }
-    order { $other.slug, $e.operation }
+    return { $e.slug as endpointId, $e.operation as endpoint, $other.slug as service, $other.name }
+    order { $other.slug, $e.operation, $e.slug }
 }
 
 query service_incidents($service: String)
@@ -128,16 +160,35 @@ query service_deployments($service: String, $env: String)
 }
 
 query flag_history($service: String, $env: String)
-    @description("Feature and flag observations by environment and audience. A successful deployment alone says nothing about enablement.")
+    @description("Flag settings by environment and audience, including flags with no capability link. Check flag_capabilities separately.")
 {
     match {
         $s: Service { slug: $service }
         $f $o:flagObservedOn $s
-        $f flagControls $cap
         $o.env = $env
     }
-    return { $f.slug as flag, $cap.name as feature, $o.audience, $o.enabled, $o.observedAt, $o.receipt }
-    order { $o.observedAt desc, $o.audience }
+    return { $f.slug as flag, $f.name as flagName, $o.audience, $o.enabled, $o.observedAt, $o.receipt }
+    order { $o.observedAt desc, $o.audience, $f.slug, $o.receipt }
+}
+
+query flag_capabilities($flag: String)
+    @description("Look up the features controlled by a flag. Several features may share a single setting.")
+{
+    match { $f: FeatureFlag { slug: $flag } $f flagControls $cap }
+    return { $cap.slug as capability, $cap.name as feature }
+    order { $cap.slug }
+}
+
+query record_team_role($actor: String, $team: String, $role: String, $receipt: String)
+    @description("Record one current office using the directory's stable role code and source reference.")
+{
+    insert TeamRole { from: $actor, to: $team, role: $role, receipt: $receipt }
+}
+
+query end_team_role($actor: String, $team: String, $role: String)
+    @description("Remove one confirmed responsibility without changing membership or the actor's other roles.")
+{
+    delete TeamRole where @src = $actor and @dst = $team and role = $role
 }
 
 query register_service($service: String, $name: String, $summary: String?)

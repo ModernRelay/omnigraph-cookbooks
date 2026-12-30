@@ -1,0 +1,154 @@
+query search_components($q: String)
+    @description("Look up code by name. Verify the repository before reusing a result.")
+{
+    match { $c: Component search($c.name, $q) }
+    return { $c.slug as component, $c.name, $c.summary }
+    order { bm25($c.name, $q) }
+    limit 10
+}
+
+query component_specs($component: String)
+    @description("Specifications that describe this code, with their version, approval state and locator.")
+{
+    match { $c: Component { slug: $component } $s specDescribes $c }
+    return { $s.slug as spec, $s.title, $s.status, $s.version, $s.url }
+}
+
+query component_invariants($component: String)
+    @description("Rules to check in the proposed revision, including the ones currently believed to hold.")
+{
+    match { $c: Component { slug: $component } $i invariantAboutComponent $c }
+    return { $i.slug as rule, $i.statement, $i.status, $i.guardRef }
+}
+
+query invariant_specs($rule: String)
+    @description("Which document defines the rule? Verify the version and approval with the document owner.")
+{
+    match { $i: Invariant { slug: $rule } $i invariantDescribedIn $s }
+    return { $s.slug as spec, $s.title, $s.version, $s.status, $s.url }
+}
+
+query component_assumptions($component: String)
+    @description("Behavior this code expects from its dependencies. Compare the assumption and guard with the version actually in use.")
+{
+    match { $c: Component { slug: $component } $a assumptionAboutComponent $c }
+    return { $a.slug as assumption, $a.statement, $a.status, $a.guardRef, $a.assumptionKind }
+}
+
+query component_lessons($component: String)
+    @description("Earlier findings that should inform another change to this component.")
+{
+    match { $c: Component { slug: $component } $l learningAboutComponent $c }
+    return { $l.slug as lesson, $l.title, $l.body, $l.createdAt }
+    order { $l.createdAt desc, $l.slug }
+}
+
+query decisions_for_component($component: String)
+    @description("Accepted decisions without an accepted replacement for this component.")
+{
+    match {
+        $c: Component { slug: $component }
+        $d: Decision { status: "accepted" }
+        $d decisionAppliesToComponent $c
+        not { $new decisionSupersedes $d $new.status = "accepted" $new decisionAppliesToComponent $c }
+    }
+    return { $d.slug, $d.title, $d.status, $d.decision, $d.consequences }
+}
+
+query assumptions_for_blocker($blocker: String)
+    @description("Assumptions and test references for an external dependency. Inspect the test results separately.")
+{
+    match {
+        $b: ExternalBlocker { slug: $blocker }
+        $a assumptionCoversBlocker $b
+    }
+    return { $a.slug, $a.statement, $a.status, $a.guardRef }
+}
+
+query capabilities_by_tier($tier: String)
+    @description("Find existing product behavior and its implementation before starting a new project. Choose owned or inherited.")
+{
+    match {
+        $cap: Capability { tier: $tier }
+        $cap capabilityImplementedBy $cmp
+    }
+    return { $cap.slug, $cap.name, $cap.status, $cmp.slug }
+}
+
+query capabilities_without_component()
+    @description("Capabilities that still need a link to the code that implements them.")
+{
+    match {
+        $cap: Capability
+        not { $cap capabilityImplementedBy $_ }
+    }
+    return { $cap.slug, $cap.name, $cap.status }
+}
+
+query components_without_spec()
+    @description("Components with no linked specification. Check the design repository before creating a new one.")
+{
+    match {
+        $c: Component
+        not { $_ specDescribes $c }
+    }
+    return { $c.slug, $c.name }
+}
+
+query search_specs($q: String)
+    @description("Find specifications by title. Confirm the result by ID.")
+{
+    match { $s: SpecFile search($s.title, $q) }
+    return { $s.slug, $s.title, $s.status }
+    order { bm25($s.title, $q) }
+    limit 10
+}
+
+query search_decisions($q: String)
+    @description("Find decisions by title. Confirm the result by ID.")
+{
+    match { $d: Decision search($d.title, $q) }
+    return { $d.slug, $d.title, $d.status }
+    order { bm25($d.title, $q) }
+    limit 10
+}
+
+query search_prs($q: String)
+    @description("Find pull requests by title. Confirm the result by ID.")
+{
+    match { $p: PR search($p.title, $q) }
+    return { $p.slug, $p.title, $p.status, $p.sourceRef }
+    order { bm25($p.title, $q) }
+    limit 10
+}
+
+query record_decision($slug: String, $title: String, $decision: String, $status: String, $component: String, $actor: String, $at: Date)
+    @description("Record a decision for a component. Use the same ID and facts for additional components.")
+{
+    insert Decision { slug: $slug, title: $title, decision: $decision, status: $status, createdAt: $at, createdBy: $actor }
+    insert DecisionAppliesToComponent { from: $slug, to: $component }
+}
+
+query supersede_decision($newDecision: String, $oldDecision: String)
+    @description("Link a replacement decision to the earlier one. Status and component links are unchanged.")
+{
+    insert DecisionSupersedes { from: $newDecision, to: $oldDecision }
+}
+
+query set_invariant_status($slug: String, $status: String, $actor: String, $at: Date)
+    @description("Flip an invariant between holds/violated.")
+{
+    update Invariant set { status: $status, updatedAt: $at, updatedBy: $actor } where slug = $slug
+}
+
+query mark_blocker_shipped($slug: String, $shippedInVersion: String, $actor: String, $at: Date)
+    @description("Record the upstream version that shipped a fix. Check adoption in the dependent system separately.")
+{
+    update ExternalBlocker set { status: "shipped", shippedInVersion: $shippedInVersion, updatedAt: $at, updatedBy: $actor } where slug = $slug
+}
+
+query update_capability_status($slug: String, $status: String, $actor: String, $at: Date)
+    @description("Move a capability through planned/shipped/deprecated.")
+{
+    update Capability set { status: $status, updatedAt: $at, updatedBy: $actor } where slug = $slug
+}
