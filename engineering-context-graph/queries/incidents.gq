@@ -1,0 +1,76 @@
+query incident_components($incident: String)
+    @description("Components the investigation identified as affected.")
+{
+    match {
+        $inc: Incident { slug: $incident }
+        $inc incidentAffectsComponent $c
+    }
+    return { $c.slug, $c.name, $c.criticality }
+}
+
+query incident_root_cause($incident: String)
+    @description("Only changes explicitly implicated at both PR and commit level.")
+{
+    match {
+        $inc: Incident { slug: $incident }
+        $inc incidentCausedByPr $pr
+        $pr prIncludesCommit $commit
+        $inc incidentCausedByCommit $commit
+    }
+    return { $pr.slug, $pr.title, $commit.slug, $commit.sha }
+}
+
+query incident_rollout($incident: String)
+    @description("The deployment explicitly identified as causal and its service. The on-call responder and incident commander can differ.")
+{
+    match {
+        $i: Incident { slug: $incident }
+        $i incidentCausedByDeployment $d
+        $d deploymentTargets $s
+        $d deploymentOfRelease $r
+    }
+    return { $d.slug as deployment, $s.slug as service, $r.versionTag, $d.env, $d.outcome, $d.startedAt }
+}
+
+query incident_decisions($incident: String)
+    @description("Decisions made in response to this incident, including proposals that still need review.")
+{
+    match { $i: Incident { slug: $incident } $d decisionEmergedFromIncident $i }
+    return { $d.slug as decision, $d.title, $d.status, $d.decision }
+}
+
+query learnings_for_incident($incident: String)
+    @description("Read the investigation findings and follow-up recommendations.")
+{
+    match {
+        $inc: Incident { slug: $incident }
+        $l learningAnalyzesIncident $inc
+    }
+    return { $l.slug, $l.title, $l.body, $l.learningKind }
+}
+
+query add_learning($slug: String, $title: String, $body: String, $incident: String, $component: String, $actor: String, $at: Date)
+    @description("Record an investigation finding for the next engineer working on this component.")
+{
+    insert Learning { slug: $slug, title: $title, body: $body, createdAt: $at, createdBy: $actor }
+    insert LearningAnalyzesIncident { from: $slug, to: $incident }
+    insert LearningAboutComponent { from: $slug, to: $component }
+}
+
+query incident_time_conflicts()
+    @description("Check imported incident times before merge. Mitigation and resolution can coincide.")
+{
+    match {
+        $i: Incident
+        $i.mitigatedAt < $i.startedAt or $i.resolvedAt < $i.startedAt or $i.resolvedAt < $i.mitigatedAt
+    }
+    return { $i.slug as incident, $i.startedAt, $i.mitigatedAt, $i.resolvedAt }
+}
+
+query resolve_incident($slug: String, $actor: String, $at: DateTime)
+    @description("Resolve an outstanding incident at or after onset and any recorded mitigation. Check the affected count.")
+{
+    update Incident set { status: "resolved", resolvedAt: $at, updatedAt: $at, updatedBy: $actor }
+    where slug = $slug and status != "resolved" and startedAt <= $at
+        and (mitigatedAt is null or mitigatedAt <= $at)
+}

@@ -1,0 +1,8 @@
+aliases:
+  bio-experiments: {target: local-reader, graph: bio, query: experiments}
+  bio-observations: {target: local-reader, graph: bio, query: observations}
+  bio-evidence: {target: local-reader, graph: bio, query: evidence}
+  bio-impact: {target: local-reader, graph: bio, query: affected_claims}
+  bio-reports: {target: local-reader, graph: bio, query: reported_claims}
+  bio-inventory: {target: local-reader, graph: bio, query: inventory}
+  bio-decisions: {target: local-reader, graph: bio, query: affected_decisions}

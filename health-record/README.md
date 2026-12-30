@@ -1,29 +1,26 @@
-# Personal health record: your results against your own targets
+# Personal health record
 
-A personal health record that holds your results, readings and vaccinations
-against your own targets, so you see what is off target, overdue or unfinished
-each time you ask. Each result, reading, medication and vaccine dose links to
-the document it came from and to the target or series it belongs to. Agents
-read your reports and tell you what is due, on branches you review before
-anything reaches the record.
+A personal health record helps you prepare for a visit, compare results
+over time and keep track of follow-ups. An agent can organize reports
+and device readings, flag results outside the targets you recorded and
+draft questions for your clinician. You can check each proposed entry
+against the source before accepting it.
 
-Most people's health data sits in lab PDFs, a patient portal, a wearable's app
-and a paper vaccination card. Nobody connects a result to the target it was
-meant to reach, or a dose to the series it belongs to. This cookbook sets
-Omnigraph up as the one place those links are held, on your own machine.
+A report, a wearable and a patient portal may use different names or units
+for the same measurement. Keep the original documents and values. The
+graph connects them to the relevant marker, target and dates so you can
+review the history together.
 
-- **One record.** You and your agents read the same current picture: every
-  result, with the document and the printed line it came from.
-- **What is due, not only what happened.** Targets, retests and vaccine doses
-  are in the record, so "overdue" and "off target" are answers, not a search.
-- **Review before the record.** An agent's reading of a report waits on a
-  branch until you have checked it against the file.
+- **Review a new report.** Compare the proposed values and units with the
+  lines in the original document. An agent can propose changes on a
+  branch. A writer approves them.
+- **Compare measurements.** See results before and after a recorded
+  change. Timing alone cannot tell you what caused a difference.
+- **Prepare for a visit.** Gather open follow-ups, incomplete vaccination
+  records and questions about conflicting evidence. You and your
+  clinician decide what to do next.
 
-It keeps and surfaces facts. It does not diagnose and does not replace a
-clinician.
-
-> If you are an agent: the commands, roles and workflows are in
-> [AGENTS.md](AGENTS.md). Read that file before running anything.
+> Agents should read [AGENTS.md](AGENTS.md) before proposing changes.
 
 ## The data model
 
@@ -119,30 +116,23 @@ tell you what needs you. You and your clinician make the decisions.
 | Maintain | Evidence linking | Links each new result to the hypotheses it supports or contradicts, and lists the ones now in doubt | `link_support`, `link_contradiction`, `contested_hypotheses`, `hypotheses_without_evidence` |
 | Maintain | Follow-up check | Finds changes with no result since they started and targets with no retest planned, and proposes the retest | `interventions_without_followup`, `targets_without_retest`, `recommend_retest` |
 | Maintain | Vaccination audit | Finds series left unfinished and doses that no document shows | `incomplete_series`, `undocumented_doses`, `doses_by_disease` |
-| Act | Overdue reminder | Tells you once when a retest or a dose is past its date | `overdue_not_notified`, `raise_notification`, `mark_sent` |
-| Act | Off-target notice | Tells you when a new result is outside your own target | `off_target`, `notification`, `raise_result_notification` |
+| Act | Overdue reminder | Drafts a reminder for an overdue retest or dose with no recorded notice | `overdue_not_notified`, `raise_notification`, `mark_sent` |
+| Act | Off-target notice | Flags a new result outside your own target for review | `off_target`, `notification`, `raise_result_notification` |
 | Act | Visit preparation | Before a visit, drafts your questions from what is off target, overdue and in doubt, and what you take | `upcoming_visits`, `off_target`, `overdue_recommendations`, `active_interventions` |
 | Act | Lot recall check | Given a recalled vaccine lot, lists the doses you had from it | `doses_by_lot` |
 
-Every workflow has the same parts:
+For a visit, give an agent the report and the date you want to review.
+Have it match the document, dates and units to the existing record.
+Check each proposed result against the report before merging. If a
+corrected result replaces an earlier one, verify both the current value
+and what the record showed at the previous visit.
 
-1. Something starts it: a document arriving, a device syncing, a date passing
-   or a visit coming up.
-2. The agent reads the state it needs through stored queries.
-3. It acts. It writes to the record on its own branch, or it tells you
-   outside the record: a message, an email, a draft.
-4. You decide. You review the branch and merge it, or act on what you were
-   told.
-
-- **Agents cannot reach the record alone.** The access policy lets an agent
-  write only on branches other than `main`, and it cannot merge.
-- **Outside actions are not held back by the record.** A message goes out
-  through the agent's own tools, and nothing here reviews it first. Keep those
-  workflows to telling and drafting. The cookbook includes no integrations
-  for them.
-- **A prompt is recorded.** Each one is a notification in the record, named
-  for what it is about, with whether it was sent and acknowledged. The same
-  prompt cannot be raised twice, and one you dismissed stays dismissed.
+- **Review.** The agent role can read the record and write to unprotected
+  branches. A writer or admin must merge the proposal.
+- **Reminders.** Reuse the same notification ID for the same reminder.
+  A pending notice does not prove delivery. Check the delivery tool
+  before retrying, get authorization to send and record a confirmed
+  send with `mark_sent`. The cookbook has no messaging integration.
 - **It does not diagnose.** An agent records what a document or you state. It
   may propose a hypothesis for your review; it does not set a condition or a
   verdict.
@@ -171,18 +161,15 @@ to the record through the stored mutations on a branch.
 
 ## Questions you can ask
 
-Nobody keeps a spreadsheet, a reminder list or a vaccination booklet up to
-date for these.
-
 | Question | Stored query |
 |---|---|
 | Which results are outside my own targets? | `off_target` |
-| Did this change move the marker it was meant to move? | `intervention_effect` |
+| How do the recorded measurements compare before and after a change? | `intervention_effect` |
 | Which vaccine series did I never finish? | `incomplete_series` |
 | What is overdue? | `overdue_recommendations` |
 | Which of my hypotheses does a result contradict? | `contested_hypotheses` |
 
-The cookbook has 47 stored reads and 52 stored writes. AGENTS.md lists them.
+See the [query files](queries/) for the complete set of reads and writes.
 
 ## Sample data
 
@@ -193,8 +180,9 @@ and 5 interventions. On a fresh load, the questions above return:
 
 - Two results are off target: LDL cholesterol at 2.1 mmol/L against a target
   of 1.8 or less, and vitamin D at 71 nmol/L against 75 to 125.
-- Rosuvastatin moved both markers it was meant to. ApoB was 1.15, 1.08 and
-  1.02 g/L before it and 0.72 after; LDL cholesterol went from 3.4 to 2.1.
+- In the fictional record, ApoB was 1.15, 1.08 and 1.02 g/L before the
+  recorded start of rosuvastatin and 0.72 g/L afterward. The last LDL
+  result before the start was 3.4 mmol/L and the next was 2.1 mmol/L.
 - Hepatitis B was never finished: two of three doses.
 - Three things are overdue: the third hepatitis B dose, a TSH retest and the
   2026 influenza dose.

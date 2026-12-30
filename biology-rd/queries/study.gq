@@ -1,0 +1,134 @@
+query register_unit($namespace: String, $source_id: String)
+    @description("Register a subject or other identified unit in the namespace that issued its local ID.") {
+    insert StudyUnit { namespace: $namespace, source_id: $source_id }
+}
+
+query study_units($namespace: String)
+    @description("Resolve local source IDs to unit keys, including units with no readings.") {
+    match { $u: StudyUnit { namespace: $namespace } }
+    return { $u.source_id as source_id, $u.@id as unit }
+    order { source_id asc }
+}
+
+query identify_unit($observation: String, $unit: String)
+    @description("Link a finding to the one unit it concerns. Use the key returned by study_units.") {
+    insert ObservedUnit { from: $observation, to: $unit }
+}
+
+query observed_units($experiment: String?)
+    @description("Map identified observations to their source units, once per reading regardless of group count. Omit experiment for all studies.") {
+    match {
+        $o: Observation
+        $o observedUnit $u
+        $o recordedIn $e
+        $e.slug = $experiment or $experiment is null
+    }
+    return { $o.slug as observation, $e.slug as experiment, $u.@id as unit,
+             $u.namespace as namespace, $u.source_id as source_id }
+    order { experiment asc, observation asc }
+}
+
+query unit_observations($unit: String)
+    @description("Follow one source unit across experiments, including ungrouped readings and corrections.") {
+    match {
+        $u: StudyUnit
+        $u.@id = $unit
+        $o observedUnit $u
+        $o recordedIn $e
+        $o fromArtifact $a
+    }
+    return { $o.slug as observation, $e.slug as experiment, $o.technical_repeat as technical_repeat,
+             $o.finding as finding, $a.uri as source, $o.locator as locator }
+    order { experiment asc, observation asc }
+}
+
+query record_group($slug: String, $experiment: String, $factor: String, $level: String,
+                   $role: String?, $unit_kind: String?)
+    @description("Declare one level of a grouping variable. Give a study role only when explicitly reported.") {
+    insert StudyGroup { slug: $slug }
+    insert GroupOf { from: $slug, to: $experiment, factor: $factor, level: $level,
+                     role: $role, unit_kind: $unit_kind }
+}
+
+query group_observation($observation: String, $group: String)
+    @description("Add one reported membership. A finding can belong to several groups.") {
+    insert GroupedIn { from: $observation, to: $group }
+}
+
+query study_groups($experiment: String)
+    @description("List the declared groups, including levels with no observations.") {
+    match { $e: Experiment { slug: $experiment } $g $r:groupOf $e }
+    return { $g.slug as group_id, $r.factor as factor, $r.level as level,
+             $r.role as role, $r.unit_kind as unit_kind }
+    order { factor asc, level asc }
+}
+
+query group_observations($group: String?)
+    @description("Read all members, including findings without a unit ID. Omit group for all memberships.") {
+    match {
+        $g: StudyGroup
+        $g.slug = $group or $group is null
+        $g $r:groupOf $e
+        $o groupedIn $g
+        $o fromArtifact $a
+    }
+    return { $o.slug as observation, $g.slug as group_id, $r.factor as factor, $r.level as level,
+             $o.technical_repeat as technical_repeat,
+             $o.finding as finding, $a.uri as source, $o.locator as locator }
+    order { observation asc, group_id asc }
+}
+
+query record_contrast_term($observation: String, $group: String, $side: String)
+    @description("Mark one group as focal or reference in a reported comparison result.") {
+    insert ContrastTerm { from: $observation, to: $group, side: $side }
+}
+
+query study_comparisons($experiment: String?)
+    @description("Inspect the groups on each side of a reported result and its source. Omit experiment for all studies.") {
+    match {
+        $e: Experiment
+        $e.slug = $experiment or $experiment is null
+        $o recordedIn $e
+        $o $c:contrastTerm $g
+        $g $r:groupOf $study
+        $o fromArtifact $a
+    }
+    return { $o.slug as observation, $c.side as side, $g.slug as group_id,
+             $r.factor as factor, $r.level as level, $o.finding as finding,
+             $a.uri as source, $o.locator as locator }
+    order { observation asc, side asc, group_id asc }
+}
+
+query invalid_groups()
+    @description("Find groups missing an experiment, grouping variable or level before merging.") {
+    match {
+        $g: StudyGroup
+        not { $g $r:groupOf $e $r.factor != "" $r.level != "" }
+    }
+    return { $g.slug as group_id }
+    order { group_id asc }
+}
+
+query incomplete_comparisons()
+    @description("Find comparison results with only one side recorded before merging.") {
+    match {
+        $o: Observation
+        $o $c:contrastTerm $g
+        not { $o $other:contrastTerm $h $other.side != $c.side }
+    }
+    return distinct { $o.slug as observation, $c.side as recorded_side }
+    order { observation asc }
+}
+
+query misplaced_observations()
+    @description("Find group memberships or comparison terms that cross experiment boundaries.") {
+    match {
+        $o: Observation
+        $o recordedIn $e
+        $o (groupedIn | contrastTerm) $g
+        $g groupOf $other
+        $e.slug != $other.slug
+    }
+    return { $o.slug as observation, $e.slug as experiment, $g.slug as group_id, $other.slug as group_experiment }
+    order { observation asc, group_id asc }
+}
