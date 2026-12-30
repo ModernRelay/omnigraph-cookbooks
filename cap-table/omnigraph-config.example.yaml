@@ -1,0 +1,10 @@
+# Optional reads of the accepted register. Use an explicit branch for proposals.
+aliases:
+  cap-table:        {target: local-reader, graph: equity, query: capitalization}
+  cap-holdings:     {target: local-reader, graph: equity, query: holdings}
+  cap-pool:         {target: local-reader, graph: equity, query: available_pool}
+  cap-journal:      {target: local-reader, graph: equity, query: journal}
+  cap-reconcile:    {target: local-reader, graph: equity, query: reconcile}
+  cap-convertibles: {target: local-reader, graph: equity, query: pending_conversions}
+  cap-debit-days:   {target: local-reader, graph: equity, query: debit_days}
+  cap-deficits:     {target: local-reader, graph: equity, query: deficits}

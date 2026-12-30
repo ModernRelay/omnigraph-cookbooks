@@ -1,0 +1,113 @@
+query debit_days($known: DateTime)
+    @description("Which closing dates need a balance check for the revisions known at this cutoff?") {
+    match {
+        $e: Entry
+        $e $p:postsTo $a
+        $p.delta < 0
+        $e.recorded <= $known
+        not { $later replaces $e $later.recorded <= $known }
+    }
+    return distinct { $e.effective as day }
+    order { day asc }
+}
+
+query reported_balances($source: String)
+    @description("Read the original statement rows, including accounts with no journal history.") {
+    match { $s: SourceRevision { slug: $source } $s $line:reportsBalance $a }
+    return { $a.slug as account, $line.asOf as asOf, $line.units as reported, $line.locator as locator }
+    order { asOf asc, account asc }
+}
+
+query reconcile($source: String, $known: DateTime)
+    @description("Compare each statement balance with the register on that line's effective date.")
+    @instruction("Compare row IDs with reported_balances too. A line without any eligible posting has no computed balance.") {
+    match {
+        $s: SourceRevision { slug: $source }
+        $s $line:reportsBalance $a
+        $e $p:postsTo $a
+        $e.effective <= $line.asOf
+        $e.recorded <= $known
+        not { $later replaces $e $later.recorded <= $known }
+    }
+    return { $a.slug as account, $line.asOf as asOf, $line.locator as locator,
+             $line.units as reported, sum($p.delta) as registered,
+             sum($p.delta) != max($line.units) as differs }
+    order { asOf asc, account asc }
+}
+
+query class_reports($source: String?)
+    @description("Inspect the class totals a source disclosed even when no holder records are available.") {
+    match {
+        $s: SourceRevision
+        $s $line:reportsClassTotals $c
+        $s.slug = $source or $source is null
+    }
+    return { $s.slug as source, $line.locator as locator, $c.slug as shareClass, $c.name as name,
+             $line.asOf as asOf, $line.authorized as authorized, $line.outstanding as outstanding }
+    order { asOf asc, shareClass asc, source asc }
+}
+
+query reconcile_classes($known: DateTime)
+    @description("Compare the journal with each reported share count and limit on its documented date.")
+    @instruction("Check class_reports for absent comparisons. Verify governing terms separately before any issuance.") {
+    match {
+        $s: SourceRevision
+        $s $limit:reportsClassTotals $c
+        $a: Account { kind: "stock" }
+        $a forClass $c
+        $e $p:postsTo $a
+        $e.effective <= $limit.asOf
+        $e.recorded <= $known
+        not { $later replaces $e $later.recorded <= $known }
+    }
+    return { $c.slug as shareClass, $limit.asOf as asOf, $limit.authorized as authorized,
+             $limit.outstanding as reported, sum($p.delta) as registered,
+             sum($p.delta) > max($limit.authorized) as exceeded,
+             sum($p.delta) != max($limit.outstanding) as differs,
+             $s.slug as source, $limit.locator as locator }
+    order { asOf asc, shareClass asc, source asc }
+}
+
+query grant_pools()
+    @description("Resolve the plan pool behind each option independently of its current balance.") {
+    match { $a: Account $a drawsFrom $pool $a registeredTo $h }
+    return { $a.slug as award, $h.slug as holder, $pool.slug as pool }
+    order { pool asc, award asc }
+}
+
+query pending_returns($asOf: Date, $known: DateTime)
+    @description("Which option cancellations still lack a separate return to the plan pool?")
+    @instruction("Check the plan and approval. Some cancellations never restore capacity.") {
+    match {
+        $e: Entry { kind: "cancel" }
+        $e $p:postsTo $a
+        $a drawsFrom $pool
+        $e.effective <= $asOf
+        $e.recorded <= $known
+        not { $later replaces $e $later.recorded <= $known }
+        not {
+            $r returnsFor $e
+            $r.effective <= $asOf
+            $r.recorded <= $known
+            not { $next replaces $r $next.recorded <= $known }
+        }
+    }
+    return { $e.slug as cancellation, $e.effective as effective, $pool.slug as pool, sum($p.delta) as change }
+    order { effective asc, cancellation asc }
+}
+
+query pool_returns()
+    @description("Compare each current pool credit with its cancellation and check the supporting record.") {
+    match {
+        $r: Entry
+        $r returnsFor $e
+        $r $credit:postsTo $pool
+        $r $ref:cites $s
+        $e $p:postsTo $a
+        not { $_ replaces $r }
+    }
+    return { $e.slug as cancellation, $e.effective as cancelledOn, sum($p.delta) as change,
+             $r.slug as entry, $r.effective as returnedOn, $pool.slug as pool, $credit.delta as returned,
+             $s.slug as source, $ref.locator as locator }
+    order { cancellation asc, entry asc, pool asc }
+}

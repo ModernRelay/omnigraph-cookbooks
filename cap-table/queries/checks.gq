@@ -1,0 +1,237 @@
+// Empty results are necessary for release. Use the combined proposal.
+// Only a debit can introduce a shortfall. Check each distinct debit day
+// once, independent of the number of awards drawn from the same pool.
+query deficits($asOf: Date, $known: DateTime)
+    @description("Find every account with a negative closing balance at both cutoffs.")
+    @instruction("Run on each day from debit_days at the same knowledge cutoff and graph commit.") {
+    match {
+        $a: Account
+        sum($p.delta) {
+            $e $p:postsTo $a
+            $e.effective <= $asOf
+            $e.recorded <= $known
+            not { $later replaces $e $later.recorded <= $known }
+        } < 0
+    }
+    return { $a.slug as account }
+    order { account asc }
+}
+
+query missing_holders()
+    @description("Find certificates, grants and warrants without a registered holder.") {
+    match { $a: Account $a.kind != "pool" not { $a registeredTo $_ } }
+    return { $a.slug as account }
+}
+
+query assigned_pools()
+    @description("A plan reserve must not be attributed to a stakeholder.") {
+    match { $a: Account { kind: "pool" } $a registeredTo $h }
+    return { $a.slug as pool, $h.slug as holder }
+}
+
+query unassigned_options()
+    @description("Identify option accounts missing a plan pool.") {
+    match { $a: Account { kind: "option" } not { $a drawsFrom $_ } }
+    return { $a.slug as award }
+}
+
+query empty_class_reports()
+    @description("A class observation needs at least one amount.") {
+    match { $s: SourceRevision $s $line:reportsClassTotals $c
+            $line.authorized is null and $line.outstanding is null }
+    return { $s.slug as source, $c.slug as shareClass, $line.locator as locator }
+}
+
+query invalid_pools()
+    @description("Only options draw from a plan. The award and pool must reference the same class.") {
+    match {
+        $a: Account
+        $a drawsFrom $pool
+        $a forClass $c
+        $pool forClass $d
+        $a.kind != "option" or $pool.kind != "pool" or $c.slug != $d.slug
+    }
+    return { $a.slug as account, $pool.slug as pool }
+}
+
+query incorrect_postings()
+    @description("Find zero changes and signs or account kinds incompatible with the transaction.") {
+    match {
+        $e: Entry
+        $e $p:postsTo $a
+        $p.delta = 0
+        or ($e.kind = "issue" and ($p.delta < 0 or $a.kind in ["option", "pool"]))
+        or ($e.kind = "reserve" and $a.kind != "pool")
+        or ($e.kind = "grant" and not (($a.kind = "pool" and $p.delta < 0) or ($a.kind = "option" and $p.delta > 0)))
+        or ($e.kind = "exercise" and not (($a.kind in ["option", "warrant"] and $p.delta < 0) or ($a.kind = "stock" and $p.delta > 0)))
+        or ($e.kind = "transfer" and $a.kind != "stock")
+        or ($e.kind = "repurchase" and $a.kind != "stock")
+        or ($e.kind = "cancel" and $a.kind in ["pool", "stock"])
+        or ($e.kind = "pool_return" and ($a.kind != "pool" or $p.delta < 0))
+        or ($e.kind = "convert" and ($a.kind != "stock" or $p.delta < 0))
+    }
+    return { $e.slug as entry, $a.slug as account, $p.delta as delta }
+}
+
+query ineffective_removals()
+    @description("After reissuing any remainder, a cancellation or repurchase must reduce outstanding units.") {
+    match {
+        $e: Entry
+        $e.kind in ["cancel", "repurchase"]
+        sum($p.delta) { $e $p:postsTo $_ } >= 0
+    }
+    return { $e.slug as entry }
+}
+
+query invalid_remainders()
+    @description("A replacement award must keep the same kind and pool after partial cancellation.") {
+    match {
+        $e: Entry { kind: "cancel" }
+        $e postsTo $a
+        $e postsTo $b
+        $a.kind = "option"
+        not { $a drawsFrom $pool $b drawsFrom $pool }
+    }
+    return distinct { $e.slug as entry }
+}
+
+query unbalanced_entries()
+    @description("A transfer, plan grant or one-for-one exercise must conserve units across all its legs.") {
+    match {
+        $e: Entry
+        $e.kind in ["transfer", "grant", "exercise"]
+        sum($p.delta) { $e $p:postsTo $_ } != 0
+    }
+    return { $e.slug as entry }
+}
+
+query mixed_classes()
+    @description("One event cannot move units between unrelated classes.") {
+    // Look for a second class without pairing the postings of a large split.
+    match {
+        $e: Entry
+        $c: ShareClass
+        exists { $e postsTo $a $a forClass $c }
+        exists { $e postsTo $b $b forClass $d $d.slug > $c.slug }
+    }
+    return distinct { $e.slug as entry }
+}
+
+query wrong_recipient()
+    @description("An exercise or reissued remainder must stay with the same holder.") {
+    match {
+        $e: Entry
+        $e.kind in ["exercise", "cancel", "repurchase"]
+        $e postsTo $a
+        $e postsTo $b
+        $a registeredTo $h
+        $b registeredTo $i
+        $h.slug < $i.slug
+    }
+    return distinct { $e.slug as entry }
+}
+
+query wrong_grant_pool()
+    @description("Find grants drawing on any pool other than the one named on the option.") {
+    match {
+        $e: Entry { kind: "grant" }
+        $e postsTo $a
+        $e postsTo $pool
+        $a.kind = "option"
+        $pool.kind = "pool"
+        not { $a drawsFrom $pool }
+    }
+    return { $e.slug as entry, $a.slug as award, $pool.slug as pool }
+}
+
+query invalid_corrections()
+    @description("A replacement must be recorded strictly later. This also detects cycles.") {
+    match { $new: Entry $new replaces $old $new.recorded <= $old.recorded }
+    return { $new.slug as entry, $old.slug as predecessor }
+}
+
+query missing_conversion()
+    @description("A conversion needs an explicit link to the underlying instrument.") {
+    match { $e: Entry { kind: "convert" } not { $e converts $_ } }
+    return { $e.slug as entry }
+}
+
+query invalid_conversions()
+    @description("Match each conversion to its investor and check the agreement existed at both cutoffs.") {
+    match {
+        $e: Entry
+        $e converts $i
+        $i investor $investor
+        $e postsTo $a
+        $a registeredTo $h
+        $e.kind != "convert" or $investor.slug != $h.slug or $e.effective < $i.signed or $e.recorded < $i.recorded
+    }
+    return { $e.slug as entry, $i.slug as instrument }
+}
+
+query repeated_conversions()
+    @description("This register supports one full conversion per instrument. Hold competing current entries.") {
+    match {
+        $i: Convertible
+        $a converts $i
+        $b converts $i
+        $a.slug < $b.slug
+        not { $_ replaces $a }
+        not { $_ replaces $b }
+    }
+    return { $i.slug as instrument, $a.slug as first, $b.slug as second }
+}
+
+query missing_cancellation()
+    @description("A pool return must identify the cancellation that released the options.") {
+    match { $r: Entry { kind: "pool_return" } not { $r returnsFor $_ } }
+    return { $r.slug as entry }
+}
+
+query invalid_returns()
+    @description("A credit must follow an active cancellation of options from that pool.") {
+    match {
+        $r: Entry
+        $r returnsFor $e
+        $r postsTo $pool
+        not { $_ replaces $r }
+        not {
+            $r.kind = "pool_return"
+            $e.kind = "cancel"
+            $r.effective >= $e.effective
+            $r.recorded >= $e.recorded
+            $e postsTo $a
+            $a drawsFrom $pool
+            not { $_ replaces $e }
+        }
+    }
+    return { $r.slug as entry, $e.slug as cancellation, $pool.slug as pool }
+}
+
+query repeated_returns()
+    @description("Hold two active pool credits against one cancellation.") {
+    match {
+        $e: Entry
+        $a returnsFor $e
+        $b returnsFor $e
+        $a.slug < $b.slug
+        not { $_ replaces $a }
+        not { $_ replaces $b }
+    }
+    return { $e.slug as cancellation, $a.slug as first, $b.slug as second }
+}
+
+query excess_returns()
+    @description("Hold a pool credit larger than the number of rights cancelled.") {
+    match {
+        $r: Entry
+        $r returnsFor $e
+        not { $_ replaces $r }
+        sum($p.delta) {
+            $u: Entry
+            $u $p:postsTo $a
+            $u.slug = $r.slug or $u.slug = $e.slug
+        } > 0
+    }
+    return { $r.slug as entry, $e.slug as cancellation }
+}

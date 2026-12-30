@@ -1,0 +1,104 @@
+query set_holder($holder: String, $name: String)
+    @description("Register a holder or correct the display name on an existing ID.")
+    @instruction("Confirm the issuer's registration ID first. A matching name is insufficient.") {
+    insert Holder { slug: $holder, name: $name }
+}
+
+query set_share_class($shareClass: String, $name: String)
+    @description("Name a class or series under its permanent issuer ID.") {
+    insert ShareClass { slug: $shareClass, name: $name }
+}
+
+query open_pool($pool: String, $shareClass: String)
+    @description("Open a plan pool for one class. Record the documented reserve separately.") {
+    insert Account { slug: $pool, kind: "pool" }
+    insert ForClass { from: $pool, to: $shareClass }
+}
+
+query open_position($account: String, $kind: String, $holder: String, $shareClass: String)
+    @description("Open a stock certificate or warrant account without recording an issuance.")
+    @instruction("Use stock or warrant. Use open_option for a grant under a plan.") {
+    insert Account { slug: $account, kind: $kind }
+    insert ForClass { from: $account, to: $shareClass }
+    insert RegisteredTo { from: $account, to: $holder }
+}
+
+query open_option($account: String, $holder: String, $shareClass: String, $pool: String)
+    @description("Identify a grant, its registered holder and its source pool before posting any units.") {
+    insert Account { slug: $account, kind: "option" }
+    insert ForClass { from: $account, to: $shareClass }
+    insert RegisteredTo { from: $account, to: $holder }
+    insert DrawsFrom { from: $account, to: $pool }
+}
+
+query record_change($entry: String, $kind: String, $effective: Date, $recorded: DateTime,
+                    $account: String, $delta: I64, $source: String, $locator: String)
+    @description("Post one signed change to a reserve, stock or award account with its evidence.")
+    @instruction("Use for reserve, issue, cancel or repurchase. Check direction, authority and historical balances.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: $kind, effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert PostsTo { from: $entry, to: $account, delta: $delta }
+}
+
+query record_exchange($entry: String, $kind: String, $effective: Date, $recorded: DateTime,
+                      $debitAccount: String, $debit: I64, $creditAccount: String, $credit: I64,
+                      $source: String, $locator: String)
+    @description("Record both sides of a transfer, grant or one-for-one exercise atomically.")
+    @instruction("Pass the debit as a negative number and credit as a positive number. Run unbalanced_entries before merge.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: $kind, effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert PostsTo { from: $entry, to: $debitAccount, delta: $debit }
+    insert PostsTo { from: $entry, to: $creditAccount, delta: $credit }
+}
+
+query record_pool_return($entry: String, $effective: Date, $recorded: DateTime, $pool: String,
+                         $units: I64, $cancellation: String, $source: String, $locator: String)
+    @description("Restore documented capacity on the actual return date, with a link to the cancellation.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: "pool_return", effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert PostsTo { from: $entry, to: $pool, delta: $units }
+    insert ReturnsFor { from: $entry, to: $cancellation }
+}
+
+query record_convertible($instrument: String, $kind: String, $holder: String, $principalCents: I64,
+                         $currency: String, $signed: Date, $recorded: DateTime, $source: String, $locator: String)
+    @description("Record a signed SAFE or note without attributing shares or assuming cash arrived.") {
+    insert SourceRevision { slug: $source }
+    insert Convertible { slug: $instrument, kind: $kind, principalCents: $principalCents,
+                         currency: $currency, signed: $signed, recorded: $recorded }
+    insert Investor { from: $instrument, to: $holder }
+    insert DocumentedBy { from: $instrument, to: $source, locator: $locator }
+}
+
+query record_conversion($entry: String, $instrument: String, $account: String, $shares: I64,
+                        $effective: Date, $recorded: DateTime, $source: String, $locator: String)
+    @description("Post the actual shares issued in a full conversion. Read the quantity from the closing records.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: "convert", effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert Converts { from: $entry, to: $instrument }
+    insert PostsTo { from: $entry, to: $account, delta: $shares }
+}
+
+query replace_entry($replacement: String, $original: String)
+    @description("Mark a new, complete entry as the correction of the previous one.")
+    @instruction("Use only on a draft with the replacement. Check its later recording time and review both cutoffs.") {
+    insert Replaces { from: $replacement, to: $original }
+}
+
+query record_balance($source: String, $locator: String, $account: String, $asOf: Date, $units: U64)
+    @description("Keep a provider's statement line separate from the journal it checks.") {
+    insert SourceRevision { slug: $source }
+    insert ReportsBalance { from: $source, to: $account, locator: $locator, asOf: $asOf, units: $units }
+}
+
+query record_class_totals($source: String, $locator: String, $shareClass: String, $asOf: Date,
+                          $outstanding: U64?, $authorized: U64?)
+    @description("Record outstanding stock, an authorization or both for a documented day. Leave absent amounts unknown.") {
+    insert SourceRevision { slug: $source }
+    insert ReportsClassTotals { from: $source, to: $shareClass, locator: $locator, asOf: $asOf,
+                                outstanding: $outstanding, authorized: $authorized }
+}

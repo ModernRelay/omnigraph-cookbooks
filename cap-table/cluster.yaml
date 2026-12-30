@@ -1,0 +1,22 @@
+# Cap table management
+version: 1
+
+metadata:
+  name: cap-table
+
+state:
+  backend: cluster
+  lock: true
+
+graphs:
+  equity:
+    schema: schema.pg
+    queries: queries/
+
+policies:
+  graph-access:
+    file: policies/graph.policy.yaml
+    applies_to: [equity]
+  cluster-access:
+    file: policies/server.policy.yaml
+    applies_to: [cluster]
