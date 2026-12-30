@@ -1,119 +1,119 @@
-# Agent operations guide
+# Working on agent operations
 
-Start from the workflow ID, the decision you are helping with and the
-source of the evidence. Use [local setup](../docs/local-setup.md) with
-folder `agent-ops` and graph `agents`. Inspect the current catalog with
-`omnigraph queries list --target local --graph agents` and check access
-on the branch you intend to use.
-
-## Choose the role
-
-- Investigate as a reader. With `local-agent`, propose judgments or
-  revisions on an unprotected branch. Leave publication to a reviewer.
-- Use `local-executor` only for a trusted recorder. The [graph
-  policy](policies/graph.policy.yaml) lets it change any data on any
-  branch, including instructions on `main`. It cannot merge or delete
-  branches. Check the commit actor separately from the agent ID in a run.
-- A reviewer with `local-writer` can activate or reject a revision and
-  merge the decision. An agent can also call the activation operation on
-  an unprotected branch. An activation in a proposal is a reason to stop
-  and check who made it.
-
-## Try a proposal on the sample
-
-The review of pull request 412 includes a request to rename a variable.
-Find the cited event and check whether the existing instructions already
-cover it. The following is a proposal for discussion on the
-[fictional sample](seed.md). In a real review, check for a recurring
-problem and prior rejected proposals before changing a prompt.
+Use graph `agents`. Start with the [local setup](../docs/local-setup.md)
+and the [policy](policies/graph.policy.yaml). Check the target, branch,
+caller and [stored operations](queries/) against the live catalog. Each
+graph represents one trust boundary. A reader can see drafts, too.
 
 ```sh
-omnigraph query revision_history --target local-reader --graph agents --branch main --params '{"workflow":"wf-review-pr"}'
-omnigraph query failure_spans --target local-reader --graph agents --branch main --params '{"workflow":"wf-review-pr"}'
-omnigraph branch create review/naming --from main --target local-agent --graph agents
-omnigraph mutate propose_revision --target local-agent --graph agents --branch review/naming --params '{"slug":"wf-review-pr-r3","workflow":"wf-review-pr","previous":"wf-review-pr-r2","agent":"agent-tuner","number":3,"instructions":"Review the diff for correctness and missing tests. Give every finding as path:line and the reason. Before posting, remove formatting and naming suggestions covered by the linter. Summarise the findings in one comment.","rationale":"The review of PR 412 still asked for a local variable rename.","now":"2026-11-24T07:10:00Z"}'
-omnigraph mutate cite_evaluation --target local-agent --graph agents --branch review/naming --params '{"revision":"wf-review-pr-r3","evaluation":"wf-review-pr@pr-412/crit-review-no-style-nits"}'
-omnigraph query revision_evidence --target local-reader --graph agents --branch review/naming --params '{"revision":"wf-review-pr-r3"}'
-omnigraph query revision_instructions --target local-reader --graph agents --branch review/naming --params '{"revision":"wf-review-pr-r3"}'
-omnigraph query active_revision --target local-reader --graph agents --branch main --params '{"workflow":"wf-review-pr"}'
+omnigraph access --target local-agent --graph agents --branch main
+omnigraph queries list --target local-reader --graph agents
+omnigraph query agents --target local-reader --graph agents --branch main
 ```
 
-A reader should find one cited judgment on the proposal, compare
-revisions 2 and 3 and still see revision 2 active on `main`. Give the
-reviewer the branch, revision and cited run IDs. Leave this example open.
+## Decide what needs attention
 
-## Record one attempt
+Start with the owner’s goal and the period under review. Use `versions`
+to resolve a configuration and `approved_versions` on `main` to see what
+the runtime should use. A known agent can have no approval yet. Stop if
+the selected build or its manifest cannot be verified.
 
-1. Let the scheduler decide what is due and reserve the work. For a new
-   start, require exactly one `active_revision` row with
-   `workflow_status` set to `active`. If none is returned, check the
-   workflow ID and `workflows_without_active_revision`. Read
-   `workflow_skills` and `workflow_criteria` at the same snapshot.
-2. Use the workflow and stable source attempt ID for the run slug.
-   Pin `start_run` with `--if-commit` and the graph commit from the
-   read. If the branch moved, read again. The write trusts the supplied
-   revision. For a historical import, use the one the source actually ran.
-3. Record an authorized outside action with `record_output` and its
-   receipt. Resolve timeouts at the destination before retrying. A run
-   record cannot prevent a duplicate comment, ticket or message.
-4. Use `finish_run` and verify the status. Keep an uncertain outcome
-   `unknown`. If an insert times out, check the ID and contents first.
-   The required unkeyed links reject a repeated insert under the same
-   slug. A separate execution gets a new attempt ID. `recent_runs`
-   returns at most 50 rows, so check older attempts against the source.
+- **Account for actual work.** Ask the runtime for a small batch of
+  finished attempts, including a retry. Map its stable task ID and
+  attempt ID separately. Match `production_runs` to the runtime and
+  compare `operating_cost` with the team’s bill for that batch. Use
+  inclusive UTC finish times. Count each attempt once, including its
+  delegated work. Missing prices leave the total incomplete.
+- **Check a reported problem.** Find the attempt before interpreting an
+  empty `run_trace`. Follow its trace reference to the authorized source.
+  An absent span may reflect sampling. Verify the result against the
+  saved state, user report or correction. Record the evidence, author,
+  verdict and time with `record_feedback`. Keep conflicting assessments
+  and escalate them to the owner. `awaiting_review` finds no assessment
+  at all. `feedback` also shows uncertain outcomes.
+- **Explain a pattern.** Read `failure_patterns` and `test_evidence`.
+  These cover only feedback someone has linked to tests. Inspect the
+  other failed reviews too. Distinguish a missing instruction from data
+  or a tool the agent never had. Explain why your change could prevent
+  a repeat and name a case it might break.
 
-## Bring in one session
+## Propose an improvement
 
-First choose a completed run you can check with its owner. Map the source
-account and session ID to a stable trace slug. Keep a subagent’s session
-on the same run and record its parent and the call that started it.
+Work on an unprotected branch as `act-agent`. Other contributors can
+write there too. Read the diff again after a handoff. Start from an
+agreed expectation, pin the grader and save a sanitized input. Link the
+supporting reviews. Include ordinary successful work in the plan.
 
-- **Reference only.** Use `attach_trace` when events must stay in the
-  source. Check the ID and URL with `run_traces`. A linked session can
-  have no `trace_usage` row. A finished run with no session appears in
-  `runs_without_trace`. Verify the run exists before interpreting an
-  empty lookup.
-- **Import events.** Redact sensitive content before loading. Use only
-  events you are authorized to retain. Follow [the sample](seed.jsonl)
-  for `TraceOfRun`, `TraceSpanOf`, `ToolResultFor`, `TraceSpawnedBy` and
-  `SpawnedBySpan`. Derive each event slug from the trace and stable
-  source position. Keep the original positions when omitting events.
-  Load the session and its events together, with parents first or in the
-  same batch. Do not also insert the session with `attach_trace`.
-- **Verify.** Check `run_trace_tree` and `trace_spans` against the source.
-  Confirm every result refers to an earlier call in the same session and
-  every child belongs to the same run as its parent. The stored event
-  read stops at 500. Consult the source for gaps. Count usage once per
-  response, on its first event. Leave unreported values absent.
+A new prompt, model, tool contract or routing change needs a fresh
+version. Include the complete prompt and immutable build reference.
+Use `add_version` and `target_test` before inspecting results. If a
+prompt alone could fix the issue, hold the build and model constant.
+Only use an authorized, isolated evaluation runner. Check its run
+history before starting a job. Record its receipt and observed behavior
+for every version and case, including inconclusive results.
 
-## Evaluate and decide
+For example, investigate the two false confirmations in the sample.
+Check the carrier responses before changing the prompt. Draft an
+alternative that still lets the agent handle editable orders. Give the
+next reviewer the new version ID, the relevant production reviews and
+the missing trials. Stop there if you have no evaluation runner.
 
-`runs_to_judge` finds completed successes and failures with a linked
-session and no judgments yet. It misses partially judged runs. Compare
-`workflow_criteria` with `run_evaluations` before calling a run complete.
-When evidence is inaccessible, report the gap. Check any output against
-its receipt. Two error events alone do not establish a retry.
+On the [fictional fixture](seed.md), act as the agent receiving the last
+evaluation result. Verify the handoff there before recording it. Use a
+fresh branch and stop before the mutation if the case already has a grade.
 
-Use `<run>/<criterion>` for a judgment. Agree on one verdict for that
-pair. Check that the criterion belongs to the workflow and each cited
-span belongs to the run. Record the verdict on a branch and use
-`cite_span` to link the evidence. A human judgment uses
-`record_human_evaluation`.
+```sh
+omnigraph branch create review/orders --from main --target local-agent --graph agents
+omnigraph query missing_trials --target local-reader --graph agents --branch review/orders --params '{"version":"orders:v3"}'
+omnigraph mutate record_trial --target local-agent --graph agents --branch review/orders --params '{"version":"orders:v3","case":"missing-id:2","grade":"pass","observed":"Asked for the order number before calling the tool.","receipt":"eval:orders:v3:missing-id:2"}'
+omnigraph query compare_versions --target local-reader --graph agents --branch review/orders --params '{"baseline":"orders:v1","candidate":"orders:v3"}'
+omnigraph query approved_versions --target local-executor --graph agents --branch main
+```
 
-Read `failures_to_answer` and `revision_history`. Use
-`<workflow>-r<number>` with the next free number. If proposals collide,
-reconcile them before publishing. A revision carries the complete
-instructions. A new goal or deliverable calls for a separate workflow.
+Return the branch and commit, the four paired results, any remaining
+gaps and the current approved version. The exercise supplies a simulated
+result. Never manufacture a receipt for real work.
 
-Before activation, verify that the proposal replaces the current revision
-of the same workflow. The two updates in `activate_revision` can match
-independently. Inspect the diff, check the resulting active ID and run
-`workflows_without_active_revision` and
-`workflows_with_several_active_revisions`. Both should be empty. If
-rejecting, use `reject_revision` with a reason and check that the old
-revision remains active. Preview the merge. After publication, verify
-the decision on `main` and check any runs recorded during review.
+## Keep independent writes compatible
 
-Compare matched inputs and the same criteria before attributing an
-improvement to the instructions. Check the model and skills in the
-source trace. The cookbook does not version skills or run experiments.
+- Namespace IDs by stable source and object ID. Match `record_run` to
+  the version in the runtime receipt. Never infer it from today’s
+  approval. A retried task keeps its task ID and gets a new run ID.
+  For `record_span` include the source, trace and span IDs. Keep secrets,
+  personal data and unredacted transcripts outside this graph.
+- Scope feedback to the assessment ID. A correction is a new assessment
+  with its own evidence and a reference to the earlier finding. Reuse
+  a test only if its expectation and grader still apply. Give a changed
+  rule a new test ID. Each input, setup or planned repetition gets a
+  separate case ID shared by all compared versions.
+- After a timeout, look up the original ID and compare the values and
+  links. An identical record means the write landed. Stop on disagreement.
+  `define_agent` can replace the goal and owner. A second insert for a
+  run, version, review or case through these operations violates the
+  single parent rule. A repeated case result or reused receipt is refused.
+  Inspect the original runner output if a grade is wrong. For a faulty
+  input, add the corrected case and propose `retire_case` with the reason.
+  Recheck both versions. Never retire a case just because a version fails.
+
+## Hand off a release
+
+1. Resolve both versions under the same agent. Read `test_plan` and
+   `missing_trials` on both sides. A missing version also returns no
+   missing trials. Hold on an empty plan, any gaps, inconclusive grades,
+   unverified receipts or an unexplained regression. Compare all pairs
+   and review the observed details in `trial_results`.
+2. Check `invalid_feedback_links`, `invalid_targets`, `invalid_trials` and
+   `invalid_approvals`. Each must be empty. Inspect the diff and merge
+   preview. If the accepted plan or either head changed, check the
+   combined state again before publishing. A clean merge can combine
+   a new test with a change that never ran it. Inspect every retirement.
+3. Only a writer or administrator can merge. Verify every proposed
+   approval with the owner. A reviewer may merge the evidence alone,
+   then use `approve_version` on the reviewed head with `--if-commit`.
+   Record the next sequence from `approval_history`, starting at one,
+   the reviewer, UTC decision time, reason and frozen evidence reference.
+   For rollback select the old version in a new decision.
+4. Save the commit. As `act-executor` read `approved_versions` on `main`.
+   Deployment requires separate authority. Check existing rollout receipts
+   before acting, then verify the build on subsequent production runs.
+   Reopen the investigation if the original failure returns.

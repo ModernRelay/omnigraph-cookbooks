@@ -1,110 +1,67 @@
-// Runs, their traces and what they did outside the record. A run's workflow
-// is its revision's workflow, so every read here reaches the workflow
-// through the revision the run used.
-
-query recent_runs($workflow: String) @description("Runs of one workflow, newest first, with the revision each ran and the agent that ran it.") {
-    match {
-        $w: Workflow { slug: $workflow }
-        $v: Revision
-        $v revisionOf $w
-        $r: Run
-        $r runUsedRevision $v
-        $a: Agent
-        $r runExecutedBy $a
-    }
-    return { $r.slug as run, $v.number as revision, $r.status as status, $a.slug as agent,
-             $r.started_at as started_at, $r.summary as summary }
-    order { started_at desc }
-    limit 50
-}
-
-query run_traces($run: String) @description("All sessions of a run, including references to sessions whose events stay in the source tool.") {
-    match {
-        $r: Run { slug: $run }
-        $t: Trace
-        $t traceOfRun $r
-    }
-    return { $t.slug as trace, $t.source as source, $t.session_id as session_id, $t.agent_type as agent_type,
-             $t.url as url }
-    order { trace asc }
-}
-
-query trace_usage($run: String) @description("Recorded spans, tokens and cost per session. Sessions without imported events have no usage row.") {
-    match {
-        $r: Run { slug: $run }
-        $t: Trace
-        $t traceOfRun $r
-        $s: TraceSpan
-        $s traceSpanOf $t
-    }
-    return { $t.slug as trace, count($s) as spans, sum($s.tokens_in) as tokens_in, sum($s.tokens_out) as tokens_out,
-             sum($s.cost_usd) as cost_usd }
-    order { trace asc }
-}
-
-query run_outputs($run: String) @description("What a run did outside the record.") {
-    match {
-        $r: Run { slug: $run }
-        $o: Output
-        $o outputOfRun $r
-    }
-    return { $o.slug as output, $o.kind as kind, $o.title as title, $o.url as url, $o.created_at as created_at }
-    order { created_at asc }
-}
-
-query failed_runs($since: DateTime) @description("Runs started since a time that failed or ended unknown, with the error and the agent, e.g. since 2026-11-16T00:00:00Z.") {
-    match {
-        $r: Run
-        $r.status = "failed" or $r.status = "unknown"
-        $r.started_at >= $since
-        $v: Revision
-        $r runUsedRevision $v
-        $w: Workflow
-        $v revisionOf $w
-        $a: Agent
-        $r runExecutedBy $a
-    }
-    return { $w.slug as workflow, $r.slug as run, $r.status as status, $r.error_type as error_type,
-             $a.slug as agent, $r.started_at as started_at, $r.summary as summary }
-    order { started_at desc }
-}
-
-query runs_without_trace() @description("Finished runs with no linked session. Check run_traces and trace_usage for sessions with no imported events.") {
-    match {
-        $r: Run
-        $r.status != "running"
-        not { $t traceOfRun $r }
-        $v: Revision
-        $r runUsedRevision $v
-        $w: Workflow
-        $v revisionOf $w
-    }
-    return { $w.slug as workflow, $r.slug as run, $r.status as status, $r.started_at as started_at }
-    order { started_at asc }
-}
-
-query workflow_scorecard() @description("Runs of every workflow by outcome.") {
-    match {
-        $w: Workflow
-        $v: Revision
-        $v revisionOf $w
-        $r: Run
-        $r runUsedRevision $v
-    }
-    return { $w.slug as workflow, $r.status as status, count($r) as runs }
-    order { workflow asc, status asc }
-}
-
-query agent_runs($agent: String) @description("What one agent has run, by workflow and outcome.") {
+query production_runs($agent: String, $since: DateTime)
+    @description("Check what actually ran, including retries, handoffs and the build each attempt used.") {
     match {
         $a: Agent { slug: $agent }
-        $r: Run
-        $r runExecutedBy $a
-        $v: Revision
-        $r runUsedRevision $v
-        $w: Workflow
-        $v revisionOf $w
+        $v versionOf $a
+        $r ranVersion $v
+        $r.at >= $since
     }
-    return { $w.slug as workflow, $r.status as status, count($r) as runs }
-    order { workflow asc, status asc }
+    return { $r.slug as run, $r.task as task, $r.at as finished, $v.slug as version,
+             $r.status as status, $r.result as result, $r.trace as trace,
+             $r.costMicros as costMicros, $r.elapsedMs as elapsedMs }
+    order { finished desc, run asc }
+}
+
+query operating_cost($since: DateTime)
+    @description("Count production attempts and distinct tasks by version. Show the coverage of cost and timing data.") {
+    match { $r: Run $r ranVersion $v $v versionOf $a $r.at >= $since }
+    return { $a.slug as agent, $v.slug as version, count($r) as attempts, count(distinct $r.task) as tasks,
+             count($r.costMicros) as priced, sum($r.costMicros) as knownMicros,
+             count($r.elapsedMs) as timed, avg($r.elapsedMs) as meanMs }
+    order { agent asc, version asc }
+}
+
+query run_trace($run: String)
+    @description("Inspect selected agent, model and tool operations in time order. Follow the trace ID for the full record.") {
+    match { $r: Run { slug: $run } $s inRun $r }
+    return { $s.slug as span, $s.at as at, $s.kind as kind, $s.name as name, $s.status as status,
+             $s.detail as detail, $r.trace as trace }
+    order { at asc, span asc }
+}
+
+query feedback($agent: String, $since: DateTime)
+    @description("Check reviews of production attempts since a given time. Distinguish runtime success from the user's outcome.") {
+    match {
+        $a: Agent { slug: $agent }
+        $v versionOf $a
+        $r ranVersion $v
+        $r.at >= $since
+        $f reviews $r
+    }
+    return { $r.slug as run, $r.task as task, $v.slug as version, $r.status as status, $r.result as result,
+             $f.slug as feedback, $f.by as reviewer, $f.at as reviewedAt, $f.verdict as verdict,
+             $f.finding as finding, $f.evidence as evidence }
+    order { reviewedAt desc, feedback asc }
+}
+
+query awaiting_review()
+    @description("Find attempts where nobody has checked the outcome yet, including apparent successes.") {
+    match { $r: Run $r ranVersion $v $v versionOf $a not { $_ reviews $r } }
+    return { $a.slug as agent, $r.slug as run, $v.slug as version, $r.status as status, $r.result as result }
+    order { agent asc, run asc }
+}
+
+query failure_patterns()
+    @description("Group failed production reviews by behavior and version. Count each task once even after retries or multiple reviews.") {
+    match {
+        $f: Feedback { verdict: "fail" }
+        $f illustrates $t
+        $f reviews $r
+        $r ranVersion $v
+        $v versionOf $a
+        $t testsAgent $a
+    }
+    return { $a.slug as agent, $v.slug as version, $t.slug as test,
+             count(distinct $r.task) as tasks, count(distinct $r) as attempts, $t.expected as expected }
+    order { tasks desc, agent asc, version asc, test asc }
 }

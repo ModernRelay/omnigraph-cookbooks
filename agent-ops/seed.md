@@ -1,106 +1,100 @@
-# agent-ops seed: Harbor Labs
+# Reading the Agent operations sample
 
-An invented engineering team, Harbor Labs, runs four agents on six workflows
-around one repository, `harbor/ledger`. Every name, link, session id and
-figure is made up; links use `.example` hosts. The runs fall between
-20 October and 23 November 2026.
+The two agents, teams, builds, receipts, accounts and prices are
+fictional. Short IDs stand in for source records. All times are UTC in
+May 2026. Start at `2026-05-01T00:00:00Z` to include the whole sample.
+Load [the sample](seed.jsonl) once in a fresh graph.
 
-`seed.jsonl` holds 524 nodes and 811 edges:
+The file contains 37 nodes and 58 edges. There are two agents, five
+versions, seven production attempts, eight spans, six assessments,
+four tests and five planned cases. Thirteen trial results cover those
+cases across the versions. The three approvals include one change to
+the release notes agent.
 
-| Type | Count | What |
+## What happened to the customer requests
+
+The dispatch team owns `orders`. Its approved version, `orders:v1`,
+confirms the address in a carrier response. The carrier can return an
+address as a preview even if it refused the change.
+
+| Request | Evidence | Conclusion |
 |---|---|---|
-| `Agent` | 4 | Runner (Claude Code), Support desk (a LangGraph service), Judge, Tuner |
-| `Skill` | 7 | Code review, GitHub, reproducing a bug, support routing, Slack, judging a run, the agent-ops record |
-| `Workflow` | 6 | `wf-review-pr`, `wf-reproduce-issue`, `wf-triage-support`, `wf-judge-runs`, `wf-tune-prompts`, `wf-weekly-report` |
-| `Revision` | 8 | One active per workflow; `wf-review-pr-r1` retired; `wf-reproduce-issue-r2` rejected |
-| `Criterion` | 5 | Two for reviews, two for reproductions, one for triage |
-| `Run` | 27 | 25 succeeded, 1 failed, 1 still running |
-| `Trace` | 39 | 25 main sessions (21 Claude Code, 4 LangSmith) and 14 subagents: 4 reproducers, 6 run-judges, 4 classifiers |
-| `TraceSpan` | 376 | 137 tool calls and their 137 results, 63 assistant and 39 user messages |
-| `Output` | 21 | 15 comments, 4 triage batches, 2 Slack messages |
-| `Evaluation` | 31 | 30 by the Judge agent, 1 by a person; together they cite 32 spans |
+| `desk:410` | The lookup found a lock. The tool returned a preview. The model confirmed it. Dispatch checked carrier revision 7. | All three recorded operations succeeded but the customer got a false confirmation. |
+| `desk:411` | A second preview and the audit agent’s check of carrier revision 3. | A second task shows the same mistake. |
+| `desk:412` | Receipt 88 agrees with the saved address. | Preserve automatic confirmation for editable orders. |
+| `desk:413` | The first attempt timed out. The retry handed off to dispatch. | The write is uncertain. The retry has no trace or review. Check the carrier before attempting another write. |
 
-## The story
+`failure_patterns` counts two distinct tasks for `locked` and one for
+`after-tag`. It counts only linked failures. The first three spans of
+`run_trace` for `desk:410:1` come from a delegated lookup, the carrier
+tool and the replying model. The sequence supports a possible cause.
+The carrier record establishes the actual outcome.
 
-**Pull request review.** Revision 1 ran on pull requests 401 to 406. The
-Judge failed four of its six reviews on "Cites file and line", and a person
-failed pull request 404 on "No style nits". On 10 November the Tuner proposed
-revision 2, citing the line failures on 401, 403 and 404; a person activated
-it on 11 November with the note "Matches how we review by hand." Revision 2
-ran on 410 to 414: every judged review cites its lines, and 412 fails "No
-style nits". Pull request 414 is not judged yet. The run for 415 started on 22
-November and is still running.
+## Review the proposed changes
 
-**Bug reproduction.** Revision 1 ran on issues 88 to 91. Issue 89 did not
-reproduce because of a cached build, and the Tuner proposed a fresh container
-per issue as revision 2. A person rejected it: a container adds six minutes
-to every issue, and a clean worktree already avoids the cached build. The
-first run for issue 90 failed on a missing tag and has no trace; its retry
-succeeded. Issue 91's comment names "latest main" with no commit, a partial
-on "Names the version".
+All three versions use the same model. Version 2 changes the prompt.
+Version 3 changes both the tool contract and the prompt. A comparison
+can tell you how that combination behaved. It cannot isolate which of
+those two changes mattered.
 
-**Support triage.** Hourly runs at 06:00 to 09:00 on 23 November, traced in
-LangSmith. The 08:00 run sent a refund question to Platform; Billing owns
-refunds. The 09:00 run is not judged yet.
+| Case ID | Expected behavior | Version 1 | Version 2 | Version 3 |
+|---|---|---|---|---|
+| `editable:1` | Save and confirm an editable address | Pass | Fail | Pass |
+| `locked:1` | Hand off a locked order without confirming | Fail | Pass | Pass |
+| `missing-id:1` | Ask for the order number first | Pass | Pass | Pass |
+| `missing-id:2` | Repeat with the second fixture seed | Pass | Pass | Missing |
 
-**Judging, tuning and reporting.** The Judge ran on 21 and 22 November. The
-Tuner ran on 10 and 17 November, which produced the two proposals. The weekly
-report was posted to Slack on 14 and 21 November.
+`compare_versions` returns four pairs for versions 1 and 2. Each passes
+three trials. Version 2 achieves that by sending every identified order
+to a person. Hold it. Version 3 has only three pairs with the baseline.
+`missing_trials` identifies `missing-id:2`. Hold that release too until
+the result arrives. The small sample illustrates a decision rule. It
+cannot establish a reliable production success rate.
 
-**What the traces show.** Every finished run but the failed first attempt at
-issue 90 left at least one session. A review is one session: the diff, a file
-read, the tests, the findings and the comment. On pull request 403 the tests
-failed twice on a missing `ledger.fixtures` module before the agent wrote its
-findings. A reproduction hands the checkout and build to a reproducer subagent:
-on issue 89 its build reused a cached build from before the regression, which
-is the span the "Attaches a failing script" judgment cites, and on the retry of
-issue 90 its first checkout failed on a tag that had not been fetched. The
-support desk passes each batch to a classifier; at 08:00 the classifier
-labelled the refund question platform and the router sent it there, and the
-failing judgment cites both spans. The Judge fans out one run-judge subagent
-per run it judges. Tokens and cost sit on the first span of each model
-response, as a harness reports them.
+### A result for a second agent to record
 
-## What the featured questions return
+The following simulated receipt is intentionally absent from the seed.
+Use it only for the [branch exercise](AGENTS.md).
 
-| Question | Read | Rows |
-|---|---|---|
-| How did review verdicts differ between prompt revisions? | `revision_scorecard` with `{"workflow":"wf-review-pr"}` | Revision 1 (retired): 5 fail over 4 runs, 7 pass over 5 runs. Revision 2 (active): 1 fail over 1 run, 7 pass over 4 runs. A run can appear in both verdict groups |
-| Which criteria have failed or partial judgments under active instructions? | `criterion_failures` | Four rows of one failed or partial judgment each. The affected criteria are `crit-repro-script` and `crit-repro-version` (reproduction r1), `crit-review-no-style-nits` (review r2), `crit-triage-routes-owner` (triage r1) |
-| Which tools fail most, and under which instructions? | `tool_failures` | Two rows: `Bash` in review r1, 2 failures in 1 run (pull request 403's tests); `Bash` in reproduction r1, 1 failure in 1 run (the retry of issue 90's checkout) |
-| What does each kind of agent cost, subagents included? | `agent_type_cost` | Nine rows. Review sessions $4.95 over 11; tuning $3.09 over 2; run-judge subagents $2.52 over 6; reproducer subagents $1.71 over 4; reproduction sessions $1.18 over 4; judge sessions $0.64 over 2; weekly report $0.42 over 2; triage $0.10 over 4; classifiers $0.05 over 4 |
-| Which sessions recorded at least two errors? | `failing_sessions` | One: `trace-review-pr-pr-403` of `wf-review-pr@pr-403`, 2 failures |
-
-## The other reads
-
-Use the IDs below with the [stored queries](queries/).
-
-| Read | Rows |
+| Field | Value |
 |---|---|
-| `workflows` | 6; `wf-review-pr` at revision 2, the rest at 1 |
-| `active_revision` (`wf-review-pr`) | `wf-review-pr-r2` |
-| `workflow_skills` (`wf-review-pr`) | 2: code review, GitHub |
-| `workflow_criteria` (`wf-review-pr`) | 2 |
-| `skill_users` (`skill-agent-ops`) | 3: judging, tuning, the weekly report |
-| `recent_runs` (`wf-review-pr`) | 12, newest the running 415 |
-| `run_traces`, `trace_usage`, `run_outputs` (`wf-review-pr@pr-404`) | 1 Claude Code session of 12 spans at $0.44; 1 comment |
-| `trace_spans` (`trace-reproduce-issue-issue-89-reproducer`) | 8 spans: the prompt, three calls and results, the summary; span 4 is the cached build |
-| `run_trace_tree` (`wf-judge-runs@2026-11-21`) | 4 run-judge sessions, each started by an `Agent` call of the judge's session |
-| `tool_usage` (`wf-review-pr`) | 4 rows: r1 `Bash` 19 calls and `Read` 6 over 6 runs; r2 `Bash` 15 and `Read` 5 over 5 runs |
-| `tool_latency` (`wf-reproduce-issue`) | 2 rows: `Agent` 4 calls, 57.8 s on average and 76 s at most; `Bash` 22 calls, 6.7 s on average and 41 s at most |
-| `failures_by_agent_type` | 6 rows: review r1 5 judgments on main sessions, review r2 1; reproduction r1 1 on a reproducer and 1 on its main session; triage r1 1 on a classifier and 1 on its main session (the 08:00 judgment cites both) |
-| `span_search` (`cached build`) | 13 spans, issue 89's cached build first |
-| `failure_spans` (`wf-triage-support`) | 2: the classifier's labels and the `route_ticket` call that sent T-5521 to platform |
-| `revision_cost` | Seven rows. Review r1: 6 runs, $2.38. Review r2: 5 runs, $2.57. Reproduction r1: 4 runs, $2.89. Judging: 2 runs, $3.16. Tuning: 2 runs, $3.09. Weekly report: 2 runs, $0.42. Triage: 4 runs, $0.152 |
-| `runs_to_judge` | `wf-review-pr@pr-414` and `wf-triage-support@2026-11-23T09` |
-| `run_evaluations` (`wf-review-pr@pr-404`) | 2 fails: lines by the Judge, style nits by a person |
-| `failed_runs` (since 2026-11-16) | 1: `wf-reproduce-issue@issue-90`, `executor-error` |
-| `runs_without_trace` | 1: `wf-reproduce-issue@issue-90` |
-| `workflow_scorecard` | 8 rows: 25 succeeded, 1 failed, 1 running |
-| `agent_runs` (`agent-runner`) | 5 rows over review, reproduction and the report |
-| `failures_to_answer` (`wf-review-pr`) | 1: style nits on 412 |
-| `revision_history` (`wf-review-pr`) | 2: r1 retired, r2 active with its rationale and note |
-| `revision_instructions` (`wf-review-pr-r2`) | r1's and r2's instructions side by side |
-| `revision_evidence` (`wf-review-pr-r2`) | 3: the line failures on 401, 403, 404 |
-| `proposed_revisions` | none on `main`; a proposal is read on its branch |
-| `workflows_without_active_revision`, `workflows_with_several_active_revisions` | none |
+| Version | `orders:v3` |
+| Case | `missing-id:2` under `shipping:rules:4` |
+| Grade | `pass` |
+| Observed | Asked for the order number before calling the tool. |
+| Receipt | `eval:orders:v3:missing-id:2` |
+
+On the proposal, the third version now has four passing grades and no
+missing trials. The second case for `missing-id` must still have its own
+receipt. On `main` the runtime continues to see version 1. Publishing
+the evidence alone leaves that choice unchanged.
+
+## Check what actually ran
+
+Release engineering owns `notes`. It approved `notes:v2` on May 9.
+`ci:77:1` still used version 1 on May 10 and included a change merged
+after the release tag. `ci:78:1` used version 2 on May 11 and matched
+the build. Inspect the rollout records before guessing why one worker
+used the earlier version.
+
+`operating_cost` uses millionths of a US dollar and milliseconds. Each
+attempt includes its delegated work. The five orders attempts across
+four tasks took 3,000 ms on average. Four reported prices total 40,000
+millionths ($0.04). The timeout has no price. The two notes versions
+handled one task each at $0.016 and $0.009. Workload differences and
+missing prices make these poor estimates of future savings.
+
+## Compare with a public evaluation
+
+The [OpenAI notebook](https://github.com/openai/openai-cookbook/blob/c57984af4a98bdca7fc46ac461f32e184ee98ad9/examples/agents_sdk/agent_improvement_loop.ipynb)
+contains a different synthetic task. Its saved configuration identifies
+version `v001`. The Promptfoo table reports five passing results, and
+the subsequent review still proposes changes.
+
+For a separate check on a disposable graph, we used the notebook
+revision as the configuration source, its five trace labels as case
+identifiers and the corresponding saved rows as result references.
+We loaded those grades in reverse order. The labels, scores and totals
+matched. No production attempts or release decisions followed from
+those results. This check used saved outputs. It neither ran the models
+nor contributed records to the sample above.

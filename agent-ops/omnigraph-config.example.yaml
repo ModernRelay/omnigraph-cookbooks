@@ -1,52 +1,14 @@
-# Read aliases for the agent-ops cookbook (graph `agents`).
-# Merge the `aliases:` entries below into $OMNIGRAPH_HOME/config.yaml, the operator
-# config from ../docs/local-setup.md, whose `local-reader` target they use.
-# Run one with `omnigraph alias <name>`; pass a query's parameters by name with
-# `--params '{"workflow":"..."}'`. Aliases only read; run stored mutations with
-# `omnigraph mutate <name> --target local-executor --graph agents --params '{...}'`
-# for runs, or as a judging or tuning agent with `--target local-agent --branch <your branch>`.
-# An alias reads main. proposed_revisions is empty there; read it on the proposal's branch with
-# `omnigraph query proposed_revisions --target local-reader --graph agents --branch <branch>`.
+# Optional shortcuts for the reader in ../docs/local-setup.md.
+# Merge these aliases into the operator configuration to inspect main.
+# For proposal review, use a stored query with an explicit branch instead.
 aliases:
-
-  # ── Workflows ───────────────────────────────────────────────────
-  workflows:         {target: local-reader, graph: agents, query: workflows}
-  instructions:      {target: local-reader, graph: agents, query: active_revision}      # --params '{"workflow":"wf-review-pr"}'
-  skills:            {target: local-reader, graph: agents, query: workflow_skills}      # --params '{"workflow":"wf-review-pr"}'
-  criteria:          {target: local-reader, graph: agents, query: workflow_criteria}    # --params '{"workflow":"wf-review-pr"}'
-  skill-users:       {target: local-reader, graph: agents, query: skill_users}          # --params '{"skill":"skill-github"}'
-
-  # ── Runs ────────────────────────────────────────────────────────
-  runs:              {target: local-reader, graph: agents, query: recent_runs}          # --params '{"workflow":"wf-review-pr"}'
-  traces:            {target: local-reader, graph: agents, query: run_traces}           # --params '{"run":"wf-review-pr@pr-404"}'
-  trace-usage:       {target: local-reader, graph: agents, query: trace_usage}          # --params '{"run":"wf-review-pr@pr-404"}'
-  outputs:           {target: local-reader, graph: agents, query: run_outputs}          # --params '{"run":"wf-review-pr@pr-404"}'
-  failed:            {target: local-reader, graph: agents, query: failed_runs}          # --params '{"since":"2026-11-16T00:00:00Z"}'
-  no-trace:          {target: local-reader, graph: agents, query: runs_without_trace}
-  outcomes:          {target: local-reader, graph: agents, query: workflow_scorecard}
-  agent-runs:        {target: local-reader, graph: agents, query: agent_runs}           # --params '{"agent":"agent-runner"}'
-
-  # ── Trace analysis ──────────────────────────────────────────────
-  spans:             {target: local-reader, graph: agents, query: trace_spans}          # --params '{"trace":"trace-reproduce-issue-issue-89-reproducer"}'
-  tree:              {target: local-reader, graph: agents, query: run_trace_tree}       # --params '{"run":"wf-judge-runs@2026-11-21"}'
-  tool-failures:     {target: local-reader, graph: agents, query: tool_failures}
-  tool-usage:        {target: local-reader, graph: agents, query: tool_usage}           # --params '{"workflow":"wf-review-pr"}'
-  tool-latency:      {target: local-reader, graph: agents, query: tool_latency}         # --params '{"workflow":"wf-reproduce-issue"}'
-  agent-cost:        {target: local-reader, graph: agents, query: agent_type_cost}
-  failing-sessions:  {target: local-reader, graph: agents, query: failing_sessions}
-  failing-agents:    {target: local-reader, graph: agents, query: failures_by_agent_type}
-  search:            {target: local-reader, graph: agents, query: span_search}          # --params '{"q":"cached build"}'
-
-  # ── Judging and revisions ───────────────────────────────────────
-  to-judge:          {target: local-reader, graph: agents, query: runs_to_judge}
-  judgments:         {target: local-reader, graph: agents, query: run_evaluations}      # --params '{"run":"wf-review-pr@pr-404"}'
-  failing:           {target: local-reader, graph: agents, query: criterion_failures}
-  to-answer:         {target: local-reader, graph: agents, query: failures_to_answer}   # --params '{"workflow":"wf-review-pr"}'
-  failure-spans:     {target: local-reader, graph: agents, query: failure_spans}        # --params '{"workflow":"wf-triage-support"}'
-  scorecard:         {target: local-reader, graph: agents, query: revision_scorecard}   # --params '{"workflow":"wf-review-pr"}'
-  cost:              {target: local-reader, graph: agents, query: revision_cost}
-  history:           {target: local-reader, graph: agents, query: revision_history}     # --params '{"workflow":"wf-review-pr"}'
-  compare:           {target: local-reader, graph: agents, query: revision_instructions} # --params '{"revision":"wf-review-pr-r2"}'
-  evidence:          {target: local-reader, graph: agents, query: revision_evidence}    # --params '{"revision":"wf-review-pr-r2"}'
-  no-active:         {target: local-reader, graph: agents, query: workflows_without_active_revision}
-  several-active:    {target: local-reader, graph: agents, query: workflows_with_several_active_revisions}
+  agent-owners:    {target: local-reader, graph: agents, query: agents}
+  agent-releases:  {target: local-reader, graph: agents, query: approved_versions}
+  agent-reviews:   {target: local-reader, graph: agents, query: awaiting_review}
+  agent-failures:  {target: local-reader, graph: agents, query: failure_patterns}
+  agent-runs:      {target: local-reader, graph: agents, query: production_runs}
+  agent-costs:     {target: local-reader, graph: agents, query: operating_cost}
+  agent-trace:     {target: local-reader, graph: agents, query: run_trace}
+  agent-plan:      {target: local-reader, graph: agents, query: test_plan}
+  agent-gaps:      {target: local-reader, graph: agents, query: missing_trials}
+  agent-compare:   {target: local-reader, graph: agents, query: compare_versions}

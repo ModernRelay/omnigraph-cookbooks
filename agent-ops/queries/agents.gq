@@ -1,0 +1,47 @@
+query agents() @description("Who owns each agent and what outcome do they expect?") {
+    match { $a: Agent }
+    return { $a.slug as agent, $a.owner as owner, $a.goal as goal }
+    order { agent asc }
+}
+
+query versions($agent: String)
+    @description("Compare prompts, models and builds, including candidates that have never been approved.") {
+    match { $a: Agent { slug: $agent } $v versionOf $a }
+    return { $v.slug as version, $v.prompt as prompt, $v.model as model, $v.manifest as manifest,
+             $v.change as change }
+    order { version asc }
+}
+
+query approved_versions()
+    @description("Read the most recent choice for each agent, including the instructions and build to use.")
+    @instruction("Read main. Stop if the agent is missing. Obtain deployment evidence from the runtime.") {
+    match {
+        $a: Agent
+        $a $r:approved $v
+        $v versionOf $a
+        $r.sequence > 0
+        not { $a $new:approved $_  $new.sequence > $r.sequence }
+    }
+    return { $a.slug as agent, $r.sequence as sequence, $v.slug as version, $v.prompt as prompt,
+             $v.model as model, $v.manifest as manifest, $r.at as approvedAt }
+    order { agent asc }
+}
+
+query approval_history($agent: String)
+    @description("Which versions did the owner choose, in what order and on what evidence?") {
+    match { $a: Agent { slug: $agent } $a $r:approved $v }
+    return { $r.sequence as sequence, $v.slug as version, $r.by as reviewer, $r.at as approvedAt,
+             $r.reason as reason, $r.basis as basis }
+    order { sequence desc }
+}
+
+query invalid_approvals()
+    @description("Block approval if the chosen version belongs to another agent or the decision number is zero.") {
+    match {
+        $a: Agent
+        $a $r:approved $v
+        $v versionOf $owner
+        $owner.slug != $a.slug or $r.sequence = 0
+    }
+    return { $a.slug as agent, $r.sequence as sequence, $v.slug as version, $owner.slug as belongsTo }
+}

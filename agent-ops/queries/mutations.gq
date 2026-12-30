@@ -1,130 +1,80 @@
-// Stored writes. Records (Run, Trace, TraceSpan, Output, Evaluation, Revision) are
-// written once: each insert carries an unkeyed required edge, so a slug that
-// exists is refused with nothing changed. Updates re-check the state they
-// move from.
-
-// ── Agents, skills and workflows ──────────────────────────────────
-
-query add_agent($slug: String, $name: String, $harness: String?, $model: String?, $brief: String?)
-    @description("Register an agent, or replace its description.") {
-    insert Agent { slug: $slug, name: $name, harness: $harness, model: $model, brief: $brief }
+query define_agent($agent: String, $owner: String, $goal: String)
+    @description("Set the owner and success criterion for one continuing responsibility.")
+    @instruction("This is a keyed update. Read agents first and review changes to an existing goal with its owner.") {
+    insert Agent { slug: $agent, owner: $owner, goal: $goal }
 }
 
-query add_skill($slug: String, $name: String, $brief: String?, $content: String?)
-    @description("Add a skill, or replace its text.") {
-    insert Skill { slug: $slug, name: $name, status: "active", brief: $brief, content: $content }
+query add_version($agent: String, $version: String, $prompt: String, $model: String,
+                  $manifest: String, $change: String)
+    @description("Register a reproducible configuration. Use a fresh version ID whenever any part changes.") {
+    insert Version { slug: $version, prompt: $prompt, model: $model, manifest: $manifest, change: $change }
+    insert VersionOf { from: $version, to: $agent }
 }
 
-query add_workflow($slug: String, $name: String, $goal: String, $output: String, $revision: String,
-                   $instructions: String, $now: DateTime)
-    @description("Add a workflow with its first revision, active from the start.")
-    @instruction("Name the revision <workflow>-r1. Add its criteria and skills next.") {
-    insert Workflow { slug: $slug, name: $name, goal: $goal, output: $output, status: "active" }
-    insert Revision { slug: $revision, number: 1, instructions: $instructions, status: "active",
-                      proposed_at: $now, decided_at: $now }
-    insert RevisionOf { from: $revision, to: $slug }
+query record_run($run: String, $version: String, $task: String, $at: DateTime, $status: String,
+                 $result: String, $trace: String?, $costMicros: U64?, $elapsedMs: U64?)
+    @description("Capture a finished production attempt with the version attested by the runtime.")
+    @instruction("A retry of the task has its own run ID. Leave absent measurements unknown.") {
+    insert Run { slug: $run, task: $task, at: $at, status: $status, result: $result,
+                 trace: $trace, costMicros: $costMicros, elapsedMs: $elapsedMs }
+    insert RanVersion { from: $run, to: $version }
 }
 
-query set_workflow_status($slug: String, $status: String) @description("Retire or reopen a workflow: draft, active or retired.") {
-    update Workflow set { status: $status } where slug = $slug
+query record_span($span: String, $run: String, $at: DateTime, $kind: String,
+                  $name: String, $status: String, $detail: String)
+    @description("Index one redacted operation from an agent, model or tool in the original trace.") {
+    insert Span { slug: $span, at: $at, kind: $kind, name: $name, status: $status, detail: $detail }
+    insert InRun { from: $span, to: $run }
 }
 
-query use_skill($workflow: String, $skill: String) @description("A workflow uses a skill.") {
-    insert WorkflowUsesSkill { from: $workflow, to: $skill }
+query record_feedback($feedback: String, $run: String, $by: String, $at: DateTime,
+                      $verdict: String, $finding: String, $evidence: String)
+    @description("Add an independent assessment of a production outcome and the evidence supporting it.") {
+    insert Feedback { slug: $feedback, by: $by, at: $at, verdict: $verdict, finding: $finding, evidence: $evidence }
+    insert Reviews { from: $feedback, to: $run }
 }
 
-query add_criterion($slug: String, $workflow: String, $name: String, $statement: String)
-    @description("Add what a good run of a workflow does, to judge runs against.") {
-    insert Criterion { slug: $slug, name: $name, statement: $statement }
-    insert WorkflowJudgedBy { from: $workflow, to: $slug }
+query add_test($agent: String, $test: String, $expected: String, $grader: String,
+               $case: String, $input: String)
+    @description("Define the expected behavior and grading rule with an initial case. A changed rule needs a new test.") {
+    insert Test { slug: $test, expected: $expected, grader: $grader }
+    insert TestsAgent { from: $test, to: $agent }
+    insert TestCase { slug: $case, input: $input }
+    insert CaseOf { from: $case, to: $test }
 }
 
-// ── Runs ──────────────────────────────────────────────────────────
-
-query start_run($slug: String, $revision: String, $agent: String, $now: DateTime)
-    @description("Record one execution attempt and the revision it used.")
-    @instruction("For a new start, check active_revision and pin that commit. The caller verifies the revision. Reuse the run slug for the same attempt and give a new attempt its own slug.") {
-    insert Run { slug: $slug, status: "running", started_at: $now }
-    insert RunUsedRevision { from: $slug, to: $revision }
-    insert RunExecutedBy { from: $slug, to: $agent }
+query add_case($test: String, $case: String, $input: String)
+    @description("Add another input or planned repetition under the same grading rule for all compared versions.") {
+    insert TestCase { slug: $case, input: $input }
+    insert CaseOf { from: $case, to: $test }
 }
 
-query finish_run($slug: String, $status: String, $summary: String, $error_type: String?, $now: DateTime)
-    @description("Close a running run: succeeded, failed, cancelled or unknown, with what it did.")
-    @instruction("A run you cannot account for is unknown, not failed.") {
-    update Run set { status: $status, summary: $summary, error_type: $error_type, finished_at: $now }
-        where slug = $slug and status = "running"
+query retire_case($case: String, $reason: String)
+    @description("Remove an obsolete case from future comparisons without losing earlier grades.")
+    @instruction("Review with the owner. Add a replacement before retiring a faulty fixture. Preserve failing cases.") {
+    update TestCase set { retiredBecause: $reason } where slug = $case and retiredBecause is null
 }
 
-query attach_trace($slug: String, $run: String, $source: String, $session_id: String, $agent_type: String?,
-                   $url: String?, $started_at: DateTime?)
-    @description("Link one agent session to its run, without its spans.")
-    @instruction("source is claude-code, codex, cursor, antigravity, langsmith, langfuse, braintrust or other. agent_type is the subagent kind, absent for the main session. A session's spans and spawn links load as one batch with it instead; use this only when the spans stay in the tracing tool.") {
-    insert Trace { slug: $slug, source: $source, session_id: $session_id, agent_type: $agent_type, url: $url,
-                   started_at: $started_at }
-    insert TraceOfRun { from: $slug, to: $run }
+query link_feedback($feedback: String, $test: String)
+    @description("Connect a test to an assessment showing the same behavior in production.") {
+    insert Illustrates { from: $feedback, to: $test }
 }
 
-query record_output($slug: String, $run: String, $kind: String, $title: String, $url: String?, $now: DateTime)
-    @description("Record something a run did outside the record, with its link.")
-    @instruction("kind is comment, pull-request, message, issue, document or other. Record it as soon as the action is taken.") {
-    insert Output { slug: $slug, kind: $kind, title: $title, url: $url, created_at: $now }
-    insert OutputOfRun { from: $slug, to: $run }
+query target_test($version: String, $test: String)
+    @description("Identify the behavior a change is intended to improve before looking at its scores.") {
+    insert Targets { from: $version, to: $test }
 }
 
-// ── Judging ───────────────────────────────────────────────────────
-
-query record_evaluation($slug: String, $run: String, $criterion: String, $agent: String, $verdict: String,
-                        $score: F64?, $rationale: String, $method: String, $now: DateTime)
-    @description("An agent judges one run against one criterion.")
-    @instruction("Name it <run>/<criterion>. method is model for a judgment, rule for a check that code decides. verdict is pass, fail or partial; rationale quotes what in the trace or output it rests on, and cite_span links each span it quotes.") {
-    insert Evaluation { slug: $slug, verdict: $verdict, score: $score, rationale: $rationale, method: $method,
-                        evaluated_at: $now }
-    insert EvaluationOf { from: $slug, to: $run }
-    insert EvaluationAgainst { from: $slug, to: $criterion }
-    insert EvaluatedBy { from: $slug, to: $agent }
+query record_trial($version: String, $case: String, $grade: String, $observed: String, $receipt: String)
+    @description("Record one graded repetition from the external evaluator.")
+    @instruction("Check the case and version belong to the same agent. Never reuse a receipt or replace a grade.") {
+    insert Trial { from: $version, to: $case, grade: $grade, observed: $observed, receipt: $receipt }
 }
 
-query record_human_evaluation($slug: String, $run: String, $criterion: String, $verdict: String,
-                              $score: F64?, $rationale: String, $now: DateTime)
-    @description("A person judges one run against one criterion.") {
-    insert Evaluation { slug: $slug, verdict: $verdict, score: $score, rationale: $rationale, method: "human",
-                        evaluated_at: $now }
-    insert EvaluationOf { from: $slug, to: $run }
-    insert EvaluationAgainst { from: $slug, to: $criterion }
-}
-
-// ── Revisions ─────────────────────────────────────────────────────
-
-query propose_revision($slug: String, $workflow: String, $previous: String, $agent: String, $number: I32,
-                       $instructions: String, $rationale: String, $now: DateTime)
-    @description("Propose new instructions for a workflow, written from its active revision.")
-    @instruction("Read revision_history first and do not propose again what a person rejected. Name it <workflow>-r<number>, one more than the highest number. Cite each evaluation it answers with cite_evaluation.") {
-    insert Revision { slug: $slug, number: $number, instructions: $instructions, rationale: $rationale,
-                      status: "proposed", proposed_at: $now }
-    insert RevisionOf { from: $slug, to: $workflow }
-    insert RevisionRevises { from: $slug, to: $previous }
-    insert RevisionProposedBy { from: $slug, to: $agent }
-}
-
-query cite_span($evaluation: String, $span: String) @description("A judgment rests on a span: the message, call or result that shows it.") {
-    insert EvaluationCitesSpan { from: $evaluation, to: $span }
-}
-
-query cite_evaluation($revision: String, $evaluation: String) @description("A revision answers a judgment.") {
-    insert RevisionCites { from: $revision, to: $evaluation }
-}
-
-query activate_revision($revision: String, $previous: String, $note: String, $now: DateTime)
-    @description("A person makes a proposed revision the one agents run, and retires the one it replaces.")
-    @instruction("previous is the active revision. Afterwards workflows_with_several_active_revisions and workflows_without_active_revision must both be empty.") {
-    update Revision set { status: "active", decided_at: $now, decision_note: $note }
-        where slug = $revision and status = "proposed"
-    update Revision set { status: "retired" } where slug = $previous and status = "active"
-}
-
-query reject_revision($revision: String, $note: String, $now: DateTime)
-    @description("A person turns down a proposed revision, with the reason, so it is not proposed again.") {
-    update Revision set { status: "rejected", decided_at: $now, decision_note: $note }
-        where slug = $revision and status = "proposed"
+query approve_version($agent: String, $version: String, $sequence: U32, $by: String,
+                      $at: DateTime, $reason: String, $basis: String)
+    @description("Record a release or rollback decision. The runtime deploys it separately.")
+    @instruction("For the owner after review. Check the agent, results and current head. Use the next decision number.") {
+    insert Approved { from: $agent, to: $version, sequence: $sequence, by: $by, at: $at,
+                      reason: $reason, basis: $basis }
 }

@@ -1,164 +1,165 @@
 # Agent operations
 
-Engineering teams use agent traces and evaluations to decide which
-instructions to run next. In Omnigraph, an agent can trace a failed
-review back to a tool call, check which instructions were in use and
-propose a revision with the evidence attached. A reviewer can inspect
-that evidence, publish the instructions and compare later runs.
+Use Omnigraph as the system of record for operating and improving AI
+agents. Track which tasks agents complete correctly, where people have to
+intervene and what the work costs. Agents can use that history to
+investigate failures, turn them into regression tests and propose changes
+to their own prompts, tools and models. The people accountable for the
+work define success and decide which changes to release.
 
-Keep the approved instructions and judgments in Omnigraph if you want
-agents to read and update them directly. Your existing scheduler starts
-the work. The software running each agent records what happened. You can
-link to those sessions or import selected events for analysis.
+A customer correction often lives in a support ticket, the tool calls in
+a trace and the prompt in a separate registry. Joining them by the
+attempt that produced the answer lets a reviewing agent check the actual
+outcome, reproduce the problem and test a fix. The next agent can pick
+up that work without asking someone to reconstruct it from three tools.
 
-- **Investigate a failure.** Follow a run into the sessions it started.
-  Check the input, tool result and final output before deciding whether
-  the instructions, environment or tool need attention.
-- **Review a proposed fix.** Compare the exact wording with the previous
-  revision and see which judgments the change addresses.
-- **Check the outcome.** Compare verdicts, tool failures and reported
-  cost. Check which runs have comparable inputs and complete evidence.
+To make this routine, have your scheduler start a review after a batch
+of work or a user correction. Give the reviewer access to the evidence,
+a test environment and a branch for proposed changes. After a release,
+use the same process to check whether the problem recurs.
 
-> Read [AGENTS.md](AGENTS.md) for the roles, import rules and a proposal
-> you can try on the sample.
+The [agent guide](AGENTS.md) walks through a release review. Your runtime
+still executes the work, and your evaluation runner exercises proposed
+changes in isolation.
 
 ## The data model
 
 ```mermaid
-graph LR
-  Revision -- revision of --> Workflow
-  Revision -- written from --> Revision
-  Revision -- proposed by --> Agent
-  Revision -- cites --> Evaluation
-  Workflow -- judged by --> Criterion
-  Workflow -- uses --> Skill
-  Run -- ran --> Revision
-  Run -- executed by --> Agent
-  Trace -- session of --> Run
-  Trace -- spawned by --> Trace
-  Trace -- started by call --> TraceSpan
-  TraceSpan -- event of --> Trace
-  TraceSpan -- result for --> TraceSpan
-  Output -- action of --> Run
-  Evaluation -- judges --> Run
-  Evaluation -- against --> Criterion
-  Evaluation -- cites --> TraceSpan
-  Evaluation -- by --> Agent
+flowchart LR
+  Agent -- Approved --> Version
+  Run -- RanVersion --> Version
+  Span -- InRun --> Run
+  Feedback -- Reviews --> Run
+  Feedback -- Illustrates --> Test
+  Version -- Targets --> Test
+  TestCase -- CaseOf --> Test
+  Version -- Trial --> TestCase
 ```
 
-| Job | Types | What to keep |
-|---|---|---|
-| Define the work | `Workflow`, `Revision`, `Skill`, `Criterion` | The outcome and acceptance criteria, the instructions at each revision and the procedures available to the agent. |
-| Record an attempt | `Agent`, `Run`, `Output` | Who ran which instructions and what the outside system says happened. |
-| Inspect a session | `Trace`, `TraceSpan` | A session reference and any imported events. A result links to its call. A subagent session links to its parent and the call that started it. |
-| Review the outcome | `Evaluation` | A verdict on one criterion for one run. A reviewer can follow citations to individual events. |
+**Run the service.** An `Agent` has a continuing job, an owner and a
+standard for success. A `Version` pins its prompt, model and a build
+manifest covering tools, routing and delegated work. Each approval
+records a choice and its evidence. A rollback selects a previous version
+again. A `Run` records the version the runtime actually used, even during
+a partial rollout. Retrying the same task creates another attempt with
+its own cost.
 
-A new attempt gets a new run ID, even on the same input. Every run points
-to the revision it used. Activating new instructions leaves that history
-intact. Skills and criteria can change in place. Preserve the source
-versions used for any comparison that depends on them.
+**Check the outcome.** A `Span` captures a relevant operation from the
+trace. A `Feedback` record says whether the work met the goal and cites
+evidence such as the resulting order or a human correction. Several
+people or agents can assess the same run. Keep disagreements visible.
 
-A session reference establishes where to look. Calculating cost or
-counting errors requires imported events. Missing usage data leaves the
-total uncertain. A session with no events contributes no usage row.
+**Improve the system.** A `Test` states the behavior to protect and the
+grading rule. Each `TestCase` supplies one fixed input or repetition.
+A `Trial` records one version’s result on that case. Keeping the plan
+separate exposes missing results even when both versions skipped a case.
+The owner can retire a faulty case with a reason. The original grade
+stays available for review. A replacement needs its own result.
 
 ## Branching and merging
 
-A judging or tuning agent proposes changes on an unprotected branch.
-A reviewer checks the original run, the cited events and the wording,
-then activates or rejects the revision on that branch. Merge the
-decision and its reason so later agents can see what was tried.
+An agent can draft a prompt change on one branch while another records
+new production evidence on a second. Both start from the accepted
+versions on `main`. The [policy](policies/graph.policy.yaml) lets
+`act-agent` create and change unprotected branches. It cannot write to
+`main`, merge or delete a branch. The runtime role, `act-executor`, can
+read all of `main`, including candidates, and cannot read drafts on
+other branches. It must use `approved_versions` to select a build.
 
-- The proposal role (`act-agent`) cannot write to `main`, merge or delete
-  branches. It can call any stored mutation on an unprotected branch.
-  Check who made each change before accepting it.
-- A writer or admin can merge. Preview the combined record while new
-  runs continue to arrive on `main`. Verify that each active workflow
-  has exactly one active revision and that intervening runs are present.
-- The executor (`act-executor`) can write directly to **any branch**,
-  including `main`, and cannot merge. Its grant also permits changes to
-  instructions. Use it only for trusted recording and ingestion. If
-  your team requires enforced review of every prompt change, narrow
-  that access before adoption.
+A writer or administrator checks the diff and the three-way merge
+preview. Two decisions with the same number for one agent conflict at
+merge. Adding a test on one branch and a candidate on another can merge
+cleanly. Check the combined plan for missing results before approving.
+
+Merging a candidate makes it available for evaluation. A separate
+`approve_version` decision on `main` tells the runtime which version to
+use. The policy lets agents draft that decision on a branch, so verify
+the owner’s approval before merging it. Check the runtime’s deployment
+receipt to see when the change took effect.
 
 ## Agents and workflows
 
 | Kind | Workflow | Assignment | Stored queries |
 |---|---|---|---|
-| Capture | Start and finish a run | Verify the workflow is active. Record the exact revision and attempt ID. Check the outcome in the execution system. | `active_revision`, `start_run`, `finish_run`, `recent_runs` |
-| Capture | Account for sessions | Link external sessions or import their events. Check for missing sessions and reconstruct the calls that started subagents. | `attach_trace`, `run_traces`, `run_trace_tree`, `runs_without_trace` |
-| Capture | Evaluate a run | Check each criterion against the output. Record a human or agent verdict and cite the events that justify it. | `runs_to_judge`, `record_human_evaluation`, `record_evaluation`, `cite_span` |
-| Maintain | Investigate errors | Find sessions with several errors. Check which calls failed and whether the agent retried the same operation. | `tool_failures`, `failing_sessions`, `trace_spans`, `span_search` |
-| Maintain | Propose instructions | Find an unanswered failure, read earlier decisions and link the proposal to the judgments it addresses. | `failures_to_answer`, `revision_history`, `propose_revision`, `cite_evaluation` |
-| Maintain | Compare revisions | Compare verdicts, tool use and costs. Check for missing sessions and different case mixes. | `revision_scorecard`, `tool_usage`, `revision_cost`, `trace_usage` |
-| Act | Decide a proposal | A reviewer checks the change and evidence, then accepts or rejects it with a reason. | `revision_instructions`, `revision_evidence`, `activate_revision`, `reject_revision` |
-| Act | Report a failure | Prepare a report for the owner. Check the destination for a previous message before an authorized send. Record the receipt. | `failed_runs`, `run_outputs`, `record_output` |
+| Act | Set up an agent | Agree on an outcome with the owner. Register the configuration and check the prompt and build a worker would receive. | `define_agent`, `add_version`, `versions`, `approved_versions` |
+| Capture | Account for production work | Match each attempt to the observed build. Record retries, costs and selected tool or subagent calls. | `production_runs`, `record_run`, `record_span`, `operating_cost` |
+| Maintain | Check the work | Find unreviewed runs. Compare the response with the resulting state and cite any correction or uncertainty. | `awaiting_review`, `run_trace`, `record_feedback`, `feedback` |
+| Maintain | Investigate recurring mistakes | Group reports by behavior. Check independent tasks and identify the first point where the agent could have acted differently. | `failure_patterns`, `test_evidence`, `run_trace`, `versions` |
+| Act | Build a regression test | Agree on the expected behavior, preserve the examples and add a case that should still work after the fix. | `add_test`, `link_feedback`, `add_case`, `test_plan` |
+| Maintain | Correct the test plan | Replace a faulty input, document why the old case was retired and check which versions need another evaluation. | `add_case`, `retire_case`, `missing_trials`, `trial_results` |
+| Act | Test a change | Propose a version and name its intended effect. With permission, run both versions in the evaluation harness and attach each result. | `add_version`, `target_test`, `record_trial`, `trial_results` |
+| Maintain | Review a release | Check coverage on both versions, inspect regressions and hand the owner the results and any unresolved risks. | `change_targets`, `missing_trials`, `compare_versions`, `trial_results` |
+| Act | Release or roll back | Record the owner’s choice. After an authorized rollout, reconcile the runtime’s receipts and the versions serving real tasks. | `approval_history`, `approve_version`, `approved_versions`, `production_runs` |
 
-For a review agent that keeps raising style issues, give the tuning agent
-the workflow ID. Have it read `failure_spans` and compare the findings
-with the current instructions. If the rule already exists, check the
-examples and tool output before changing it. A person reviews the diff
-and the evidence. After publication a fresh agent reads `active_revision`
-on the main branch and records which revision it actually ran.
+To improve an agent that confirms changes to customer records, give a
+reviewing agent the failed outcomes and access to the relevant traces.
+It can check whether the tool saved the change or only returned a preview.
+If the tool never reports which happened, a more emphatic prompt leaves
+the agent guessing. The engineer can change the tool to return a receipt.
+
+The reviewing agent can now propose instructions that require that
+receipt, test an ordinary edit alongside a blocked one and leave the
+comparison on its branch. A second agent can use the case IDs to find
+the grader, inputs and receipts and verify both results. The owner
+decides whether the change is worth any extra handoffs. Once a writer
+publishes the decision, the next worker can read the approved configuration
+directly and check subsequent user feedback for the same failure.
 
 ## Data sources
 
-| Source | What to bring into Omnigraph | What stays with the source |
-|---|---|---|
-| Claude Code, Codex or another agent runtime | Attempt IDs, sessions, parent calls and permitted events | Execution, credentials and the original session |
-| Langfuse, LangSmith or an OpenTelemetry collector | Session references or selected events with timestamps, model and reported usage | Collection, live inspection and retention |
-| Prompt repository or registry | Approved instructions, criteria and earlier review decisions | Keep one place responsible for the current revision. Teams using a separate registry supply the mapping and reconciliation. |
-| GitHub, a help desk or a messaging service | Permalinks and receipts for actions taken | Permissions, delivery and the actual effect |
+Omnigraph can replace a prompt registry, a spreadsheet of regression
+cases and the release log. People and agents write those records directly.
+A team that already serves prompts from another registry should choose
+one place to publish each version and keep its immutable ID in the other.
 
-Supply your own importer and scheduler. The cookbook includes no live
-collector, automatic sync, job dispatch or delivery guarantees. Redact
-sensitive material before import. Everyone with read access can see
-imported text. Leave restricted sessions in their source system.
+| Source | What to keep and who connects it |
+|---|---|
+| Agent runtime and build system | The platform team supplies build references and attempt receipts. The runtime loads the approved configuration, runs the agent and reports what actually ran. |
+| [Langfuse traces](https://langfuse.com/docs/observability/overview) or another trace store | The instrumentation owner maps trace and span IDs to attempts and selects redacted evidence. Retain full payloads and timing trees at the source. |
+| Support desk, operational database or reviewer | The service owner links the user’s correction or the saved result to the attempt. A finished trace alone cannot establish success. |
+| Evaluation runner | The evaluator maintains fixtures, pinned graders and individual results. [OpenAI’s worked example](https://developers.openai.com/cookbook/examples/agents_sdk/agent_improvement_loop) shows how to build tests from traces. [Podium](https://www.langchain.com/blog/customers-podium) describes using production feedback to compare models. |
+
+Start with one agent and a batch of attempts you can check with the
+service owner. Your team maintains the [instrumentation](https://langfuse.com/integrations)
+and any synchronization. For a correction, keep the source revision,
+link the new assessment to the same attempt and verify both records
+before retrying an import. The cookbook includes no connectors, job
+scheduler or deployment service.
 
 ## Questions you can ask
 
 | Question | Stored query |
 |---|---|
-| How did review verdicts differ between prompt revisions? | `revision_scorecard` |
-| Which criteria have failed or partial judgments under active instructions? | `criterion_failures` |
-| Which tools fail most, and under which instructions? | `tool_failures` |
-| What does each kind of agent cost, subagents included? | `agent_type_cost` |
-| Which sessions recorded at least two errors? | `failing_sessions` |
+| Which mistakes affected the most tasks in production? | `failure_patterns` |
+| What did the agent see before it confirmed the address change? | `run_trace` |
+| What did the new prompt fix and what did it break? | `compare_versions` |
+| Which tests still need to run before release? | `missing_trials` |
+| How much work did each version handle and what did it cost? | `operating_cost` |
 
 ## Sample data
 
-Harbor Labs is fictional. Four agents work across six workflows. The
-sample contains 27 runs, 39 sessions including 14 subagent sessions,
-376 events, 21 outputs and 31 evaluations.
+Two fictional agents handle delivery changes and draft release notes.
+The [sample](seed.md) covers five versions, seven production attempts,
+eight trace spans, six reviews and 13 trial results across five cases.
 
-- **Revision comparison.** Pull request review has 5 failing and 7
-  passing judgments over 6 judged runs on revision 1. Revision 2 has
-  1 failing and 7 passing judgments over 4 judged runs. The runs covered
-  different pull requests. The counts alone cannot establish that the
-  prompt caused an improvement.
-- **Criteria.** Four criteria each have one failed or partial judgment
-  under active instructions. They concern style, a failing script,
-  version identification and correct routing.
-- **Tool errors.** Both groups involve Bash. Review revision 1 has two
-  failures in one run. Bug reproduction revision 1 has one failure.
-- **Cost.** Six judging subagent sessions account for $2.52, alongside
-  $0.64 for the parent sessions. Four reproducer sessions account for
-  $1.71, alongside $1.18 for their parents.
-- **Repeated errors.** The session reviewing pull request 403 has two.
-  Its tool results show both test attempts hit the same missing fixture.
-
-[seed.md](seed.md) gives the records and expected results. The checker
-also exercises a separate retry, a session kept in another tool and a
-revision decision while new work arrives.
+- The delivery agent falsely confirmed two changes. The release notes
+  agent included one unshipped change. On the first delivery request,
+  the tool returned a preview without a receipt and the model reported
+  success.
+- The original and revised prompts each pass three of four cases.
+  The revision fixes locked shipments but sends editable orders to a
+  person. A third version passes three cases and still needs the second
+  trial with a missing order number.
+- Four delivery requests took five attempts. The four reported costs
+  total $0.04. A timeout has no recorded price. Each version of the
+  release notes agent handled one task, at $0.016 and $0.009 respectively.
 
 ## Run it
 
-Paste this prompt into a coding agent such as Claude Code or Codex.
-
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the agent-ops cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/agent-ops
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Agent operations cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/agent-ops
 ```
 
-For manual setup, follow [local setup](../docs/local-setup.md) with
-folder `agent-ops` and graph `agents`. Then try the review in
-[AGENTS.md](AGENTS.md).
+For [local setup](../docs/local-setup.md), use graph `agents`. Follow
+the [agent guide](AGENTS.md) to complete the missing trial on a branch
+and verify that the runtime still sees the accepted version.

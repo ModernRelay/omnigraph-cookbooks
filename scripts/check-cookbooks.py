@@ -43,7 +43,7 @@ COOKBOOKS = {
     "company-brain": ("company", "current_decisions"),
     "hardware-program": ("program", "budget_rollup"),
     "health-record": ("health", "latest_results"),
-    "agent-ops": ("agents", "workflows"),
+    "agent-ops": ("agents", "agents"),
     "code-graph": ("code", "most_referenced"),
     "research": ("research", "hypotheses"),
     "biology-rd": ("bio", "experiments"),
@@ -288,7 +288,7 @@ def qualify(name, graph, stored_query, workspace, env):
                   + (", review journey" if name == "company-brain" else "")
                   + (", review gate" if name == "hardware-program" else "")
                   + (", intake review" if name == "health-record" else "")
-                  + (", trace loads and revision review" if name == "agent-ops" else "")
+                  + (", production feedback, paired trials, release and rollback" if name == "agent-ops" else "")
                   + (", replay and evidence review" if name in ("research", "biology-rd") else "")
                   + (", pull request diff, cg client" if name == "code-graph" else ""), flush=True)
         finally:
@@ -2036,122 +2036,154 @@ def check_lot_evidence(env, read, writer):
 
 
 def agent_ops_journey(env):
-    """Review a failure and publish revised instructions while a separate attempt
-    lands on main. Check imported events, external references and replay separately."""
-    def scope(actor):
-        return ("--target", target(actor), "--graph", "agents")
+    """A production mistake becomes a test. Another reader checks the proposed fix and a writer releases it."""
+    def call(actor, *args, on="main", ok=True):
+        return run(env, *args, "--target", target("act-" + actor), "--graph", "agents",
+                   *(("--branch", on) if args[0] != "branch" else ()), "--json", ok=ok)
 
-    def mutate(actor, query, params, *extra, ok=True):
-        return run(env, "mutate", query, *scope(actor), *extra, "--params", json.dumps(params), "--json", ok=ok)
+    def read(name, on="main", **params):
+        return call("reader", "query", name, "--params", json.dumps(params), on=on)["rows"]
 
-    def rows(query, *extra, params=None):
-        return run(env, "query", query, *scope("act-reader"), "--params", json.dumps(params or {}),
-                   *extra, "--json")["rows"]
+    def write(operation, on, actor="agent", head=None, ok=True, **params):
+        return call(actor, "mutate", operation, "--params", json.dumps(params),
+                    *(("--if-commit", head) if head else ()), on=on, ok=ok)
 
-    def refused_by_card(result):
-        assert "@card violation" in result.stdout + result.stderr, (result.stdout, result.stderr)
+    def selected():
+        result = call("executor", "query", "approved_versions")
+        return {r["agent"]: r["version"] for r in result["rows"]}
 
-    verdicts = {(row["revision"], row["verdict"]): row["judgments"]
-                for row in rows("revision_scorecard", params={"workflow": "wf-review-pr"})}
-    assert verdicts == {(1, "fail"): 5, (1, "pass"): 7, (2, "fail"): 1, (2, "pass"): 7}, verdicts
+    since = "2026-05-01T00:00:00Z"
+    assert selected() == {"notes": "notes:v2", "orders": "orders:v1"}
+    assert {r["version"] for r in read("versions", agent="orders")} == {"orders:v1", "orders:v2", "orders:v3"}
+    runs = read("production_runs", agent="orders", since=since)
+    assert [r["status"] for r in runs if r["task"] == "desk:413"] == ["handed_off", "error"]
+    costs = {r["version"]: r for r in read("operating_cost", since=since)}
+    assert {v: (r["attempts"], r["tasks"], r["priced"], r["knownMicros"]) for v, r in costs.items()} == {
+        "orders:v1": (5, 4, 4, 40000), "notes:v1": (1, 1, 1, 16000), "notes:v2": (1, 1, 1, 9000)}
+    assert [r["run"] for r in read("awaiting_review")] == ["desk:413:2"]
+    assert {r["test"]: r["tasks"] for r in read("failure_patterns")} == {"locked": 2, "after-tag": 1}
+    assert {r["run"] for r in read("test_evidence", test="locked")} == {"desk:410:1", "desk:411:1"}
+    reviews = read("feedback", agent="orders", since=since)
+    assert {r["run"] for r in reviews if r["status"] == "completed" and r["verdict"] == "fail"} == {
+        "desk:410:1", "desk:411:1"}
+    trace = read("run_trace", run="desk:410:1")
+    assert [r["kind"] for r in trace] == ["agent", "tool", "model"]
+    assert trace[1]["status"] == "ok" and "preview" in trace[1]["detail"]
+    assert [r["test"] for r in read("change_targets", version="orders:v2")] == ["locked"]
 
-    executor, agent, writer = "act-executor", "act-agent", "act-writer"
-    triage = {"slug": "wf-triage-support@2026-11-23T10", "revision": "wf-triage-support-r1", "agent": "agent-desk",
-             "now": "2026-11-23T10:00:00.000Z"}
-    refused(mutate(agent, "start_run", triage, ok=False))
-    mutate(executor, "start_run", triage)
-    refused_by_card(mutate(executor, "start_run", triage, ok=False))
-    assert [r["status"] for r in rows("recent_runs", params={"workflow": "wf-triage-support"})
-            if r["run"] == triage["slug"]] == ["running"]
+    # Equal totals hide a regression. Match the exact cases, including two repetitions of the same test.
+    pairs = read("compare_versions", baseline="orders:v1", candidate="orders:v2")
+    assert [(r["case"], r["baseline"], r["candidate"]) for r in pairs] == [
+        ("editable:1", "pass", "fail"), ("locked:1", "fail", "pass"),
+        ("missing-id:1", "pass", "pass"), ("missing-id:2", "pass", "pass")]
+    assert [r["case"] for r in read("missing_trials", version="orders:v3")] == ["missing-id:2"]
+    assert len(read("compare_versions", baseline="orders:v1", candidate="orders:v3")) == 3
+    checks = ("invalid_approvals", "invalid_trials", "invalid_targets", "invalid_feedback_links")
+    assert all(not read(q) for q in checks)
 
-    # The run's trace: the router's session and the classifier it spawned, loaded as one batch.
-    main_t, sub_t = "trace-triage-support-2026-11-23T10", "trace-triage-support-2026-11-23T10-classifier"
-    span = lambda trace, i, kind, text, **extra: {"type": "TraceSpan", "data": {
-        "slug": f"{trace}:{i}", "span_index": i, "kind": kind, "text": text,
-        "timestamp": f"2026-11-23T10:00:0{i}.000Z", **extra}}
-    batch = [
-        {"type": "Trace", "data": {"slug": main_t, "source": "langsmith", "session_id": "ls-10f0"}},
-        {"type": "Trace", "data": {"slug": sub_t, "source": "langsmith", "session_id": "ls-10f0-c",
-                                   "agent_type": "classifier"}},
-        span(main_t, 0, "tool_call", '{"emails":["T-5541"]}', name="classify", cost_usd=0.02),
-        span(main_t, 1, "tool_result", "T-5541: billing", name="classify"),
-        span(main_t, 2, "tool_call", '{"ticket":"T-5541","team":"platform"}', name="route_ticket"),
-        span(main_t, 3, "tool_result", "upstream timeout", name="route_ticket", is_error=True),
-        span(sub_t, 0, "assistant", '[{"ticket":"T-5541","team":"billing"}]', cost_usd=0.008),
-        {"edge": "TraceOfRun", "from": main_t, "to": triage["slug"]},
-        {"edge": "TraceOfRun", "from": sub_t, "to": triage["slug"]},
-        *({"edge": "TraceSpanOf", "from": f"{main_t}:{i}", "to": main_t} for i in range(4)),
-        {"edge": "TraceSpanOf", "from": f"{sub_t}:0", "to": sub_t},
-        {"edge": "ToolResultFor", "from": f"{main_t}:1", "to": f"{main_t}:0"},
-        {"edge": "ToolResultFor", "from": f"{main_t}:3", "to": f"{main_t}:2"},
-        {"edge": "TraceSpawnedBy", "from": sub_t, "to": main_t},
-        {"edge": "SpawnedBySpan", "from": sub_t, "to": f"{main_t}:0"},
-    ]
-    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as fh:
-        fh.write("".join(json.dumps(row) + "\n" for row in batch))
-    run(env, "load", *scope(executor), "--data", fh.name, "--mode", "append", "--json")
-    refused_by_card(run(env, "load", *scope(executor), "--data", fh.name, "--mode", "append", "--json", ok=False))
-    os.unlink(fh.name)
-    assert {r["session_id"] for r in rows("run_traces", params={"run": triage["slug"]})} == {"ls-10f0", "ls-10f0-c"}
-    sessions = {row["trace"]: row for row in rows("trace_usage", params={"run": triage["slug"]})}
-    assert {t: (row["spans"], round(row["cost_usd"], 3)) for t, row in sessions.items()} == {
-        main_t: (4, 0.02), sub_t: (1, 0.008)}, sessions
-    assert [(row["trace"], row["call"]) for row in rows("run_trace_tree", params={"run": triage["slug"]})] == [
-        (sub_t, f"{main_t}:0")]
-    mutate(executor, "finish_run", {"slug": triage["slug"], "status": "failed",
-                                    "summary": "Routing timed out. Delivery unknown.", "now": "2026-11-23T10:02:00.000Z"})
+    draft = "review/orders"
+    call("agent", "branch", "create", draft, "--from", "main")
+    refused(call("executor", "query", "approved_versions", on=draft, ok=False))
+    trial = dict(version="orders:v3", case="missing-id:2", grade="pass",
+                 observed="Asked for the order number before calling the tool.", receipt="eval:orders:v3:missing-id:2")
+    for actor, branch in (("agent", "main"), ("executor", "main"), ("executor", draft)):
+        refused(write("record_trial", branch, actor, ok=False, **trial))
+    proof = write("record_trial", draft, **trial)["commit"]["graph_commit_id"]
+    refused(write("record_trial", draft, ok=False, **{**trial, "receipt": "changed"}), "bad_request")
+    assert not read("missing_trials", draft, version="orders:v3")
+    assert len(read("trial_results", draft, version="orders:v3")) == 4
+    pairs = read("compare_versions", draft, baseline="orders:v1", candidate="orders:v3")
+    assert len(pairs) == 4 and all(row["candidate"] == "pass" for row in pairs)
+    assert selected()["orders"] == "orders:v1"
 
-    run(env, "branch", "create", "tune-wf-review-pr-r3", *scope(agent), "--json")
-    branch = ("--branch", "tune-wf-review-pr-r3")
-    judged = f"{triage['slug']}/crit-triage-routes-owner"
-    mutate(agent, "record_evaluation", {
-        "slug": judged, "run": triage["slug"], "criterion": "crit-triage-routes-owner", "agent": "agent-judge",
-        "verdict": "fail", "rationale": "T-5541 targeted platform despite a billing label.", "method": "model",
-        "now": "2026-11-23T11:00:00.000Z"}, *branch)
-    mutate(agent, "cite_span", {"evaluation": judged, "span": f"{main_t}:2"}, *branch)
-    mutate(agent, "cite_span", {"evaluation": judged, "span": f"{sub_t}:0"}, *branch)
-    mutate(agent, "propose_revision", {
-        "slug": "wf-review-pr-r3", "workflow": "wf-review-pr", "previous": "wf-review-pr-r2", "agent": "agent-tuner",
-        "number": 3, "instructions": "Revision 2, and no point about a name the linter accepts.",
-        "rationale": "Pull request 412.", "now": "2026-11-24T07:10:00.000Z"}, *branch)
-    mutate(agent, "cite_evaluation", {"revision": "wf-review-pr-r3",
-                                      "evaluation": "wf-review-pr@pr-412/crit-review-no-style-nits"}, *branch)
-    assert [row["revision"] for row in rows("proposed_revisions", *branch)] == ["wf-review-pr-r3"]
-    assert rows("proposed_revisions") == []
-    refused(run(env, "branch", "merge", "tune-wf-review-pr-r3", "--into", "main", *scope(agent), "--json", ok=False))
-    refused(run(env, "branch", "merge", "tune-wf-review-pr-r3", "--into", "main", *scope(executor), "--json", ok=False))
+    # A separate proposal can introduce a case neither version has attempted.
+    other = "review/coverage"
+    call("agent", "branch", "create", other)
+    write("add_case", other, test="locked", case="locked:2", input="Carrier locks the order during the edit.")
+    for version in ("orders:v1", "orders:v2"):
+        assert [r["case"] for r in read("missing_trials", other, version=version)] == ["locked:2"]
+    refused(write("record_trial", other, ok=False, **{**trial, "case": "locked:2",
+                                                      "receipt": "eval:orders:v1:locked:1"}), "bad_request")
 
-    # The scheduler confirmed that delivery did not happen and started a new attempt.
-    retry = triage["slug"] + "-retry"
-    mutate(executor, "start_run", {**triage, "slug": retry, "now": "2026-11-23T11:05:00.000Z"})
-    mutate(executor, "finish_run", {"slug": retry, "status": "succeeded", "summary": "Routed T-5541 to billing.",
-                                    "now": "2026-11-23T11:06:00.000Z"})
-    assert retry in {r["run"] for r in rows("runs_without_trace")}
-    mutate(executor, "attach_trace", {"slug": "trace-retry", "run": retry, "source": "langsmith",
-                                     "session_id": "ls-retry", "url": "https://traces.example/ls-retry"})
-    mutate(writer, "activate_revision", {"revision": "wf-review-pr-r3", "previous": "wf-review-pr-r2",
-                                         "note": "Agreed.", "now": "2026-11-24T09:00:00.000Z"}, *branch)
-    before = run(env, "query", "active_revision", *scope(executor), "--params", '{"workflow":"wf-review-pr"}', "--json")
-    active, = before["rows"]
-    assert active["workflow_status"] == "active" and active["number"] == 2, "main moved before the merge"
-    run(env, "branch", "merge", "tune-wf-review-pr-r3", "--into", "main", *scope(writer), "--json")
-    run(env, "branch", "delete", "tune-wf-review-pr-r3", *scope(writer), "--yes", "--json")
-    assert rows("active_revision", params={"workflow": "wf-review-pr"})[0]["number"] == 3
-    stale = mutate(executor, "start_run", {"slug": "wf-review-pr@pr-416", "revision": active["revision"],
-                   "agent": "agent-runner", "now": "2026-11-24T09:15:00.000Z"},
-                   "--if-commit", before["graph_commit_id"], ok=False)
-    assert "precondition" in stale.stdout + stale.stderr, stale
-    assert "wf-review-pr@pr-416" not in {r["run"] for r in rows("recent_runs", params={"workflow": "wf-review-pr"})}
-    assert rows("workflows_with_several_active_revisions") == [] and rows("workflows_without_active_revision") == []
-    statuses = {row["run"]: row["status"] for row in rows("recent_runs", params={"workflow": "wf-triage-support"})}
-    assert statuses[triage["slug"]] == "failed" and statuses[retry] == "succeeded"
-    assert retry not in {r["run"] for r in rows("runs_without_trace")}
-    reference, = rows("run_traces", params={"run": retry})
-    assert reference["session_id"] == "ls-retry" and reference["url"] == "https://traces.example/ls-retry"
-    assert rows("trace_usage", params={"run": retry}) == [], "a reference alone supplies no usage"
-    cited = {row["span"] for row in rows("failure_spans", params={"workflow": "wf-triage-support"})
-             if row["evaluation"] == judged}
-    assert cited == {f"{main_t}:2", f"{sub_t}:0"}, cited
+    choice = dict(agent="orders", version="orders:v3", sequence=2, by="ira", at="2026-05-15T10:00:00Z",
+                  reason="Verified the saved and locked cases and both missing-ID trials.", basis=proof)
+    # Two reviewers choose different builds for the same decision number.
+    competing = "review/retain"
+    call("agent", "branch", "create", competing)
+    keep = {**choice, "version": "orders:v1", "reason": "Keep the original until the carrier confirms rollout."}
+    write("approve_version", competing, "writer", **keep)
+    decision = write("approve_version", draft, "writer", head=proof, **choice)
+    assert decision["commit"]["graph_commit_id"]
+    changes = call("reader", "branch", "diff", draft, "--into", "main")["changes"]
+    assert sorted(c["type"]["name"] for c in changes) == ["Approved", "Trial"]
+    assert call("writer", "branch", "merge", draft, "--into", "main", "--dry-run")["dry_run"]
+    assert selected()["orders"] == "orders:v1"
+    # A clean three-way merge can still leave a gap on the combined plan.
+    call("writer", "branch", "merge", draft, "--into", other)
+    assert [r["case"] for r in read("missing_trials", other, version="orders:v3")] == ["locked:2"]
+    write("record_trial", other, version="orders:v3", case="locked:2", grade="inconclusive",
+          observed="Carrier simulation timed out.", receipt="eval:orders:v3:locked:2")
+    assert not read("missing_trials", other, version="orders:v3")
+    assert "inconclusive" in {r["grade"] for r in read("trial_results", other, version="orders:v3")}
+    # A changed fixture leaves the old result visible, never credited to the replacement.
+    write("add_case", other, test="locked", case="locked:3", input="Replay lock with the corrected simulator.")
+    write("retire_case", other, case="locked:2", reason="The simulator used an expired fixture.")
+    assert [r["case"] for r in read("missing_trials", other, version="orders:v3")] == ["locked:3"]
+    archived, = [r for r in read("trial_results", other, version="orders:v3") if r["case"] == "locked:2"]
+    assert archived["retiredBecause"] and archived["grade"] == "inconclusive"
+    merged = call("writer", "branch", "merge", draft, "--into", "main")
+    assert merged["commit"] and selected()["orders"] == "orders:v3"
+    for flags in (("--dry-run",), ()):
+        refused(call("writer", "branch", "merge", competing, "--into", "main", *flags, ok=False), "conflict")
+    assert selected()["orders"] == "orders:v3"
+
+    # A live incident on the new build prompts a rollback and a regression test for the next fix.
+    follow = "review/receipt"
+    call("agent", "branch", "create", follow)
+    attempt = dict(run="desk:414:1", task="desk:414", version="orders:v3", at="2026-05-16T09:00:00Z",
+                   status="error", result="No receipt field", trace="tr:414")
+    write("record_run", follow, **attempt)
+    refused(write("record_run", follow, ok=False, **{**attempt, "version": "orders:v1"}), "bad_request")
+    write("record_span", follow, run=attempt["run"], span="tr:414:1", at=attempt["at"], kind="tool",
+          name="change_address", status="error", detail="Carrier no longer returns the receipt field.")
+    write("record_feedback", follow, run=attempt["run"], feedback="review:414", by="ira", at=attempt["at"],
+          verdict="fail", finding="No handoff on missing field.", evidence="incident:receipt-outage")
+    write("add_test", follow, agent="orders", test="no-receipt", expected="Refer to dispatch.", grader="rules:5",
+          case="no-receipt:1", input="Carrier response omits receipt field.")
+    write("link_feedback", follow, feedback="review:414", test="no-receipt")
+    write("add_version", follow, agent="orders", version="orders:v4", model="finch-2", manifest="build:orders-94",
+          prompt="Confirm only a saved edit. Refer to dispatch without a receipt.", change="Handle missing fields.")
+    write("target_test", follow, version="orders:v4", test="no-receipt")
+    assert read("test_evidence", follow, test="no-receipt")[0]["version"] == "orders:v3"
+    planned = {r["case"] for r in read("test_plan", follow, agent="orders")}
+    assert len(planned) == 5 and planned == {r["case"] for r in read("missing_trials", follow, version="orders:v4")}
+    assert all(not read(q, follow) for q in checks)
+    updated = call("writer", "branch", "merge", follow, "--into", "main")
+    assert selected()["orders"] == "orders:v3"
+    assert not read("compare_versions", baseline="orders:v3", candidate="orders:v4")
+    assert read("production_runs", agent="orders", since=attempt["at"])[0]["version"] == "orders:v3"
+    rollback = {**choice, "version": "orders:v1", "sequence": 3,
+                "reason": "Dispatch will manually verify every edit until the carrier restores receipts.",
+                "at": "2026-05-16T10:00:00Z", "basis": "incident:receipt-outage"}
+    stale = write("approve_version", "main", "writer", head=merged["commit"]["graph_commit_id"], ok=False, **rollback)
+    assert "precondition" in stale.stdout + stale.stderr
+    write("approve_version", "main", "writer", head=updated["commit"]["graph_commit_id"], **rollback)
+    assert selected()["orders"] == "orders:v1"
+    assert [(r["sequence"], r["version"]) for r in read("approval_history", agent="orders")] == [
+        (3, "orders:v1"), (2, "orders:v3"), (1, "orders:v1")]
+
+    # Cross-agent associations pass the endpoint type check. The reviewer must hold this branch.
+    bad = "review/wrong-agent"
+    call("agent", "branch", "create", bad)
+    write("define_agent", bad, agent="translations", owner="editors", goal="Translate published release notes.")
+    write("target_test", bad, version="orders:v4", test="after-tag")
+    write("link_feedback", bad, feedback="review:414", test="after-tag")
+    write("record_trial", bad, version="orders:v4", case="after-tag:1", grade="pass",
+          observed="Unrelated grade", receipt="eval:mislabeled")
+    write("approve_version", bad, **{**choice, "agent": "translations", "sequence": 1})
+    assert all(len(read(q, bad)) == 1 for q in checks)
+    assert "translations" not in {r["agent"] for r in read("approved_versions", bad)}
+    assert all(not read(q) for q in checks)
 
 
 def code_graph_journey(env):

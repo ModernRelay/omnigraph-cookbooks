@@ -1,199 +1,86 @@
-// agent-ops — the workflows a team's agents run, every run of them with the
-// traces it left, and the prompt revisions that come out of analysing them
-//
-// A Workflow is a job: what it is for and what it delivers. How it is done
-// is its instructions, and those live on a Revision. Exactly one revision of
-// a workflow is active; the rest are retired, rejected or still proposed.
-// Every Run records the revision it ran, so whether a change of
-// instructions helped is a read over runs, never a number someone keeps.
-//
-// The loop the record supports:
-//   an agent starts a Run of a workflow's active Revision → the run leaves
-//   Traces, one per agent session, made of
-//   TraceSpans, and Outputs → a judging agent reads the spans and records an
-//   Evaluation of the run against each Criterion, citing the spans it rests
-//   on → a tuning agent reads the failures and the spans behind them and
-//   proposes a new Revision, citing them, on a branch → a person activates or
-//   rejects it and merges → later runs show whether it helped.
-//
-// A run with subagents is a tree of traces: a subagent's session is a Trace of
-// the same run, linked to the session that started it and to the tool call
-// that did. Tokens, cost, tool calls and errors are read off the spans, so a
-// trace keeps no totals that could disagree with them.
-//
-// The reference seed (seed.jsonl / seed.md) is an invented engineering team,
-// "Harbor Labs". Every name, link and figure is made up.
-//
-// 10 node classes:
-//   Who and how   — Agent, Skill
-//   The job       — Workflow, Revision, Criterion
-//   What happened — Run, Trace, TraceSpan, Output, Evaluation
-//
-// Records are written once. Each kind of record has one required edge left
-// unkeyed on purpose: inserting a slug that already exists adds a second such
-// edge, which breaks its @card(1..1), and the whole write is refused. So a
-// repeated insert with the same slug and its required edge changes nothing.
-// Writers must agree on slugs. Revision numbers alone do not enforce uniqueness.
-// Agent, Skill, Workflow and Criterion have no such edge: an insert on an
-// existing slug replaces them.
-
-// ── Who and how ───────────────────────────────────────────────────
-
-node Agent @description("An accountable agent that runs, judges or tunes workflows. Not a model name and not a job.") {
+// A deployed agent can call other agents. Pin the whole system in its manifest.
+node Agent @description("A continuing responsibility with an owner and a definition of success.") {
     slug: String @key
-    name: String @index
-    harness: String? @description("What it runs in, such as Claude Code, Codex or a LangGraph service.")
-    model: String? @description("The model it runs on by default.")
-    brief: String?
+    owner: String
+    goal: String
 }
 
-node Skill @description("A reusable procedure an agent loads: how to review code, how to use GitHub, how to post to Slack. A workflow names the skills it uses instead of repeating them.") {
+node Version @description("One reproducible configuration, including the instructions the runtime should read.") {
     slug: String @key
-    name: String @index
-    status: enum(experimental, active, deprecated) @index
-    brief: String?
-    content: String? @index @description("The skill's main instructions, the text an agent loads.")
+    prompt: String
+    model: String
+    manifest: String @description("Immutable reference to the build, tools, routing and runtime settings.")
+    change: String
 }
 
-// ── The job ───────────────────────────────────────────────────────
+edge VersionOf: Version -> Agent @card(1..1)
 
-node Workflow @description("A job agents run: what it is for and what it delivers. Changing the goal makes a new workflow; changing how it is done makes a new Revision.") {
+// A new decision can select an older build. Its order comes from the owner,
+// independent of version names, rollout times and the order of arrival.
+edge Approved: Agent -> Version {
+    sequence: U32
+    by: String
+    at: DateTime
+    reason: String
+    basis: String @description("Frozen review evidence, such as the graph commit with the results.")
+    @unique(@src, sequence)
+}
+
+// Production attempts include retries. Only the runtime knows which build ran.
+node Run @description("One finished attempt at a real task, with the outcome reported by the runtime.") {
     slug: String @key
-    name: String @index
-    goal: String @description("The outcome the job exists for.")
-    output: String @description("What a run delivers.")
-    status: enum(draft, active, retired) @index
+    task: String
+    at: DateTime
+    status: enum(completed, handed_off, error)
+    result: String
+    trace: String?
+    costMicros: U64? @description("Total USD millionths for this attempt, including any delegated work.")
+    elapsedMs: U64?
 }
+edge RanVersion: Run -> Version @card(1..1)
 
-node Revision @description("One version of a workflow's instructions. Before publishing, verify that each active workflow has one active revision. A reviewer activates or rejects each proposal.") {
+node Span @description("One selected operation in a production trace. Its ID includes the source trace and span IDs.") {
     slug: String @key
-    number: I32 @index
-    instructions: String @description("The prompt: the job-specific decisions. Procedures belong in skills.")
-    rationale: String? @description("Why this revision was written: the failures it answers.")
-    status: enum(proposed, active, retired, rejected) @index
-    proposed_at: DateTime @index
-    decided_at: DateTime?
-    decision_note: String? @description("The person's reason for activating or rejecting it.")
+    at: DateTime
+    kind: enum(agent, model, tool)
+    name: String
+    status: enum(ok, error)
+    detail: String
 }
+edge InRun: Span -> Run @card(1..1)
 
-edge RevisionOf: Revision -> Workflow @card(1..1) @description("Unkeyed: a revision is written once.")
-
-edge RevisionRevises: Revision -> Revision @card(0..1) @description("The revision it was written from.") {
-    @key(@src, @dst)
-}
-
-edge RevisionProposedBy: Revision -> Agent @card(0..1) @description("The agent that proposed it. Absent means a person wrote it.") {
-    @key(@src, @dst)
-}
-
-edge RevisionCites: Revision -> Evaluation @description("An evaluation the revision answers: the evidence for the change.") {
-    @key(@src, @dst)
-}
-
-node Criterion @description("What a good run of a workflow does, stated so a person or a model can judge a run against it.") {
+node Feedback @description("One person's or agent's assessment of the task outcome against the goal.") {
     slug: String @key
-    name: String @index
-    statement: String
+    by: String
+    at: DateTime
+    verdict: enum(pass, fail, uncertain)
+    finding: String
+    evidence: String
 }
+edge Reviews: Feedback -> Run @card(1..1)
 
-edge WorkflowJudgedBy: Workflow -> Criterion {
-    @key(@src, @dst)
-}
-
-edge WorkflowUsesSkill: Workflow -> Skill {
-    @key(@src, @dst)
-}
-
-// ── What happened ─────────────────────────────────────────────────
-
-node Run @description("One execution attempt with the revision it used. Derive its slug from the workflow and the source attempt ID.") {
+// A test states what must hold. Its cases are the exact work to give each
+// version. Independent repetitions get separate case IDs, even for one input.
+node Test @description("A behavior to protect and the fixed grading rule for it.") {
     slug: String @key
-    status: enum(running, succeeded, failed, cancelled, unknown) @index
-    started_at: DateTime @index
-    finished_at: DateTime? @index
-    summary: String?
-    error_type: String? @index
+    expected: String
+    grader: String
 }
+edge TestsAgent: Test -> Agent @card(1..1)
+edge Illustrates: Feedback -> Test { @key(@src, @dst) }
+edge Targets: Version -> Test { @key(@src, @dst) }
 
-edge RunUsedRevision: Run -> Revision @card(1..1) @description("Unkeyed: a run is written once. The run's workflow is its revision's workflow.")
-
-edge RunExecutedBy: Run -> Agent @card(1..1) {
-    @key(@src, @dst)
-}
-
-node Trace @description("One agent session of a run, as the harness or tracing tool recorded it: the run's main session or a subagent's. Its events are TraceSpans; tokens, cost and tool calls are read off them.") {
+node TestCase @description("One planned trial per version. Pin tools, fixtures and any random seed in the input.") {
     slug: String @key
-    source: enum(claude-code, codex, cursor, antigravity, langsmith, langfuse, braintrust, other) @index
-    session_id: String @index
-    agent_type: String? @index @description("The kind of agent the harness ran this session as, such as a subagent type. Absent for a run's main session.")
-    url: String?
-    started_at: DateTime? @index
-    transcript: Blob? @description("The session's files, redacted of secrets, when the team keeps them in the record.")
+    input: String
+    retiredBecause: String? @description("Why the owner removed this case from future comparisons.")
 }
+edge CaseOf: TestCase -> Test @card(1..1)
 
-edge TraceOfRun: Trace -> Run @card(1..1) @description("Unkeyed: a trace is written once. Every session of a run, a subagent's too, belongs to the run.")
-
-edge TraceSpawnedBy: Trace -> Trace @card(0..1) @description("A subagent's session -> the session whose agent started it.") {
-    @key(@src, @dst)
-}
-
-edge SpawnedBySpan: Trace -> TraceSpan @card(0..1) @description("A subagent's session -> the tool call that started it, in the session it is spawned by.") {
-    @key(@src, @dst)
-}
-
-node TraceSpan @description("One event of an agent session, in order: a user or assistant message, a thinking block, a tool call, a tool result, a system notice or a compaction. Copied from the trace, never edited; a span the harness reports nothing for is left out, not estimated.") {
-    slug: String @key @description("<trace>:<span_index>")
-    span_index: I32 @index @description("Position in the session, from 0.")
-    kind: enum(user, assistant, thinking, tool_call, tool_result, system, compaction, other) @index
-    name: String? @index @description("tool_call and tool_result: the tool, such as Bash or route_ticket. system and other: the harness's event type.")
-    text: String @index @description("The event as recorded: the message, the call's arguments as JSON, the tool's output.")
-    source_ref: String? @description("The harness's own id for the event, such as a tool call id.")
-    is_error: Bool? @index @description("tool_result: the harness marked it an error, or the command it ran failed.")
-    exit_code: I32? @description("tool_result: the exit status the output reports, when it reports one.")
-    duration_ms: I64? @description("tool_result: how long the call took, as the harness reports it.")
-    model: String? @index @description("assistant, thinking and tool_call: the model that produced it.")
-    tokens_in: I64? @description("The first span of each model response: its input tokens, cached and uncached together.")
-    tokens_out: I64? @description("The same span: the response's output tokens.")
-    tokens_cache_read: I64? @description("The part of tokens_in read from the prompt cache.")
-    cost_usd: F64? @description("The same span: what the response cost, as the harness or tracing tool reports it.")
-    timestamp: DateTime @index
-}
-
-edge TraceSpanOf: TraceSpan -> Trace @card(1..1) @description("Unkeyed: a span is written once, with its trace.")
-
-edge ToolResultFor: TraceSpan -> TraceSpan @card(0..1) @description("A tool_result span -> the tool_call it answers, earlier in the same session.") {
-    @key(@src, @dst)
-}
-
-node Output @description("Something a run did outside the record: a review comment, a pull request, a message, an issue. What a judge reads beside the trace.") {
-    slug: String @key
-    kind: enum(comment, pull-request, message, issue, document, other) @index
-    title: String
-    url: String?
-    created_at: DateTime @index
-}
-
-edge OutputOfRun: Output -> Run @card(1..1) @description("Unkeyed: an output is written once.")
-
-node Evaluation @description("A judgment of one run against one criterion, by a person, a model or a rule.") {
-    slug: String @key
-    verdict: enum(pass, fail, partial) @index
-    score: F64? @description("Optional, from 0 to 1.")
-    rationale: String @description("What in the trace or output the verdict rests on. Cite the spans with EvaluationCitesSpan.")
-    method: enum(human, model, rule) @index
-    evaluated_at: DateTime @index
-}
-
-edge EvaluationOf: Evaluation -> Run @card(1..1) @description("Unkeyed: an evaluation is written once.")
-
-edge EvaluationAgainst: Evaluation -> Criterion @card(1..1) {
-    @key(@src, @dst)
-}
-
-edge EvaluatedBy: Evaluation -> Agent @card(0..1) @description("The agent that judged the run. Absent means a person did.") {
-    @key(@src, @dst)
-}
-
-edge EvaluationCitesSpan: Evaluation -> TraceSpan @description("A span the verdict rests on: the message, call or result that shows it. A tuning agent reads these instead of whole sessions.") {
-    @key(@src, @dst)
+edge Trial: Version -> TestCase {
+    grade: enum(pass, fail, inconclusive)
+    observed: String
+    receipt: String @description("Globally scoped ID of the runner's individual result.")
+    @unique(@src, @dst)
+    @unique(receipt)
 }
