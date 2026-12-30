@@ -3,7 +3,7 @@
 # For proposal review, use a stored query with an explicit branch instead.
 aliases:
   agent-owners:    {target: local-reader, graph: agents, query: agents}
-  agent-releases:  {target: local-reader, graph: agents, query: approved_versions}
+  agent-releases:  {target: local-reader, graph: agents, query: approved_agent_versions}
   agent-reviews:   {target: local-reader, graph: agents, query: awaiting_review}
   agent-failures:  {target: local-reader, graph: agents, query: failure_patterns}
   agent-runs:      {target: local-reader, graph: agents, query: production_runs}
@@ -11,4 +11,4 @@ aliases:
   agent-trace:     {target: local-reader, graph: agents, query: run_trace}
   agent-plan:      {target: local-reader, graph: agents, query: test_plan}
   agent-gaps:      {target: local-reader, graph: agents, query: missing_trials}
-  agent-compare:   {target: local-reader, graph: agents, query: compare_versions}
+  agent-compare:   {target: local-reader, graph: agents, query: compare_agent_versions}

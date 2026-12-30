@@ -4,25 +4,25 @@ query agents() @description("Who owns each agent and what outcome do they expect
     order { agent asc }
 }
 
-query versions($agent: String)
-    @description("Compare prompts, models and builds, including candidates that have never been approved.") {
-    match { $a: Agent { slug: $agent } $v versionOf $a }
-    return { $v.slug as version, $v.prompt as prompt, $v.model as model, $v.manifest as manifest,
+query agent_versions($agent: String)
+    @description("Compare the models and builds registered for one agent. Resolve instructions with agent_prompts and agent_skills.") {
+    match { $a: Agent { slug: $agent } $v agentVersionOf $a }
+    return { $v.slug as agentVersion, $v.model as model, $v.manifest as manifest,
              $v.change as change }
-    order { version asc }
+    order { agentVersion asc }
 }
 
-query approved_versions()
-    @description("Read the most recent choice for each agent, including the instructions and build to use.")
-    @instruction("Read main. Stop if the agent is missing. Obtain deployment evidence from the runtime.") {
+query approved_agent_versions()
+    @description("Read the most recent approved configuration for each agent.")
+    @instruction("Read main. Use the returned agent version to fetch agent_prompts and agent_skills at the same snapshot.") {
     match {
         $a: Agent
         $a $r:approved $v
-        $v versionOf $a
+        $v agentVersionOf $a
         $r.sequence > 0
         not { $a $new:approved $_  $new.sequence > $r.sequence }
     }
-    return { $a.slug as agent, $r.sequence as sequence, $v.slug as version, $v.prompt as prompt,
+    return { $a.slug as agent, $r.sequence as sequence, $v.slug as agentVersion,
              $v.model as model, $v.manifest as manifest, $r.at as approvedAt }
     order { agent asc }
 }
@@ -30,7 +30,7 @@ query approved_versions()
 query approval_history($agent: String)
     @description("Which versions did the owner choose, in what order and on what evidence?") {
     match { $a: Agent { slug: $agent } $a $r:approved $v }
-    return { $r.sequence as sequence, $v.slug as version, $r.by as reviewer, $r.at as approvedAt,
+    return { $r.sequence as sequence, $v.slug as agentVersion, $r.by as reviewer, $r.at as approvedAt,
              $r.reason as reason, $r.basis as basis }
     order { sequence desc }
 }
@@ -40,8 +40,8 @@ query invalid_approvals()
     match {
         $a: Agent
         $a $r:approved $v
-        $v versionOf $owner
+        $v agentVersionOf $owner
         $owner.slug != $a.slug or $r.sequence = 0
     }
-    return { $a.slug as agent, $r.sequence as sequence, $v.slug as version, $owner.slug as belongsTo }
+    return { $a.slug as agent, $r.sequence as sequence, $v.slug as agentVersion, $owner.slug as belongsTo }
 }

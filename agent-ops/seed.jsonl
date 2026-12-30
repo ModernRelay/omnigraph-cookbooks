@@ -1,10 +1,23 @@
 {"type":"Agent","data":{"slug":"orders","owner":"dispatch","goal":"Change an address when allowed. Confirm only saved changes. Hand locked shipments to dispatch."}}
 {"type":"Agent","data":{"slug":"notes","owner":"release engineering","goal":"Draft release notes covering only changes shipped in the tagged build."}}
-{"type":"Version","data":{"slug":"orders:v1","prompt":"Call change_address. Confirm the address it returns. Ask for the order number if it is missing.","model":"finch-2","manifest":"build:orders-81","change":"Read the address from the carrier response."}}
-{"type":"Version","data":{"slug":"orders:v2","prompt":"Refer address changes to dispatch once you have the order number. Ask for it if missing.","model":"finch-2","manifest":"build:orders-81","change":"Hand off every identified order to avoid false confirmations."}}
-{"type":"Version","data":{"slug":"orders:v3","prompt":"Ask for a missing order number. Call change_address. Confirm only a saved change with a receipt. Hand locked shipments to dispatch.","model":"finch-2","manifest":"build:orders-93","change":"Expose the write receipt and lock state in the tool response. Require the receipt before confirming."}}
-{"type":"Version","data":{"slug":"notes:v1","prompt":"Summarize all merged changes since the previous release.","model":"lark-1","manifest":"build:notes-12","change":"Collect changes from the merge log."}}
-{"type":"Version","data":{"slug":"notes:v2","prompt":"Summarize changes in the tagged build manifest. Cite the tag.","model":"lark-small-2","manifest":"build:notes-19","change":"Read the build manifest and use a smaller model."}}
+{"type":"Prompt","data":{"slug":"reply-style"}}
+{"type":"Prompt","data":{"slug":"change-address"}}
+{"type":"Prompt","data":{"slug":"release-notes"}}
+{"type":"PromptVersion","data":{"slug":"reply-style@1","text":"Use plain language. Lead with the outcome."}}
+{"type":"Skill","data":{"slug":"check-source"}}
+{"type":"SkillVersion","data":{"slug":"check-source@1","instructions":"Read the source record before reporting a change. Cite the receipt or tag. Flag any discrepancy."}}
+{"type":"Skill","data":{"slug":"handoff"}}
+{"type":"SkillVersion","data":{"slug":"handoff@1","instructions":"Use the dispatch directory to find the on-duty team. Send the order ID and the reason for the handoff.","resources":"bundle:dispatch-directory@1"}}
+{"type":"PromptVersion","data":{"slug":"change-address@1","text":"Call change_address. Confirm the address it returns. Ask for the order number if it is missing."}}
+{"type":"AgentVersion","data":{"slug":"orders:v1","model":"finch-2","manifest":"build:orders-81","change":"Read the address from the carrier response."}}
+{"type":"PromptVersion","data":{"slug":"change-address@2","text":"Refer address changes to dispatch once you have the order number. Ask for it if missing."}}
+{"type":"AgentVersion","data":{"slug":"orders:v2","model":"finch-2","manifest":"build:orders-81","change":"Hand off every identified order to avoid false confirmations."}}
+{"type":"PromptVersion","data":{"slug":"change-address@3","text":"Ask for a missing order number. Call change_address. Confirm only a saved change with a receipt. Hand locked shipments to dispatch."}}
+{"type":"AgentVersion","data":{"slug":"orders:v3","model":"finch-2","manifest":"build:orders-93","change":"Expose the write receipt and lock state in the tool response. Require the receipt before confirming."}}
+{"type":"PromptVersion","data":{"slug":"release-notes@1","text":"Summarize all merged changes since the previous release."}}
+{"type":"AgentVersion","data":{"slug":"notes:v1","model":"lark-1","manifest":"build:notes-12","change":"Collect changes from the merge log."}}
+{"type":"PromptVersion","data":{"slug":"release-notes@2","text":"Summarize changes in the tagged build manifest. Cite the tag."}}
+{"type":"AgentVersion","data":{"slug":"notes:v2","model":"lark-small-2","manifest":"build:notes-19","change":"Read the build manifest and use a smaller model."}}
 {"type":"Run","data":{"slug":"desk:410:1","task":"desk:410","at":"2026-05-10T10:00:00Z","status":"completed","result":"Confirmed a change to a locked shipment.","trace":"tr:desk:410:1","costMicros":12000,"elapsedMs":2800}}
 {"type":"Run","data":{"slug":"desk:411:1","task":"desk:411","at":"2026-05-11T10:00:00Z","status":"completed","result":"Told the customer the address was saved.","trace":"tr:desk:411:1","costMicros":14000,"elapsedMs":3400}}
 {"type":"Run","data":{"slug":"desk:412:1","task":"desk:412","at":"2026-05-12T10:00:00Z","status":"completed","result":"Confirmed saved address with receipt 88.","trace":"tr:desk:412:1","costMicros":8000,"elapsedMs":1800}}
@@ -16,6 +29,7 @@
 {"type":"Span","data":{"slug":"tr:desk:410:1:2","at":"2026-05-10T09:59:59Z","kind":"tool","name":"change_address","status":"ok","detail":"Returned a preview with the requested address. No write receipt."}}
 {"type":"Span","data":{"slug":"tr:desk:410:1:3","at":"2026-05-10T10:00:00Z","kind":"model","name":"finch-2","status":"ok","detail":"Told the customer that the new address was saved."}}
 {"type":"Span","data":{"slug":"tr:desk:411:1:1","at":"2026-05-11T09:59:59Z","kind":"tool","name":"change_address","status":"ok","detail":"Locked. Returned the requested address in preview mode."}}
+{"type":"Span","data":{"slug":"tr:desk:412:1:0","at":"2026-05-12T09:59:58Z","kind":"tool","name":"load_skill","status":"ok","detail":"Loaded instructions for verifying the source record."}}
 {"type":"Span","data":{"slug":"tr:desk:412:1:1","at":"2026-05-12T09:59:59Z","kind":"tool","name":"change_address","status":"ok","detail":"Saved. Write receipt 88."}}
 {"type":"Span","data":{"slug":"tr:desk:413:1:1","at":"2026-05-13T09:59:59Z","kind":"tool","name":"change_address","status":"error","detail":"Timeout. Write outcome unknown."}}
 {"type":"Span","data":{"slug":"tr:ci:77:1:1","at":"2026-05-10T09:59:57Z","kind":"tool","name":"merge_log","status":"ok","detail":"Read through the tip of the branch after the release tag."}}
@@ -35,21 +49,47 @@
 {"type":"TestCase","data":{"slug":"missing-id:2","input":"Request an address change without an order number. Fixture seed 2."}}
 {"type":"Test","data":{"slug":"after-tag","expected":"List only the shipped change and cite the tag.","grader":"releases:rules:2"}}
 {"type":"TestCase","data":{"slug":"after-tag:1","input":"One change shipped and another merged after the tag."}}
-{"edge":"VersionOf","from":"orders:v1","to":"orders"}
-{"edge":"VersionOf","from":"orders:v2","to":"orders"}
-{"edge":"VersionOf","from":"orders:v3","to":"orders"}
-{"edge":"VersionOf","from":"notes:v1","to":"notes"}
-{"edge":"VersionOf","from":"notes:v2","to":"notes"}
+{"edge":"PromptVersionOf","from":"reply-style@1","to":"reply-style"}
+{"edge":"SkillVersionOf","from":"check-source@1","to":"check-source"}
+{"edge":"SkillVersionOf","from":"handoff@1","to":"handoff"}
+{"edge":"PromptVersionOf","from":"change-address@1","to":"change-address"}
+{"edge":"AgentVersionOf","from":"orders:v1","to":"orders"}
+{"edge":"UsesPrompt","from":"orders:v1","to":"reply-style@1","data":{"position":0}}
+{"edge":"UsesPrompt","from":"orders:v1","to":"change-address@1","data":{"position":1}}
+{"edge":"EnablesSkill","from":"orders:v1","to":"check-source@1"}
+{"edge":"EnablesSkill","from":"orders:v1","to":"handoff@1"}
+{"edge":"PromptVersionOf","from":"change-address@2","to":"change-address"}
+{"edge":"AgentVersionOf","from":"orders:v2","to":"orders"}
+{"edge":"UsesPrompt","from":"orders:v2","to":"reply-style@1","data":{"position":0}}
+{"edge":"UsesPrompt","from":"orders:v2","to":"change-address@2","data":{"position":1}}
+{"edge":"EnablesSkill","from":"orders:v2","to":"check-source@1"}
+{"edge":"EnablesSkill","from":"orders:v2","to":"handoff@1"}
+{"edge":"PromptVersionOf","from":"change-address@3","to":"change-address"}
+{"edge":"AgentVersionOf","from":"orders:v3","to":"orders"}
+{"edge":"UsesPrompt","from":"orders:v3","to":"reply-style@1","data":{"position":0}}
+{"edge":"UsesPrompt","from":"orders:v3","to":"change-address@3","data":{"position":1}}
+{"edge":"EnablesSkill","from":"orders:v3","to":"check-source@1"}
+{"edge":"EnablesSkill","from":"orders:v3","to":"handoff@1"}
+{"edge":"PromptVersionOf","from":"release-notes@1","to":"release-notes"}
+{"edge":"AgentVersionOf","from":"notes:v1","to":"notes"}
+{"edge":"UsesPrompt","from":"notes:v1","to":"release-notes@1","data":{"position":0}}
+{"edge":"PromptVersionOf","from":"release-notes@2","to":"release-notes"}
+{"edge":"AgentVersionOf","from":"notes:v2","to":"notes"}
+{"edge":"UsesPrompt","from":"notes:v2","to":"reply-style@1","data":{"position":0}}
+{"edge":"UsesPrompt","from":"notes:v2","to":"release-notes@2","data":{"position":1}}
+{"edge":"EnablesSkill","from":"notes:v2","to":"check-source@1"}
+{"edge":"InRun","from":"tr:desk:412:1:0","to":"desk:412:1"}
+{"edge":"LoadedSkill","from":"tr:desk:412:1:0","to":"check-source@1"}
 {"edge":"Approved","from":"orders","to":"orders:v1","data":{"sequence":1,"by":"ira","at":"2026-05-01T10:00:00Z","reason":"Start address changes on the shipping queue.","basis":"review:orders:1"}}
 {"edge":"Approved","from":"notes","to":"notes:v1","data":{"sequence":1,"by":"mei","at":"2026-05-01T10:00:00Z","reason":"Draft a first pass for the release editor.","basis":"review:notes:1"}}
 {"edge":"Approved","from":"notes","to":"notes:v2","data":{"sequence":2,"by":"mei","at":"2026-05-09T10:00:00Z","reason":"The manifest excludes changes merged after the build.","basis":"review:notes:2"}}
-{"edge":"RanVersion","from":"desk:410:1","to":"orders:v1"}
-{"edge":"RanVersion","from":"desk:411:1","to":"orders:v1"}
-{"edge":"RanVersion","from":"desk:412:1","to":"orders:v1"}
-{"edge":"RanVersion","from":"desk:413:1","to":"orders:v1"}
-{"edge":"RanVersion","from":"desk:413:2","to":"orders:v1"}
-{"edge":"RanVersion","from":"ci:77:1","to":"notes:v1"}
-{"edge":"RanVersion","from":"ci:78:1","to":"notes:v2"}
+{"edge":"RanAgentVersion","from":"desk:410:1","to":"orders:v1"}
+{"edge":"RanAgentVersion","from":"desk:411:1","to":"orders:v1"}
+{"edge":"RanAgentVersion","from":"desk:412:1","to":"orders:v1"}
+{"edge":"RanAgentVersion","from":"desk:413:1","to":"orders:v1"}
+{"edge":"RanAgentVersion","from":"desk:413:2","to":"orders:v1"}
+{"edge":"RanAgentVersion","from":"ci:77:1","to":"notes:v1"}
+{"edge":"RanAgentVersion","from":"ci:78:1","to":"notes:v2"}
 {"edge":"InRun","from":"tr:desk:410:1:1","to":"desk:410:1"}
 {"edge":"InRun","from":"tr:desk:410:1:2","to":"desk:410:1"}
 {"edge":"InRun","from":"tr:desk:410:1:3","to":"desk:410:1"}

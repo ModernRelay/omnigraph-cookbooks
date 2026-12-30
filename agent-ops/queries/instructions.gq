@@ -1,0 +1,82 @@
+query prompt_versions($prompt: String?)
+    @description("Find exact prompt revisions, including drafts with no consumers. Omit the name for the full catalog.") {
+    match { $v: PromptVersion $v promptVersionOf $p $p.slug = $prompt or $prompt is null }
+    return { $p.slug as prompt, $v.slug as promptVersion, $v.text as text }
+    order { prompt asc, promptVersion asc }
+}
+
+query skill_versions($skill: String?)
+    @description("Find reusable skills, their instructions and any pinned supporting files.") {
+    match { $v: SkillVersion $v skillVersionOf $s $s.slug = $skill or $skill is null }
+    return { $s.slug as skill, $v.slug as skillVersion, $v.instructions as instructions, $v.resources as resources }
+    order { skill asc, skillVersion asc }
+}
+
+query agent_prompts($agentVersion: String?, $promptVersion: String?)
+    @description("Read the ordered instructions for an agent version or find every configuration using a prompt revision.")
+    @instruction("For execution supply only agentVersion. Preserve the order and exact text. Stop if no rows return.") {
+    match {
+        $v: AgentVersion
+        $v agentVersionOf $a
+        $v $part:usesPrompt $p
+        $p promptVersionOf $name
+        ($v.slug = $agentVersion or $agentVersion is null) and ($p.slug = $promptVersion or $promptVersion is null)
+    }
+    return { $a.slug as agent, $v.slug as agentVersion, $part.position as position,
+             $name.slug as prompt, $p.slug as promptVersion, $p.text as text }
+    order { agentVersion asc, position asc }
+}
+
+query agent_skills($agentVersion: String?, $skillVersion: String?)
+    @description("Read the skills available to an agent version or find every configuration offering a skill revision.")
+    @instruction("For execution supply only agentVersion. An enabled skill can remain unused.") {
+    match {
+        $v: AgentVersion
+        $v agentVersionOf $a
+        $v enablesSkill $s
+        $s skillVersionOf $name
+        ($v.slug = $agentVersion or $agentVersion is null) and ($s.slug = $skillVersion or $skillVersion is null)
+    }
+    return { $a.slug as agent, $v.slug as agentVersion, $name.slug as skill, $s.slug as skillVersion,
+             $s.instructions as instructions, $s.resources as resources }
+    order { agentVersion asc, skill asc, skillVersion asc }
+}
+
+query loaded_skills($run: String)
+    @description("Which skill loads have trace evidence on this attempt? A load alone cannot prove the agent followed the instructions.") {
+    match {
+        $r: Run { slug: $run }
+        $span inRun $r
+        $span.status = "ok"
+        $span loadedSkill $s
+        $r ranAgentVersion $v
+    }
+    return { $v.slug as agentVersion, $s.slug as skillVersion, $span.slug as span, $span.status as status,
+             $span.at as at, $r.trace as trace }
+    order { at asc, span asc }
+}
+
+query conflicting_skills()
+    @description("Block configurations that offer two revisions under one skill name.") {
+    match {
+        $v: AgentVersion
+        $v enablesSkill $left
+        $v enablesSkill $right
+        $left skillVersionOf $s
+        $right skillVersionOf $s
+        $left.slug < $right.slug
+    }
+    return { $v.slug as agentVersion, $s.slug as skill, $left.slug as first, $right.slug as second }
+}
+
+query invalid_skill_loads()
+    @description("Investigate failed operations marked as skill loads or loads outside the recorded configuration.") {
+    match {
+        $span: Span
+        $span loadedSkill $s
+        $span inRun $r
+        $r ranAgentVersion $v
+        not { $v enablesSkill $s $span.status = "ok" }
+    }
+    return { $r.slug as run, $span.slug as span, $v.slug as agentVersion, $s.slug as skillVersion }
+}

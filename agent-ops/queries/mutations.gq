@@ -4,20 +4,41 @@ query define_agent($agent: String, $owner: String, $goal: String)
     insert Agent { slug: $agent, owner: $owner, goal: $goal }
 }
 
-query add_version($agent: String, $version: String, $prompt: String, $model: String,
-                  $manifest: String, $change: String)
-    @description("Register a reproducible configuration. Use a fresh version ID whenever any part changes.") {
-    insert Version { slug: $version, prompt: $prompt, model: $model, manifest: $manifest, change: $change }
-    insert VersionOf { from: $version, to: $agent }
+query add_prompt_version($prompt: String, $promptVersion: String, $text: String)
+    @description("Register exact system instructions under a stable prompt name. Editing text requires a new revision ID.") {
+    insert Prompt { slug: $prompt }
+    insert PromptVersion { slug: $promptVersion, text: $text }
+    insert PromptVersionOf { from: $promptVersion, to: $prompt }
 }
 
-query record_run($run: String, $version: String, $task: String, $at: DateTime, $status: String,
+query add_skill_version($skill: String, $skillVersion: String, $instructions: String, $resources: String?)
+    @description("Register a skill and pin any supporting files. A change to either needs a fresh revision ID.") {
+    insert Skill { slug: $skill }
+    insert SkillVersion { slug: $skillVersion, instructions: $instructions, resources: $resources }
+    insert SkillVersionOf { from: $skillVersion, to: $skill }
+}
+
+query add_agent_version($agent: String, $agentVersion: String, $promptVersion: String,
+                        $model: String, $manifest: String, $change: String)
+    @description("Create an agent version with a single prompt and no skills.")
+    @instruction("For multiple prompts or enabled skills, append the complete new configuration in one batch.") {
+    insert AgentVersion { slug: $agentVersion, model: $model, manifest: $manifest, change: $change }
+    insert AgentVersionOf { from: $agentVersion, to: $agent }
+    insert UsesPrompt { from: $agentVersion, to: $promptVersion, position: 0 }
+}
+
+query record_skill_load($span: String, $skillVersion: String)
+    @description("Link a successful trace operation to the exact skill revision the runtime reports loading.") {
+    insert LoadedSkill { from: $span, to: $skillVersion }
+}
+
+query record_run($run: String, $agentVersion: String, $task: String, $at: DateTime, $status: String,
                  $result: String, $trace: String?, $costMicros: U64?, $elapsedMs: U64?)
     @description("Capture a finished production attempt with the version attested by the runtime.")
     @instruction("A retry of the task has its own run ID. Leave absent measurements unknown.") {
     insert Run { slug: $run, task: $task, at: $at, status: $status, result: $result,
                  trace: $trace, costMicros: $costMicros, elapsedMs: $elapsedMs }
-    insert RanVersion { from: $run, to: $version }
+    insert RanAgentVersion { from: $run, to: $agentVersion }
 }
 
 query record_span($span: String, $run: String, $at: DateTime, $kind: String,
@@ -60,21 +81,21 @@ query link_feedback($feedback: String, $test: String)
     insert Illustrates { from: $feedback, to: $test }
 }
 
-query target_test($version: String, $test: String)
+query target_test($agentVersion: String, $test: String)
     @description("Identify the behavior a change is intended to improve before looking at its scores.") {
-    insert Targets { from: $version, to: $test }
+    insert Targets { from: $agentVersion, to: $test }
 }
 
-query record_trial($version: String, $case: String, $grade: String, $observed: String, $receipt: String)
+query record_trial($agentVersion: String, $case: String, $grade: String, $observed: String, $receipt: String)
     @description("Record one graded repetition from the external evaluator.")
     @instruction("Check the case and version belong to the same agent. Never reuse a receipt or replace a grade.") {
-    insert Trial { from: $version, to: $case, grade: $grade, observed: $observed, receipt: $receipt }
+    insert Trial { from: $agentVersion, to: $case, grade: $grade, observed: $observed, receipt: $receipt }
 }
 
-query approve_version($agent: String, $version: String, $sequence: U32, $by: String,
+query approve_agent_version($agent: String, $agentVersion: String, $sequence: U32, $by: String,
                       $at: DateTime, $reason: String, $basis: String)
     @description("Record a release or rollback decision. The runtime deploys it separately.")
     @instruction("For the owner after review. Check the agent, results and current head. Use the next decision number.") {
-    insert Approved { from: $agent, to: $version, sequence: $sequence, by: $by, at: $at,
+    insert Approved { from: $agent, to: $agentVersion, sequence: $sequence, by: $by, at: $at,
                       reason: $reason, basis: $basis }
 }

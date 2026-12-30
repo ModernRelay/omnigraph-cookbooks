@@ -19,7 +19,7 @@
     },
     {
       "q": "What did the new prompt fix and what did it break?",
-      "query": "compare_versions",
+      "query": "compare_agent_versions",
       "params": {
         "baseline": "orders:v1",
         "candidate": "orders:v2"
@@ -29,7 +29,7 @@
       "q": "Which tests still need to run before release?",
       "query": "missing_trials",
       "params": {
-        "version": "orders:v3"
+        "agentVersion": "orders:v3"
       }
     },
     {

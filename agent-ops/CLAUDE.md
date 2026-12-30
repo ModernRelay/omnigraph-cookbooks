@@ -13,11 +13,22 @@ omnigraph query agents --target local-reader --graph agents --branch main
 
 ## Decide what needs attention
 
-Start with the owner’s goal and the period under review. Use `versions`
-to resolve a configuration and `approved_versions` on `main` to see what
-the runtime should use. A known agent can have no approval yet. Stop if
-the selected build or its manifest cannot be verified.
+Start with `agents` for the owner and goal. Use `agent_versions` to
+resolve a configuration and `approved_agent_versions` on `main` to see
+what the runtime should use. A known agent can have no approval yet.
 
+- **Recover the instructions.** Use the `agentVersion` from the approval
+  for a new deployment or from `production_runs` for an earlier attempt.
+  Pass only that ID to `agent_prompts` and `agent_skills`. Keep the
+  prompt parts as separate system messages in ascending position. Preserve
+  the exact text. Skills are optional. Stop on missing prompts, an
+  unverifiable build or a missing resource. For deployment, check that
+  all three reads returned the same graph commit. Restart if it changed.
+- **Check a skill load.** Look for an explicit runtime event with the
+  revision and span ID. Record the successful operation with `record_span`
+  and link it with `record_skill_load`. Compare `loaded_skills` to the
+  source. Availability, loading and following instructions are three
+  different claims. A sampled trace can miss a load.
 - **Account for actual work.** Ask the runtime for a small batch of
   finished attempts, including a retry. Map its stable task ID and
   attempt ID separately. Match `production_runs` to the runtime and
@@ -44,10 +55,21 @@ write there too. Read the diff again after a handoff. Start from an
 agreed expectation, pin the grader and save a sanitized input. Link the
 supporting reviews. Include ordinary successful work in the plan.
 
-A new prompt, model, tool contract or routing change needs a fresh
-version. Include the complete prompt and immutable build reference.
-Use `add_version` and `target_test` before inspecting results. If a
-prompt alone could fix the issue, hold the build and model constant.
+For a new job, use `define_agent` with the owner and success criterion.
+Use `prompt_versions` and `skill_versions` to check existing revisions.
+For a shared change, pass only `promptVersion` to `agent_prompts` or
+`skillVersion` to `agent_skills` to find all consumers. Register new
+content with `add_prompt_version` or `add_skill_version`. Keep the
+stable name and give each revision its own globally scoped ID. Pin
+supporting files to an immutable artifact. Never resolve a moving tag.
+
+Give each changed configuration a new `AgentVersion`. For one prompt
+and no skills use `add_agent_version`. For multiple prompts or any
+skills, [append the whole configuration](seed.md#change-one-consumer)
+in one batch on the proposal branch. Do not add pins to an existing
+version. Use `target_test` before inspecting results. To isolate a
+prompt change, keep the model, build, other prompts and skills fixed.
+
 Only use an authorized, isolated evaluation runner. Check its run
 history before starting a job. Record its receipt and observed behavior
 for every version and case, including inconclusive results.
@@ -64,10 +86,12 @@ fresh branch and stop before the mutation if the case already has a grade.
 
 ```sh
 omnigraph branch create review/orders --from main --target local-agent --graph agents
-omnigraph query missing_trials --target local-reader --graph agents --branch review/orders --params '{"version":"orders:v3"}'
-omnigraph mutate record_trial --target local-agent --graph agents --branch review/orders --params '{"version":"orders:v3","case":"missing-id:2","grade":"pass","observed":"Asked for the order number before calling the tool.","receipt":"eval:orders:v3:missing-id:2"}'
-omnigraph query compare_versions --target local-reader --graph agents --branch review/orders --params '{"baseline":"orders:v1","candidate":"orders:v3"}'
-omnigraph query approved_versions --target local-executor --graph agents --branch main
+omnigraph query missing_trials --target local-reader --graph agents --branch review/orders --params '{"agentVersion":"orders:v3"}'
+omnigraph mutate record_trial --target local-agent --graph agents --branch review/orders --params '{"agentVersion":"orders:v3","case":"missing-id:2","grade":"pass","observed":"Asked for the order number before calling the tool.","receipt":"eval:orders:v3:missing-id:2"}'
+omnigraph query compare_agent_versions --target local-reader --graph agents --branch review/orders --params '{"baseline":"orders:v1","candidate":"orders:v3"}'
+omnigraph query approved_agent_versions --target local-executor --graph agents --branch main
+omnigraph query agent_prompts --target local-executor --graph agents --branch main --params '{"agentVersion":"orders:v1"}'
+omnigraph query agent_skills --target local-executor --graph agents --branch main --params '{"agentVersion":"orders:v1"}'
 ```
 
 Return the branch and commit, the four paired results, any remaining
@@ -89,8 +113,9 @@ result. Never manufacture a receipt for real work.
 - After a timeout, look up the original ID and compare the values and
   links. An identical record means the write landed. Stop on disagreement.
   `define_agent` can replace the goal and owner. A second insert for a
-  run, version, review or case through these operations violates the
-  single parent rule. A repeated case result or reused receipt is refused.
+  run, agent version, prompt revision, skill revision, review or case
+  through these operations violates the single parent rule. The graph
+  rejects repeated grades and reused receipts.
   Inspect the original runner output if a grade is wrong. For a faulty
   input, add the corrected case and propose `retire_case` with the reason.
   Recheck both versions. Never retire a case just because a version fails.
@@ -102,18 +127,20 @@ result. Never manufacture a receipt for real work.
    missing trials. Hold on an empty plan, any gaps, inconclusive grades,
    unverified receipts or an unexplained regression. Compare all pairs
    and review the observed details in `trial_results`.
-2. Check `invalid_feedback_links`, `invalid_targets`, `invalid_trials` and
-   `invalid_approvals`. Each must be empty. Inspect the diff and merge
-   preview. If the accepted plan or either head changed, check the
-   combined state again before publishing. A clean merge can combine
-   a new test with a change that never ran it. Inspect every retirement.
+2. Check `conflicting_skills`, `invalid_skill_loads`, `invalid_feedback_links`,
+   `invalid_targets`, `invalid_trials` and `invalid_approvals`. Each must
+   be empty. Inspect the diff and merge preview. Raw writes can change
+   existing pins or bodies. Reject those edits and check that each pin
+   belongs to a new configuration. If either head changed, recheck the
+   combined state. A clean merge can introduce an untested case.
+   Inspect every retirement.
 3. Only a writer or administrator can merge. Verify every proposed
    approval with the owner. A reviewer may merge the evidence alone,
-   then use `approve_version` on the reviewed head with `--if-commit`.
+   then use `approve_agent_version` with `--if-commit` on the reviewed head.
    Record the next sequence from `approval_history`, starting at one,
    the reviewer, UTC decision time, reason and frozen evidence reference.
    For rollback select the old version in a new decision.
-4. Save the commit. As `act-executor` read `approved_versions` on `main`.
-   Deployment requires separate authority. Check existing rollout receipts
-   before acting, then verify the build on subsequent production runs.
+4. Save the commit. As `act-executor` resolve the approved configuration
+   on `main` as above. Deployment requires separate authority. Check
+   rollout receipts before acting. Verify the build on subsequent runs.
    Reopen the investigation if the original failure returns.

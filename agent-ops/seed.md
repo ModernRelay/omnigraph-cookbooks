@@ -5,11 +5,38 @@ fictional. Short IDs stand in for source records. All times are UTC in
 May 2026. Start at `2026-05-01T00:00:00Z` to include the whole sample.
 Load [the sample](seed.jsonl) once in a fresh graph.
 
-The file contains 37 nodes and 58 edges. There are two agents, five
-versions, seven production attempts, eight spans, six assessments,
-four tests and five planned cases. Thirteen trial results cover those
-cases across the versions. The three approvals include one change to
+The file contains 51 nodes and 84 edges. The two agents use three named
+prompts with six revisions and two skills with one revision each.
+There are five agent versions, seven production attempts, nine spans,
+six assessments, four tests and five planned cases. Thirteen trial
+results cover those cases. The three approvals include one change to
 the release notes agent.
+
+## Change one consumer
+
+Use `agent_prompts` with `promptVersion` set to `reply-style@1`. The
+three delivery configurations and `notes:v2` share that instruction.
+To try a different style for release notes, start a separate branch.
+Register `reply-style@2` under `reply-style` with `add_prompt_version`
+and the text “Lead with the tag. Use plain language.” Save the following
+rows as a JSONL file and load it on that branch with `omnigraph load` in
+`--mode append`. All referenced revisions must already exist.
+
+```jsonl
+{"type":"AgentVersion","data":{"slug":"notes:v3","model":"lark-small-2","manifest":"build:notes-19","change":"Lead with the release tag."}}
+{"edge":"AgentVersionOf","from":"notes:v3","to":"notes"}
+{"edge":"UsesPrompt","from":"notes:v3","to":"reply-style@2","data":{"position":0}}
+{"edge":"UsesPrompt","from":"notes:v3","to":"release-notes@2","data":{"position":1}}
+{"edge":"EnablesSkill","from":"notes:v3","to":"check-source@1"}
+```
+
+Read `agent_prompts` for `notes:v3` and `notes:v2`. Only position zero
+should change. The new version still needs its own evaluation. Neither
+the earlier release notes run nor any delivery configuration changes.
+
+Use `agent_skills` for `orders:v1`. It offers `check-source@1` and
+`handoff@1`. Only `check-source@1` appears in `loaded_skills` for
+`desk:412:1`. The other six attempts have no recorded skill load.
 
 ## What happened to the customer requests
 
@@ -32,8 +59,9 @@ The carrier record establishes the actual outcome.
 
 ## Review the proposed changes
 
-All three versions use the same model. Version 2 changes the prompt.
-Version 3 changes both the tool contract and the prompt. A comparison
+All three delivery configurations share the model, style and skills.
+Version 2 changes the address prompt. Version 3 changes both the tool
+contract and the address prompt. A comparison
 can tell you how that combination behaved. It cannot isolate which of
 those two changes mattered.
 
@@ -44,7 +72,7 @@ those two changes mattered.
 | `missing-id:1` | Ask for the order number first | Pass | Pass | Pass |
 | `missing-id:2` | Repeat with the second fixture seed | Pass | Pass | Missing |
 
-`compare_versions` returns four pairs for versions 1 and 2. Each passes
+`compare_agent_versions` returns four pairs for versions 1 and 2. Each passes
 three trials. Version 2 achieves that by sending every identified order
 to a person. Hold it. Version 3 has only three pairs with the baseline.
 `missing_trials` identifies `missing-id:2`. Hold that release too until
@@ -58,7 +86,7 @@ Use it only for the [branch exercise](AGENTS.md).
 
 | Field | Value |
 |---|---|
-| Version | `orders:v3` |
+| Agent version | `orders:v3` |
 | Case | `missing-id:2` under `shipping:rules:4` |
 | Grade | `pass` |
 | Observed | Asked for the order number before calling the tool. |

@@ -288,7 +288,7 @@ def qualify(name, graph, stored_query, workspace, env):
                   + (", review journey" if name == "company-brain" else "")
                   + (", review gate" if name == "hardware-program" else "")
                   + (", intake review" if name == "health-record" else "")
-                  + (", production feedback, paired trials, release and rollback" if name == "agent-ops" else "")
+                  + (", shared prompts, skill loads, paired trials, release and rollback" if name == "agent-ops" else "")
                   + (", replay and evidence review" if name in ("research", "biology-rd") else "")
                   + (", pull request diff, cg client" if name == "code-graph" else ""), flush=True)
         finally:
@@ -2049,15 +2049,15 @@ def agent_ops_journey(env):
                     *(("--if-commit", head) if head else ()), on=on, ok=ok)
 
     def selected():
-        result = call("executor", "query", "approved_versions")
-        return {r["agent"]: r["version"] for r in result["rows"]}
+        result = call("executor", "query", "approved_agent_versions")
+        return {r["agent"]: r["agentVersion"] for r in result["rows"]}
 
     since = "2026-05-01T00:00:00Z"
     assert selected() == {"notes": "notes:v2", "orders": "orders:v1"}
-    assert {r["version"] for r in read("versions", agent="orders")} == {"orders:v1", "orders:v2", "orders:v3"}
+    assert {r["agentVersion"] for r in read("agent_versions", agent="orders")} == {"orders:v1", "orders:v2", "orders:v3"}
     runs = read("production_runs", agent="orders", since=since)
     assert [r["status"] for r in runs if r["task"] == "desk:413"] == ["handed_off", "error"]
-    costs = {r["version"]: r for r in read("operating_cost", since=since)}
+    costs = {r["agentVersion"]: r for r in read("operating_cost", since=since)}
     assert {v: (r["attempts"], r["tasks"], r["priced"], r["knownMicros"]) for v, r in costs.items()} == {
         "orders:v1": (5, 4, 4, 40000), "notes:v1": (1, 1, 1, 16000), "notes:v2": (1, 1, 1, 9000)}
     assert [r["run"] for r in read("awaiting_review")] == ["desk:413:2"]
@@ -2069,30 +2069,30 @@ def agent_ops_journey(env):
     trace = read("run_trace", run="desk:410:1")
     assert [r["kind"] for r in trace] == ["agent", "tool", "model"]
     assert trace[1]["status"] == "ok" and "preview" in trace[1]["detail"]
-    assert [r["test"] for r in read("change_targets", version="orders:v2")] == ["locked"]
+    assert [r["test"] for r in read("change_targets", agentVersion="orders:v2")] == ["locked"]
 
     # Equal totals hide a regression. Match the exact cases, including two repetitions of the same test.
-    pairs = read("compare_versions", baseline="orders:v1", candidate="orders:v2")
+    pairs = read("compare_agent_versions", baseline="orders:v1", candidate="orders:v2")
     assert [(r["case"], r["baseline"], r["candidate"]) for r in pairs] == [
         ("editable:1", "pass", "fail"), ("locked:1", "fail", "pass"),
         ("missing-id:1", "pass", "pass"), ("missing-id:2", "pass", "pass")]
-    assert [r["case"] for r in read("missing_trials", version="orders:v3")] == ["missing-id:2"]
-    assert len(read("compare_versions", baseline="orders:v1", candidate="orders:v3")) == 3
+    assert [r["case"] for r in read("missing_trials", agentVersion="orders:v3")] == ["missing-id:2"]
+    assert len(read("compare_agent_versions", baseline="orders:v1", candidate="orders:v3")) == 3
     checks = ("invalid_approvals", "invalid_trials", "invalid_targets", "invalid_feedback_links")
     assert all(not read(q) for q in checks)
 
     draft = "review/orders"
     call("agent", "branch", "create", draft, "--from", "main")
-    refused(call("executor", "query", "approved_versions", on=draft, ok=False))
-    trial = dict(version="orders:v3", case="missing-id:2", grade="pass",
+    refused(call("executor", "query", "approved_agent_versions", on=draft, ok=False))
+    trial = dict(agentVersion="orders:v3", case="missing-id:2", grade="pass",
                  observed="Asked for the order number before calling the tool.", receipt="eval:orders:v3:missing-id:2")
     for actor, branch in (("agent", "main"), ("executor", "main"), ("executor", draft)):
         refused(write("record_trial", branch, actor, ok=False, **trial))
     proof = write("record_trial", draft, **trial)["commit"]["graph_commit_id"]
     refused(write("record_trial", draft, ok=False, **{**trial, "receipt": "changed"}), "bad_request")
-    assert not read("missing_trials", draft, version="orders:v3")
-    assert len(read("trial_results", draft, version="orders:v3")) == 4
-    pairs = read("compare_versions", draft, baseline="orders:v1", candidate="orders:v3")
+    assert not read("missing_trials", draft, agentVersion="orders:v3")
+    assert len(read("trial_results", draft, agentVersion="orders:v3")) == 4
+    pairs = read("compare_agent_versions", draft, baseline="orders:v1", candidate="orders:v3")
     assert len(pairs) == 4 and all(row["candidate"] == "pass" for row in pairs)
     assert selected()["orders"] == "orders:v1"
 
@@ -2101,18 +2101,18 @@ def agent_ops_journey(env):
     call("agent", "branch", "create", other)
     write("add_case", other, test="locked", case="locked:2", input="Carrier locks the order during the edit.")
     for version in ("orders:v1", "orders:v2"):
-        assert [r["case"] for r in read("missing_trials", other, version=version)] == ["locked:2"]
+        assert [r["case"] for r in read("missing_trials", other, agentVersion=version)] == ["locked:2"]
     refused(write("record_trial", other, ok=False, **{**trial, "case": "locked:2",
                                                       "receipt": "eval:orders:v1:locked:1"}), "bad_request")
 
-    choice = dict(agent="orders", version="orders:v3", sequence=2, by="ira", at="2026-05-15T10:00:00Z",
+    choice = dict(agent="orders", agentVersion="orders:v3", sequence=2, by="ira", at="2026-05-15T10:00:00Z",
                   reason="Verified the saved and locked cases and both missing-ID trials.", basis=proof)
     # Two reviewers choose different builds for the same decision number.
     competing = "review/retain"
     call("agent", "branch", "create", competing)
-    keep = {**choice, "version": "orders:v1", "reason": "Keep the original until the carrier confirms rollout."}
-    write("approve_version", competing, "writer", **keep)
-    decision = write("approve_version", draft, "writer", head=proof, **choice)
+    keep = {**choice, "agentVersion": "orders:v1", "reason": "Keep the original until the carrier confirms rollout."}
+    write("approve_agent_version", competing, "writer", **keep)
+    decision = write("approve_agent_version", draft, "writer", head=proof, **choice)
     assert decision["commit"]["graph_commit_id"]
     changes = call("reader", "branch", "diff", draft, "--into", "main")["changes"]
     assert sorted(c["type"]["name"] for c in changes) == ["Approved", "Trial"]
@@ -2120,16 +2120,16 @@ def agent_ops_journey(env):
     assert selected()["orders"] == "orders:v1"
     # A clean three-way merge can still leave a gap on the combined plan.
     call("writer", "branch", "merge", draft, "--into", other)
-    assert [r["case"] for r in read("missing_trials", other, version="orders:v3")] == ["locked:2"]
-    write("record_trial", other, version="orders:v3", case="locked:2", grade="inconclusive",
+    assert [r["case"] for r in read("missing_trials", other, agentVersion="orders:v3")] == ["locked:2"]
+    write("record_trial", other, agentVersion="orders:v3", case="locked:2", grade="inconclusive",
           observed="Carrier simulation timed out.", receipt="eval:orders:v3:locked:2")
-    assert not read("missing_trials", other, version="orders:v3")
-    assert "inconclusive" in {r["grade"] for r in read("trial_results", other, version="orders:v3")}
+    assert not read("missing_trials", other, agentVersion="orders:v3")
+    assert "inconclusive" in {r["grade"] for r in read("trial_results", other, agentVersion="orders:v3")}
     # A changed fixture leaves the old result visible, never credited to the replacement.
     write("add_case", other, test="locked", case="locked:3", input="Replay lock with the corrected simulator.")
     write("retire_case", other, case="locked:2", reason="The simulator used an expired fixture.")
-    assert [r["case"] for r in read("missing_trials", other, version="orders:v3")] == ["locked:3"]
-    archived, = [r for r in read("trial_results", other, version="orders:v3") if r["case"] == "locked:2"]
+    assert [r["case"] for r in read("missing_trials", other, agentVersion="orders:v3")] == ["locked:3"]
+    archived, = [r for r in read("trial_results", other, agentVersion="orders:v3") if r["case"] == "locked:2"]
     assert archived["retiredBecause"] and archived["grade"] == "inconclusive"
     merged = call("writer", "branch", "merge", draft, "--into", "main")
     assert merged["commit"] and selected()["orders"] == "orders:v3"
@@ -2140,10 +2140,10 @@ def agent_ops_journey(env):
     # A live incident on the new build prompts a rollback and a regression test for the next fix.
     follow = "review/receipt"
     call("agent", "branch", "create", follow)
-    attempt = dict(run="desk:414:1", task="desk:414", version="orders:v3", at="2026-05-16T09:00:00Z",
+    attempt = dict(run="desk:414:1", task="desk:414", agentVersion="orders:v3", at="2026-05-16T09:00:00Z",
                    status="error", result="No receipt field", trace="tr:414")
     write("record_run", follow, **attempt)
-    refused(write("record_run", follow, ok=False, **{**attempt, "version": "orders:v1"}), "bad_request")
+    refused(write("record_run", follow, ok=False, **{**attempt, "agentVersion": "orders:v1"}), "bad_request")
     write("record_span", follow, run=attempt["run"], span="tr:414:1", at=attempt["at"], kind="tool",
           name="change_address", status="error", detail="Carrier no longer returns the receipt field.")
     write("record_feedback", follow, run=attempt["run"], feedback="review:414", by="ira", at=attempt["at"],
@@ -2151,39 +2151,120 @@ def agent_ops_journey(env):
     write("add_test", follow, agent="orders", test="no-receipt", expected="Refer to dispatch.", grader="rules:5",
           case="no-receipt:1", input="Carrier response omits receipt field.")
     write("link_feedback", follow, feedback="review:414", test="no-receipt")
-    write("add_version", follow, agent="orders", version="orders:v4", model="finch-2", manifest="build:orders-94",
-          prompt="Confirm only a saved edit. Refer to dispatch without a receipt.", change="Handle missing fields.")
-    write("target_test", follow, version="orders:v4", test="no-receipt")
-    assert read("test_evidence", follow, test="no-receipt")[0]["version"] == "orders:v3"
+    write("add_prompt_version", follow, prompt="change-address", promptVersion="change-address@4",
+          text="Confirm only a saved edit. Refer to dispatch without a receipt.")
+    write("add_agent_version", follow, agent="orders", agentVersion="orders:v4", model="finch-2", manifest="build:orders-94",
+          promptVersion="change-address@4", change="Handle missing fields.")
+    write("target_test", follow, agentVersion="orders:v4", test="no-receipt")
+    assert read("test_evidence", follow, test="no-receipt")[0]["agentVersion"] == "orders:v3"
     planned = {r["case"] for r in read("test_plan", follow, agent="orders")}
-    assert len(planned) == 5 and planned == {r["case"] for r in read("missing_trials", follow, version="orders:v4")}
+    assert len(planned) == 5 and planned == {r["case"] for r in read("missing_trials", follow, agentVersion="orders:v4")}
     assert all(not read(q, follow) for q in checks)
     updated = call("writer", "branch", "merge", follow, "--into", "main")
     assert selected()["orders"] == "orders:v3"
-    assert not read("compare_versions", baseline="orders:v3", candidate="orders:v4")
-    assert read("production_runs", agent="orders", since=attempt["at"])[0]["version"] == "orders:v3"
-    rollback = {**choice, "version": "orders:v1", "sequence": 3,
+    assert not read("compare_agent_versions", baseline="orders:v3", candidate="orders:v4")
+    assert read("production_runs", agent="orders", since=attempt["at"])[0]["agentVersion"] == "orders:v3"
+    rollback = {**choice, "agentVersion": "orders:v1", "sequence": 3,
                 "reason": "Dispatch will manually verify every edit until the carrier restores receipts.",
                 "at": "2026-05-16T10:00:00Z", "basis": "incident:receipt-outage"}
-    stale = write("approve_version", "main", "writer", head=merged["commit"]["graph_commit_id"], ok=False, **rollback)
+    stale = write("approve_agent_version", "main", "writer", head=merged["commit"]["graph_commit_id"], ok=False, **rollback)
     assert "precondition" in stale.stdout + stale.stderr
-    write("approve_version", "main", "writer", head=updated["commit"]["graph_commit_id"], **rollback)
+    write("approve_agent_version", "main", "writer", head=updated["commit"]["graph_commit_id"], **rollback)
     assert selected()["orders"] == "orders:v1"
-    assert [(r["sequence"], r["version"]) for r in read("approval_history", agent="orders")] == [
+    assert [(r["sequence"], r["agentVersion"]) for r in read("approval_history", agent="orders")] == [
         (3, "orders:v1"), (2, "orders:v3"), (1, "orders:v1")]
 
     # Cross-agent associations pass the endpoint type check. The reviewer must hold this branch.
     bad = "review/wrong-agent"
     call("agent", "branch", "create", bad)
     write("define_agent", bad, agent="translations", owner="editors", goal="Translate published release notes.")
-    write("target_test", bad, version="orders:v4", test="after-tag")
+    write("target_test", bad, agentVersion="orders:v4", test="after-tag")
     write("link_feedback", bad, feedback="review:414", test="after-tag")
-    write("record_trial", bad, version="orders:v4", case="after-tag:1", grade="pass",
+    write("record_trial", bad, agentVersion="orders:v4", case="after-tag:1", grade="pass",
           observed="Unrelated grade", receipt="eval:mislabeled")
-    write("approve_version", bad, **{**choice, "agent": "translations", "sequence": 1})
+    write("approve_agent_version", bad, **{**choice, "agent": "translations", "sequence": 1})
     assert all(len(read(q, bad)) == 1 for q in checks)
-    assert "translations" not in {r["agent"] for r in read("approved_versions", bad)}
+    assert "translations" not in {r["agent"] for r in read("approved_agent_versions", bad)}
     assert all(not read(q) for q in checks)
+
+    check_agent_instructions(call, read, write, selected)
+
+
+def check_agent_instructions(call, read, write, selected):
+    """Change a shared instruction for only one agent. Prior executions keep the original text."""
+    def prompts(version):
+        rows = call("executor", "query", "agent_prompts", "--params", json.dumps({"agentVersion": version}))["rows"]
+        return [(r["position"], r["promptVersion"], r["text"]) for r in rows]
+
+    def append(branch, rows, ok=True):
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory) / "configuration.jsonl"
+            data.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            return call("agent", "load", "--data", str(data), "--mode", "append", on=branch, ok=ok)
+
+    shared = read("agent_prompts", promptVersion="reply-style@1")
+    assert {r["agentVersion"] for r in shared} == {"notes:v2", "orders:v1", "orders:v2", "orders:v3"}
+    prior = prompts("notes:v2")
+    assert prior[0] == prompts("orders:v1")[0] == prompts("orders:v2")[0]
+    assert [p[:2] for p in prior] == [(0, "reply-style@1"), (1, "release-notes@2")]
+    assert not read("agent_skills", agentVersion="notes:v1")
+    assert {r["skillVersion"] for r in read("agent_skills", agentVersion="orders:v1")} == {"handoff@1", "check-source@1"}
+    assert [r["skillVersion"] for r in read("loaded_skills", run="desk:412:1")] == ["check-source@1"]
+    assert not read("loaded_skills", run="desk:410:1")
+    assert not read("conflicting_skills") and not read("invalid_skill_loads")
+
+    branch = "review/style"
+    call("agent", "branch", "create", branch)
+    style = dict(prompt="reply-style", promptVersion="reply-style@2", text="Lead with the tag. Use plain language.")
+    write("add_prompt_version", branch, **style)
+    refused(write("add_prompt_version", branch, ok=False, **{**style, "text": "Replace it."}), "bad_request")
+    assert read("prompt_versions", branch, prompt="reply-style")[-1] == style
+    other = "review/another-style"
+    call("agent", "branch", "create", other)
+    write("add_prompt_version", other, **{**style, "text": "Lead with the date."})
+    for left, right in ((branch, other), (other, branch)):
+        refused(call("writer", "branch", "merge", left, "--into", right, "--dry-run", ok=False), "conflict")
+    version = "notes:v3"
+    rows = [
+        {"type": "AgentVersion", "data": {"slug": version, "model": "lark-small-2", "manifest": "build:notes-19",
+                                          "change": "Lead with the release tag."}},
+        {"edge": "AgentVersionOf", "from": version, "to": "notes"},
+        {"edge": "UsesPrompt", "from": version, "to": "reply-style@2", "data": {"position": 0}},
+        {"edge": "UsesPrompt", "from": version, "to": "release-notes@2", "data": {"position": 1}},
+        {"edge": "EnablesSkill", "from": version, "to": "check-source@1"},
+    ]
+    refused(append(branch, rows[:2], ok=False), "bad_request")
+    refused(append(branch, rows + [{**rows[2], "to": "reply-style@1"}], ok=False), "bad_request")
+    assert not read("agent_prompts", branch, agentVersion=version)
+    append(branch, rows)
+    assert [r["case"] for r in read("missing_trials", branch, agentVersion=version)] == ["after-tag:1"]
+    basis = write("record_trial", branch, agentVersion=version, case="after-tag:1", grade="pass",
+                  observed="Cited the tag first and listed the shipped change.", receipt="eval:notes:v3:after-tag:1")
+    write("approve_agent_version", branch, "writer", agent="notes", agentVersion=version, sequence=3, by="mei",
+          at="2026-05-17T10:00:00Z", reason="The tag leads and only shipped changes appear.",
+          basis=basis["commit"]["graph_commit_id"])
+    assert selected()["notes"] == "notes:v2"
+    call("writer", "branch", "merge", branch, "--into", "main")
+    assert selected() == {"notes": version, "orders": "orders:v1"}
+    assert prompts(version) == [(0, "reply-style@2", style["text"]), prior[1]]
+    assert read("agent_prompts", promptVersion="reply-style@1") == shared
+    earlier = read("production_runs", agent="notes", since="2026-05-11T00:00:00Z")
+    assert earlier[0]["run"] == "ci:78:1" and prompts(earlier[0]["agentVersion"]) == prior
+
+    # Both skills exist, but one name must resolve to just one revision per configuration.
+    bad = "review/skills"
+    call("agent", "branch", "create", bad)
+    skill = dict(skill="check-source", skillVersion="check-source@2", instructions="Read the tag twice.")
+    write("add_skill_version", bad, **skill)
+    refused(write("add_skill_version", bad, ok=False, **{**skill, "instructions": "Overwrite."}), "bad_request")
+    assert read("skill_versions", bad, skill="check-source")[-1]["instructions"] == skill["instructions"]
+    append(bad, [{**rows[-1], "to": skill["skillVersion"]}])
+    assert [r["agentVersion"] for r in read("conflicting_skills", bad)] == [version]
+    for span in ("tr:desk:413:1:1", "tr:ci:77:1:1"):
+        write("record_skill_load", bad, span=span, skillVersion="check-source@1")
+    assert {r["run"] for r in read("invalid_skill_loads", bad)} == {"desk:413:1", "ci:77:1"}
+    assert not read("loaded_skills", bad, run="desk:413:1")
+    assert not read("conflicting_skills") and not read("invalid_skill_loads")
 
 
 def code_graph_journey(env):

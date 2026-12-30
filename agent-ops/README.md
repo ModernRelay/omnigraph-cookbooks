@@ -7,11 +7,11 @@ investigate failures, turn them into regression tests and propose changes
 to their own prompts, tools and models. The people accountable for the
 work define success and decide which changes to release.
 
-A customer correction often lives in a support ticket, the tool calls in
-a trace and the prompt in a separate registry. Joining them by the
-attempt that produced the answer lets a reviewing agent check the actual
-outcome, reproduce the problem and test a fix. The next agent can pick
-up that work without asking someone to reconstruct it from three tools.
+An engineer can change a shared prompt for one agent, test it against
+production mistakes and roll it out without changing other agents.
+A reviewer can recover the exact instructions and tools available on an
+earlier run. When a trace records a skill load, the reviewer can also see
+which revision the agent consulted.
 
 To make this routine, have your scheduler start a review after a batch
 of work or a user correction. Give the reviewer access to the evidence,
@@ -26,28 +26,41 @@ changes in isolation.
 
 ```mermaid
 flowchart LR
-  Agent -- Approved --> Version
-  Run -- RanVersion --> Version
+  Agent -- Approved --> AgentVersion
+  AgentVersion -- UsesPrompt --> PromptVersion
+  AgentVersion -- EnablesSkill --> SkillVersion
+  Run -- RanAgentVersion --> AgentVersion
   Span -- InRun --> Run
+  Span -- LoadedSkill --> SkillVersion
   Feedback -- Reviews --> Run
   Feedback -- Illustrates --> Test
-  Version -- Targets --> Test
   TestCase -- CaseOf --> Test
-  Version -- Trial --> TestCase
+  AgentVersion -- Trial --> TestCase
 ```
 
-**Run the service.** An `Agent` has a continuing job, an owner and a
-standard for success. A `Version` pins its prompt, model and a build
-manifest covering tools, routing and delegated work. Each approval
-records a choice and its evidence. A rollback selects a previous version
-again. A `Run` records the version the runtime actually used, even during
-a partial rollout. Retrying the same task creates another attempt with
-its own cost.
+**Configure the agent.** An `Agent` has a continuing job, an owner and a
+standard for success. An `AgentVersion` selects a model, an immutable
+build manifest, ordered system instructions and any skills the runtime
+can load. The manifest identifies the tools, routing and runtime settings.
+
+**Share instructions.** Each `Prompt` groups revisions of the same
+instruction. The text lives on `PromptVersion`. A `Skill` groups
+revisions of an on-demand procedure. A `SkillVersion` holds its
+instructions and a reference to any supporting files. Each agent version
+chooses exact revisions. Publishing a new prompt or skill leaves every
+existing configuration intact.
+
+**Run the service.** Each approval records a choice and its evidence.
+A rollback selects a previous agent version again. A `Run` records the
+configuration the runtime actually used, even during a partial rollout.
+Retrying the same task creates another attempt with its own cost.
 
 **Check the outcome.** A `Span` captures a relevant operation from the
-trace. A `Feedback` record says whether the work met the goal and cites
-evidence such as the resulting order or a human correction. Several
-people or agents can assess the same run. Keep disagreements visible.
+trace. `LoadedSkill` identifies a revision the runtime reports loading.
+An absent span leaves that question open. A `Feedback` record says
+whether the work met the goal and cites evidence such as the resulting
+order or a human correction. Several people or agents can assess the
+same run. Keep disagreements visible.
 
 **Improve the system.** A `Test` states the behavior to protect and the
 grading rule. Each `TestCase` supplies one fixed input or repetition.
@@ -64,7 +77,8 @@ versions on `main`. The [policy](policies/graph.policy.yaml) lets
 `act-agent` create and change unprotected branches. It cannot write to
 `main`, merge or delete a branch. The runtime role, `act-executor`, can
 read all of `main`, including candidates, and cannot read drafts on
-other branches. It must use `approved_versions` to select a build.
+other branches. It must use `approved_agent_versions` to select a build,
+then `agent_prompts` and `agent_skills` to resolve its instructions.
 
 A writer or administrator checks the diff and the three-way merge
 preview. Two decisions with the same number for one agent conflict at
@@ -72,24 +86,26 @@ merge. Adding a test on one branch and a candidate on another can merge
 cleanly. Check the combined plan for missing results before approving.
 
 Merging a candidate makes it available for evaluation. A separate
-`approve_version` decision on `main` tells the runtime which version to
-use. The policy lets agents draft that decision on a branch, so verify
-the owner’s approval before merging it. Check the runtime’s deployment
-receipt to see when the change took effect.
+`approve_agent_version` decision on `main` tells the runtime which
+configuration to use. Agents can draft that decision on a branch.
+Verify the owner’s approval before merging it. Check the runtime’s
+deployment receipt to see when the change took effect.
 
 ## Agents and workflows
 
 | Kind | Workflow | Assignment | Stored queries |
 |---|---|---|---|
-| Act | Set up an agent | Agree on an outcome with the owner. Register the configuration and check the prompt and build a worker would receive. | `define_agent`, `add_version`, `versions`, `approved_versions` |
+| Act | Set up an agent | Agree on an outcome with the owner. Register the instructions and build, then check what a worker would receive. | `define_agent`, `add_prompt_version`, `add_agent_version`, `agent_prompts` |
+| Maintain | Revise shared instructions | Find every configuration using the old revision. Register new text or supporting files and propose which agents should adopt them. | `agent_prompts`, `agent_skills`, `add_prompt_version`, `add_skill_version` |
+| Capture | Check skill use | Compare available skills with the loads in the trace. Link only a successful load with an exact revision ID. | `agent_skills`, `run_trace`, `record_skill_load`, `loaded_skills` |
 | Capture | Account for production work | Match each attempt to the observed build. Record retries, costs and selected tool or subagent calls. | `production_runs`, `record_run`, `record_span`, `operating_cost` |
 | Maintain | Check the work | Find unreviewed runs. Compare the response with the resulting state and cite any correction or uncertainty. | `awaiting_review`, `run_trace`, `record_feedback`, `feedback` |
-| Maintain | Investigate recurring mistakes | Group reports by behavior. Check independent tasks and identify the first point where the agent could have acted differently. | `failure_patterns`, `test_evidence`, `run_trace`, `versions` |
+| Maintain | Investigate recurring mistakes | Group reports by behavior. Check independent tasks and identify the first point where the agent could have acted differently. | `failure_patterns`, `test_evidence`, `run_trace`, `agent_versions` |
 | Act | Build a regression test | Agree on the expected behavior, preserve the examples and add a case that should still work after the fix. | `add_test`, `link_feedback`, `add_case`, `test_plan` |
 | Maintain | Correct the test plan | Replace a faulty input, document why the old case was retired and check which versions need another evaluation. | `add_case`, `retire_case`, `missing_trials`, `trial_results` |
-| Act | Test a change | Propose a version and name its intended effect. With permission, run both versions in the evaluation harness and attach each result. | `add_version`, `target_test`, `record_trial`, `trial_results` |
-| Maintain | Review a release | Check coverage on both versions, inspect regressions and hand the owner the results and any unresolved risks. | `change_targets`, `missing_trials`, `compare_versions`, `trial_results` |
-| Act | Release or roll back | Record the owner’s choice. After an authorized rollout, reconcile the runtime’s receipts and the versions serving real tasks. | `approval_history`, `approve_version`, `approved_versions`, `production_runs` |
+| Act | Test a change | Propose a version and name its intended effect. With permission, run both versions in the evaluation harness and attach each result. | `add_agent_version`, `target_test`, `record_trial`, `trial_results` |
+| Maintain | Review a release | Check coverage on both versions, inspect regressions and hand the owner the results and any unresolved risks. | `change_targets`, `missing_trials`, `compare_agent_versions`, `trial_results` |
+| Act | Release or roll back | Record the owner’s choice. After an authorized rollout, reconcile the runtime’s receipts and the versions serving real tasks. | `approval_history`, `approve_agent_version`, `approved_agent_versions`, `production_runs` |
 
 To improve an agent that confirms changes to customer records, give a
 reviewing agent the failed outcomes and access to the relevant traces.
@@ -107,10 +123,14 @@ directly and check subsequent user feedback for the same failure.
 
 ## Data sources
 
-Omnigraph can replace a prompt registry, a spreadsheet of regression
-cases and the release log. People and agents write those records directly.
-A team that already serves prompts from another registry should choose
-one place to publish each version and keep its immutable ID in the other.
+Omnigraph can own the prompt and skill registry, regression cases and
+release history. People and agents write those records directly. If
+[Langfuse](https://langfuse.com/docs/prompt-management/overview) already
+publishes prompts or [skills](https://langfuse.com/docs/skill-management/overview),
+the registry owner can import exact revisions under their source IDs.
+Choose one publisher per record. For an [Agent Skills](https://agentskills.io/specification)
+bundle, pin the supporting files alongside the instructions. Keep the
+files in your artifact store.
 
 | Source | What to keep and who connects it |
 |---|---|
@@ -132,16 +152,19 @@ scheduler or deployment service.
 |---|---|
 | Which mistakes affected the most tasks in production? | `failure_patterns` |
 | What did the agent see before it confirmed the address change? | `run_trace` |
-| What did the new prompt fix and what did it break? | `compare_versions` |
+| What did the new prompt fix and what did it break? | `compare_agent_versions` |
 | Which tests still need to run before release? | `missing_trials` |
 | How much work did each version handle and what did it cost? | `operating_cost` |
 
 ## Sample data
 
 Two fictional agents handle delivery changes and draft release notes.
-The [sample](seed.md) covers five versions, seven production attempts,
-eight trace spans, six reviews and 13 trial results across five cases.
+The [sample](seed.md) covers five agent versions, six prompt revisions,
+two skill revisions, seven production attempts, nine trace spans, six
+reviews and 13 trial results across five cases.
 
+- Four configurations share a writing prompt. The delivery agent can
+  load two skills. Only one load appears in the selected traces.
 - The delivery agent falsely confirmed two changes. The release notes
   agent included one unshipped change. On the first delivery request,
   the tool returned a preview without a receipt and the model reported

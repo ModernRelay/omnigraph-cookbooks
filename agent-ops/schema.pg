@@ -1,23 +1,45 @@
-// A deployed agent can call other agents. Pin the whole system in its manifest.
+// An agent's job outlives the configuration it runs.
 node Agent @description("A continuing responsibility with an owner and a definition of success.") {
     slug: String @key
     owner: String
     goal: String
 }
 
-node Version @description("One reproducible configuration, including the instructions the runtime should read.") {
+// The stable names group revisions. Selection is always by exact revision ID.
+// Each revision has one required, unkeyed parent link. A repeated registration
+// fails atomically rather than replacing the content behind an existing pin.
+node Prompt { slug: String @key }
+node PromptVersion @description("The exact text of one reusable system instruction.") {
     slug: String @key
-    prompt: String
+    text: String
+}
+edge PromptVersionOf: PromptVersion -> Prompt @card(1..1)
+
+node Skill { slug: String @key }
+node SkillVersion @description("Reusable instructions a runtime can load on demand.") {
+    slug: String @key
+    instructions: String
+    resources: String? @description("Immutable reference to supporting files, when needed.")
+}
+edge SkillVersionOf: SkillVersion -> Skill @card(1..1)
+
+node AgentVersion @description("One configuration of an agent. Pin the model, build, ordered prompts and enabled skills together.") {
+    slug: String @key
     model: String
     manifest: String @description("Immutable reference to the build, tools, routing and runtime settings.")
     change: String
 }
 
-edge VersionOf: Version -> Agent @card(1..1)
+edge AgentVersionOf: AgentVersion -> Agent @card(1..1)
+edge UsesPrompt: AgentVersion -> PromptVersion @card(1..) {
+    position: U32
+    @unique(@src, position)
+}
+edge EnablesSkill: AgentVersion -> SkillVersion { @unique(@src, @dst) }
 
 // A new decision can select an older build. Its order comes from the owner,
 // independent of version names, rollout times and the order of arrival.
-edge Approved: Agent -> Version {
+edge Approved: Agent -> AgentVersion {
     sequence: U32
     by: String
     at: DateTime
@@ -37,7 +59,7 @@ node Run @description("One finished attempt at a real task, with the outcome rep
     costMicros: U64? @description("Total USD millionths for this attempt, including any delegated work.")
     elapsedMs: U64?
 }
-edge RanVersion: Run -> Version @card(1..1)
+edge RanAgentVersion: Run -> AgentVersion @card(1..1)
 
 node Span @description("One selected operation in a production trace. Its ID includes the source trace and span IDs.") {
     slug: String @key
@@ -48,6 +70,7 @@ node Span @description("One selected operation in a production trace. Its ID inc
     detail: String
 }
 edge InRun: Span -> Run @card(1..1)
+edge LoadedSkill: Span -> SkillVersion @card(0..1)
 
 node Feedback @description("One person's or agent's assessment of the task outcome against the goal.") {
     slug: String @key
@@ -68,7 +91,7 @@ node Test @description("A behavior to protect and the fixed grading rule for it.
 }
 edge TestsAgent: Test -> Agent @card(1..1)
 edge Illustrates: Feedback -> Test { @key(@src, @dst) }
-edge Targets: Version -> Test { @key(@src, @dst) }
+edge Targets: AgentVersion -> Test { @key(@src, @dst) }
 
 node TestCase @description("One planned trial per version. Pin tools, fixtures and any random seed in the input.") {
     slug: String @key
@@ -77,7 +100,7 @@ node TestCase @description("One planned trial per version. Pin tools, fixtures a
 }
 edge CaseOf: TestCase -> Test @card(1..1)
 
-edge Trial: Version -> TestCase {
+edge Trial: AgentVersion -> TestCase {
     grade: enum(pass, fail, inconclusive)
     observed: String
     receipt: String @description("Globally scoped ID of the runner's individual result.")

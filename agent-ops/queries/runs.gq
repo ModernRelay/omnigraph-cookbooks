@@ -2,11 +2,11 @@ query production_runs($agent: String, $since: DateTime)
     @description("Check what actually ran, including retries, handoffs and the build each attempt used.") {
     match {
         $a: Agent { slug: $agent }
-        $v versionOf $a
-        $r ranVersion $v
+        $v agentVersionOf $a
+        $r ranAgentVersion $v
         $r.at >= $since
     }
-    return { $r.slug as run, $r.task as task, $r.at as finished, $v.slug as version,
+    return { $r.slug as run, $r.task as task, $r.at as finished, $v.slug as agentVersion,
              $r.status as status, $r.result as result, $r.trace as trace,
              $r.costMicros as costMicros, $r.elapsedMs as elapsedMs }
     order { finished desc, run asc }
@@ -14,11 +14,11 @@ query production_runs($agent: String, $since: DateTime)
 
 query operating_cost($since: DateTime)
     @description("Count production attempts and distinct tasks by version. Show the coverage of cost and timing data.") {
-    match { $r: Run $r ranVersion $v $v versionOf $a $r.at >= $since }
-    return { $a.slug as agent, $v.slug as version, count($r) as attempts, count(distinct $r.task) as tasks,
+    match { $r: Run $r ranAgentVersion $v $v agentVersionOf $a $r.at >= $since }
+    return { $a.slug as agent, $v.slug as agentVersion, count($r) as attempts, count(distinct $r.task) as tasks,
              count($r.costMicros) as priced, sum($r.costMicros) as knownMicros,
              count($r.elapsedMs) as timed, avg($r.elapsedMs) as meanMs }
-    order { agent asc, version asc }
+    order { agent asc, agentVersion asc }
 }
 
 query run_trace($run: String)
@@ -33,12 +33,12 @@ query feedback($agent: String, $since: DateTime)
     @description("Check reviews of production attempts since a given time. Distinguish runtime success from the user's outcome.") {
     match {
         $a: Agent { slug: $agent }
-        $v versionOf $a
-        $r ranVersion $v
+        $v agentVersionOf $a
+        $r ranAgentVersion $v
         $r.at >= $since
         $f reviews $r
     }
-    return { $r.slug as run, $r.task as task, $v.slug as version, $r.status as status, $r.result as result,
+    return { $r.slug as run, $r.task as task, $v.slug as agentVersion, $r.status as status, $r.result as result,
              $f.slug as feedback, $f.by as reviewer, $f.at as reviewedAt, $f.verdict as verdict,
              $f.finding as finding, $f.evidence as evidence }
     order { reviewedAt desc, feedback asc }
@@ -46,8 +46,8 @@ query feedback($agent: String, $since: DateTime)
 
 query awaiting_review()
     @description("Find attempts where nobody has checked the outcome yet, including apparent successes.") {
-    match { $r: Run $r ranVersion $v $v versionOf $a not { $_ reviews $r } }
-    return { $a.slug as agent, $r.slug as run, $v.slug as version, $r.status as status, $r.result as result }
+    match { $r: Run $r ranAgentVersion $v $v agentVersionOf $a not { $_ reviews $r } }
+    return { $a.slug as agent, $r.slug as run, $v.slug as agentVersion, $r.status as status, $r.result as result }
     order { agent asc, run asc }
 }
 
@@ -57,11 +57,11 @@ query failure_patterns()
         $f: Feedback { verdict: "fail" }
         $f illustrates $t
         $f reviews $r
-        $r ranVersion $v
-        $v versionOf $a
+        $r ranAgentVersion $v
+        $v agentVersionOf $a
         $t testsAgent $a
     }
-    return { $a.slug as agent, $v.slug as version, $t.slug as test,
+    return { $a.slug as agent, $v.slug as agentVersion, $t.slug as test,
              count(distinct $r.task) as tasks, count(distinct $r) as attempts, $t.expected as expected }
-    order { tasks desc, agent asc, version asc, test asc }
+    order { tasks desc, agent asc, agentVersion asc, test asc }
 }

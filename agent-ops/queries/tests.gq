@@ -11,36 +11,36 @@ query test_evidence($test: String)
         $c: Test { slug: $test }
         $f illustrates $c
         $f reviews $r
-        $r ranVersion $v
+        $r ranAgentVersion $v
     }
     return { $f.slug as feedback, $f.verdict as verdict, $f.finding as finding, $f.evidence as evidence,
-             $r.slug as run, $r.task as task, $v.slug as version, $r.trace as trace }
+             $r.slug as run, $r.task as task, $v.slug as agentVersion, $r.trace as trace }
     order { run asc, feedback asc }
 }
 
-query change_targets($version: String)
+query change_targets($agentVersion: String)
     @description("Which behaviors is the proposed change meant to improve? Check the whole test plan for side effects.") {
-    match { $v: Version { slug: $version } $v targets $c }
+    match { $v: AgentVersion { slug: $agentVersion } $v targets $c }
     return { $v.change as change, $c.slug as test, $c.expected as expected }
     order { test asc }
 }
 
-query trial_results($version: String)
+query trial_results($agentVersion: String)
     @description("Inspect all grades and receipts for one version, including inconclusive results and retired cases.") {
-    match { $v: Version { slug: $version } $v $r:trial $c $c caseOf $t }
+    match { $v: AgentVersion { slug: $agentVersion } $v $r:trial $c $c caseOf $t }
     return { $t.slug as test, $c.slug as case, $r.grade as grade, $r.observed as observed,
              $r.receipt as receipt, $c.retiredBecause as retiredBecause }
     order { test asc, case asc }
 }
 
-query compare_versions($baseline: String, $candidate: String)
+query compare_agent_versions($baseline: String, $candidate: String)
     @description("Compare the two grades for each shared case, with both original results available for review.")
     @instruction("Check missing_trials for both versions. Only pairs for the same current case appear here.") {
     match {
-        $b: Version { slug: $baseline }
-        $v: Version { slug: $candidate }
-        $b versionOf $a
-        $v versionOf $a
+        $b: AgentVersion { slug: $baseline }
+        $v: AgentVersion { slug: $candidate }
+        $b agentVersionOf $a
+        $v agentVersionOf $a
         $t testsAgent $a
         $c caseOf $t
         $c.retiredBecause is null
@@ -52,11 +52,11 @@ query compare_versions($baseline: String, $candidate: String)
     order { test asc, case asc }
 }
 
-query missing_trials($version: String)
+query missing_trials($agentVersion: String)
     @description("Which planned inputs still lack a result for this version, even if nobody ran them yet?") {
     match {
-        $v: Version { slug: $version }
-        $v versionOf $a
+        $v: AgentVersion { slug: $agentVersion }
+        $v agentVersionOf $a
         $t testsAgent $a
         $c caseOf $t
         $c.retiredBecause is null
@@ -69,20 +69,20 @@ query missing_trials($version: String)
 query invalid_trials()
     @description("Block release for results recorded against a different agent's test plan.") {
     match {
-        $v: Version
-        $v versionOf $a
+        $v: AgentVersion
+        $v agentVersionOf $a
         $v $r:trial $c
         $c caseOf $t
         $t testsAgent $owner
         $a.slug != $owner.slug
     }
-    return { $v.slug as version, $c.slug as case, $r.receipt as receipt }
+    return { $v.slug as agentVersion, $c.slug as case, $r.receipt as receipt }
 }
 
 query invalid_targets()
     @description("Check whether a proposed change targets another agent's test.") {
-    match { $v: Version $v targets $c $v versionOf $a $c testsAgent $other $a.slug != $other.slug }
-    return { $v.slug as version, $c.slug as test }
+    match { $v: AgentVersion $v targets $c $v agentVersionOf $a $c testsAgent $other $a.slug != $other.slug }
+    return { $v.slug as agentVersion, $c.slug as test }
 }
 
 query invalid_feedback_links()
@@ -92,8 +92,8 @@ query invalid_feedback_links()
         $f illustrates $c
         $c testsAgent $a
         $f reviews $r
-        $r ranVersion $v
-        $v versionOf $other
+        $r ranAgentVersion $v
+        $v agentVersionOf $other
         $a.slug != $other.slug
     }
     return { $f.slug as feedback, $c.slug as test }
