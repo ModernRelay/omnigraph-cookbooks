@@ -13,6 +13,7 @@ import re
 
 import collections
 import csv
+import graphlib
 import importlib.util
 import json
 import os
@@ -36,7 +37,8 @@ COOKBOOKS = {
     "pharma-intel": ("pharma", "recent_signals"),
     "second-brain": ("brain", "people_all"),
     "vc-os": ("vcos", "deals_open"),
-    "dev-graph": ("dev", "open_epics"),
+    "project-tracking": ("tracker", "delegated_work"),
+    "engineering-context-graph": ("dev", "service_directory"),
     "beads": ("beads", "ready"),
     "company-brain": ("company", "current_decisions"),
     "hardware-program": ("program", "budget_rollup"),
@@ -47,8 +49,10 @@ COOKBOOKS = {
     "biology-rd": ("bio", "experiments"),
 }
 # Cookbooks whose policy lets act-agent write only on unprotected branches.
-BRANCH_ONLY_AGENTS = {"company-brain", "hardware-program", "health-record", "agent-ops",
-                      "code-graph", "biology-rd", "research"}
+BRANCH_ONLY_AGENTS = {
+    "project-tracking", "company-brain", "hardware-program", "health-record",
+    "agent-ops", "code-graph", "research", "biology-rd",
+}
 # act-executor has a role only in agent-ops; elsewhere its token authorizes nothing.
 ACTORS = ("act-admin", "act-writer", "act-reader", "act-agent", "act-executor")
 TOKENS = {actor: f"cookbook-test-{actor}" for actor in ACTORS}
@@ -250,6 +254,10 @@ def qualify(name, graph, stored_query, workspace, env):
             assert request(url, f"/graphs/{graph}/queries/cookbook_check", "act-reader",
                            {"params": {}})["rows"] == [{"total": 1}]
             count()
+            if name == "project-tracking":
+                project_tracking_journey(env, workspace)
+            if name == "engineering-context-graph":
+                engineering_context_journey(env, workspace)
             if name == "beads":
                 beads_client_journey(env)
             if name == "company-brain":
@@ -274,6 +282,8 @@ def qualify(name, graph, stored_query, workspace, env):
             assert request(url, "/readyz")["loading_graph_count"] == 0
             print(f"PASS {name}: lint, seed counts, roles, branches, live schema/query activation"
                   + (f", {len(answers)} README answers" if answers else "")
+                  + (", delegation, team transfer and combined plans" if name == "project-tracking" else "")
+                  + (", ownership, design, impact, revision review, rollout and incident" if name == "engineering-context-graph" else "")
                   + (", ob client" if name == "beads" else "")
                   + (", review journey" if name == "company-brain" else "")
                   + (", review gate" if name == "hardware-program" else "")
@@ -290,6 +300,384 @@ def qualify(name, graph, stored_query, workspace, env):
                 except subprocess.TimeoutExpired:
                     child.kill()
                     child.wait()
+
+
+def project_tracking_journey(env, workspace):
+    """The tracker owns the assignment. A display key can change during a team transfer."""
+    reader = ("--target", target("act-reader"), "--graph", "tracker")
+    agent = ("--target", target("act-agent"), "--graph", "tracker")
+    writer = ("--target", target("act-writer"), "--graph", "tracker")
+
+    def rows(query, branch="main", *, caller=reader, **params):
+        return run(env, "query", query, *caller, "--branch", branch, "--params", json.dumps(params), "--json")["rows"]
+
+    def propose(name, ok=True, **params):
+        return run(env, "mutate", name, *agent, "--branch", branch, "--params", json.dumps(params), "--json", ok=ok)
+
+    project = "tracker:meridian:project:1"
+    issue = "tracker:meridian:issue:103"
+    assert rows("find_issue", identifier="SYNC-42")[0]["issue"] == issue
+    assert rows("issue_project", issue=issue)[0]["project"] == project
+    assert "no data loss" in rows("issue_detail", issue=issue)[0]["i.acceptanceCriteria"]
+    assert {r["team"] for r in rows("project_scope", project=project)} == {"Collaboration", "Editor"}
+    assert {r["waitsFor"] for r in rows("project_blockers", project=project)} == {"SYNC-42", "SYNC-43"}
+    assert [r["u.health"] for r in rows("project_updates", project=project)] == ["at_risk", "on_track"]
+    assert rows("delegated_work") == [{"issue": issue, "i.identifier": "SYNC-42", "i.status": "in_progress",
+                                       "assignee": "Ravi Menon", "delegate": "Orion"}]
+    assert rows("find_issue", identifier="SYNC-37")[0]["i.status"] == "done"
+    assert {r["i.identifier"] for r in rows("cycle_plan", cycle="cycle-collaboration-14")} == {
+        "SYNC-40", "SYNC-42", "SYNC-43"}
+    checks = ("unowned_delegations", "cycle_conflicts", "milestone_conflicts",
+              "unresolved_duplicates", "stale_duplicate_links")
+    assert all(not rows(q) for q in checks)
+
+    intake_branch = branch = "review/intake"
+    run(env, "branch", "create", branch, "--from", "main", *agent, "--json")
+    ticket, = rows("triage", team="team-editor")
+    intake = ticket["issue"]
+    assert ticket["i.identifier"] == "WEB-47"
+    duplicate, = rows("duplicates", issue=intake)
+    assert duplicate["d.identifier"] == "WEB-48"
+    refused(propose("assign_issue", ok=False, issue=intake, person="agent:orion"), "bad_request")
+    propose("delegate_issue", issue=intake, agent="agent:orion")
+    assert rows("unowned_delegations", branch)[0]["issue"] == intake
+    for _ in range(2):
+        propose("assign_issue", issue=intake, person="act-mei")
+    refused(propose("assign_issue", ok=False, issue=intake, person="act-ravi"), "bad_request")
+    assert len(rows("assignee", branch, issue=intake)) == 1
+    propose("schedule_issue", issue=intake, cycle="cycle-platform-14")
+    assert rows("cycle_conflicts", branch)[0]["issue"] == intake
+    propose("unschedule_issue", issue=intake, cycle="cycle-platform-14")
+    propose("schedule_issue", issue=intake, cycle="cycle-editor-14")
+    criteria = "Opening a second tab in Safari keeps the editor signed in."
+    assert propose("plan_issue", issue=intake, priority=2, criteria=criteria,
+                   expected="triage", status="todo")["affected_nodes"] == 1
+    assert propose("transition_issue", issue=intake, expected="triage", status="done")["affected_nodes"] == 0
+    assert all(not rows(q, branch) for q in checks)
+    assert rows("triage", team="team-editor") == [ticket]
+    assert not rows("triage", branch, team="team-editor")
+    refused(run(env, "branch", "merge", branch, "--into", "main", *agent, "--json", ok=False))
+
+    # The issue must always have exactly one team. Retarget the existing link by ID.
+    branch = "review/transfer"
+    run(env, "branch", "create", branch, "--from", "main", *agent, "--json")
+    current, = rows("issue_detail", branch, issue=issue)
+    transfer = workspace / "team-transfer.jsonl"
+    transfer.write_text(json.dumps({"edge": "IssueTeam", "id": current["teamLink"],
+                                    "from": issue, "to": "team-editor", "data": {}}) + "\n")
+    run(env, "load", *agent, "--branch", branch, "--data", str(transfer), "--mode", "merge", "--json")
+    assert rows("cycle_conflicts", branch)[0]["issue"] == issue
+    propose("unschedule_issue", issue=issue, cycle="cycle-collaboration-14")
+    propose("change_identifier", issue=issue, previous="SYNC-42", identifier="WEB-55")
+    moved, = rows("issue_detail", branch, issue=issue)
+    assert moved["teamLink"] == current["teamLink"] and moved["team"] == "team-editor"
+    assert rows("find_issue", branch, identifier="WEB-55")[0]["issue"] == issue
+    assert not rows("find_issue", branch, identifier="SYNC-42")
+    assert all(not rows(q, branch) for q in checks)
+    assert rows("issue_detail", issue=issue) == [current]
+    assert rows("issue_cycle", issue=issue) and not rows("issue_cycle", branch, issue=issue)
+    for query in ("assignee", "issue_comments", "sub_issues", "issue_milestone", "issue_project"):
+        assert rows(query, branch, issue=issue) == rows(query, issue=issue) != []
+    assert {r["waitsFor"] for r in rows("project_blockers", branch, project=project)} == {"WEB-55", "SYNC-43"}
+    run(env, "branch", "merge", branch, "--into", "main", "--dry-run", *writer, "--json")
+
+    branch = "review/corrections"
+    run(env, "branch", "create", branch, "--from", "main", *agent, "--json")
+    propose("remove_from_project", issue=issue, project=project)
+    assert rows("milestone_conflicts", branch) == [
+        {"issue": issue, "milestone": "ms-beta", "expectedProject": project}]
+    propose("clear_milestone", issue=issue, milestone="ms-beta")
+    propose("scope_issue", issue=issue, project=project)
+    propose("set_milestone", issue=issue, milestone="ms-beta")
+    propose("remove_duplicate_link", issue=duplicate["duplicate"], canonical=intake)
+    assert rows("unresolved_duplicates", branch) == [{"issue": duplicate["duplicate"]}]
+    propose("transition_issue", issue=duplicate["duplicate"], expected="duplicate", status="triage")
+    assert len(rows("triage", branch, team="team-editor")) == 2
+    assert all(not rows(q, branch) for q in checks)
+
+    # Two independent imports must agree on the issue and its one movable team link.
+    def intake_batch(source, slug, team, ok=True):
+        batch = workspace / "request.jsonl"
+        request = {"type": "Issue", "data": {"slug": slug, "identifier": "WEB-59", "status": "triage",
+                   "title": "Refresh the session when a tab wakes", "priority": 0, "createdAt": "2026-07-11"}}
+        link = {"edge": "IssueTeam", "id": "team:" + slug, "from": slug, "to": team, "data": {}}
+        batch.write_text(json.dumps(request) + "\n" + json.dumps(link) + "\n")
+        return run(env, "load", *agent, "--branch", source, "--data", str(batch), "--mode", "merge", "--json", ok=ok)
+
+    fresh = "tracker:meridian:issue:120"
+    for source in ("support", "product", "disputed"):
+        run(env, "branch", "create", source, "--from", "main", *agent, "--json")
+        intake_batch(source, fresh, "team-platform" if source == "disputed" else "team-editor")
+    intake_batch("support", fresh, "team-editor")
+    for target_branch, first, second in (("forward", "support", "product"), ("reverse", "product", "support")):
+        run(env, "branch", "create", target_branch, "--from", "main", *writer, "--json")
+        refused(intake_batch(target_branch, "WEB-59", "team-editor", ok=False), "bad_request")
+        for source in (first, second):
+            run(env, "branch", "merge", source, "--into", target_branch, *writer, "--json")
+        row, = rows("issue_detail", target_branch, issue=fresh)
+        assert (row["team"], row["teamLink"]) == ("team-editor", "team:" + fresh)
+        conflict = run(env, "branch", "merge", "disputed", "--into", target_branch, *writer, "--json", ok=False)
+        assert "divergent_insert" in conflict.stdout + conflict.stderr
+        assert rows("issue_detail", target_branch, issue=fresh) == [row]
+    assert not rows("issue_detail", issue=fresh)
+
+    # The schedule check concerns team cycles. Test the separate prerequisite
+    # review on a combined candidate, before a writer publishes either plan.
+    def dependency_loop(candidate):
+        plan = graphlib.TopologicalSorter()
+        for link in rows("planning_links", candidate):
+            plan.add(link["issue"], link["prerequisite"])
+        try:
+            plan.prepare()
+        except graphlib.CycleError as error:
+            return set(error.args[1])
+        return set()
+
+    other = "tracker:meridian:issue:107"
+    for branch, task, prerequisite in (("plan-a", issue, other), ("plan-b", other, issue)):
+        run(env, "branch", "create", branch, "--from", "main", *agent, "--json")
+        propose("add_blocker", issue=task, prerequisite=prerequisite)
+        assert not dependency_loop(branch)
+    for candidate, first, second in (("combined-a", "plan-a", "plan-b"), ("combined-b", "plan-b", "plan-a")):
+        run(env, "branch", "create", candidate, "--from", first, *writer, "--json")
+        run(env, "branch", "merge", second, "--into", candidate, *writer, "--json")
+        assert dependency_loop(candidate) == {issue, other}
+    assert not dependency_loop("main")
+
+    # A coding agent can pick up an approved assignment from the tracker alone.
+    before = rows("delegated_work", caller=agent)
+    assert all(row["issue"] != intake for row in before)
+    assert not dependency_loop(intake_branch)
+    assert run(env, "branch", "merge", intake_branch, "--into", "main", "--dry-run", *writer, "--json")["dry_run"]
+    assert rows("delegated_work", caller=agent) == before
+    run(env, "branch", "merge", intake_branch, "--into", "main", *writer, "--json")
+    after = rows("delegated_work", caller=agent)
+    assert [row for row in after if row["issue"] != intake] == before
+    assignment, = [row for row in after if row["issue"] == intake]
+    assert (assignment["assignee"], assignment["delegate"], assignment["i.status"]) == ("Mei Lin", "Orion", "todo")
+    detail, = rows("issue_detail", issue=assignment["issue"], caller=agent)
+    assert detail["i.acceptanceCriteria"] == criteria
+
+
+def engineering_context_journey(env, workspace):
+    """Ownership, on-call coverage, change scope, actual deployments and enablement vary independently."""
+    reader = ("--target", target("act-reader"), "--graph", "dev")
+    writer = ("--target", target("act-writer"), "--graph", "dev")
+
+    def rows(query, branch="main", **params):
+        return run(env, "query", query, *reader, "--branch", branch, "--params", json.dumps(params), "--json")["rows"]
+
+    def propose(name, ok=True, **params):
+        return run(env, "mutate", name, *writer, "--branch", branch, "--params", json.dumps(params), "--json", ok=ok)
+
+    issue, fix, tenant = ("tracker:meridian:issue:" + n for n in ("103", "105", "102"))
+    service, component, pr = "svc-documents", "cmp-sync-core", "pr-offline-queue"
+    project = "tracker:meridian:project:1"
+    # Carry the tracker IDs only. Project guidance is not an issue-specific approval.
+    assert not rows("work_reference", work="SYNC-42")
+    assert all(rows("work_reference", work=key) for key in (issue, project))
+    assert not rows("work_specs", refs=[issue])
+    spec, = rows("work_specs", refs=[issue, project])
+    assert (spec["work"], spec["spec"], spec["s.status"], spec["s.version"]) == (
+        project, "spc-offline-sync-rfc", "approved", "2.1")
+    assert rows("search_specs", q="offline")[0]["s.slug"] == spec["spec"]
+    assert rows("search_components", q="sync")[0]["component"] == component
+    assert rows("search_prs", q="offline")[0]["p.slug"] == pr
+    assert {r["rule"]: r["i.status"] for r in rows("component_invariants", component=component)} == {
+        "inv-convergence": "holds", "inv-single-writer": "violated"}
+    assert rows("invariant_specs", rule="inv-single-writer")[0]["spec"] == "spc-crdt-model"
+    assert {r["component"] for r in rows("service_code", service=service)} == {component, "cmp-storage"}
+    assert rows("component_repos", component=component)[0]["repo"] == "repo-meridian"
+    assert rows("component_maintainers", component=component)[0]["actor"] == "act-ravi"
+    assert rows("component_lessons", component=component)[0]["lesson"] == "lrn-crdt-gc-gotcha"
+    assert rows("component_assumptions", component=component)[0]["a.status"] == "violated"
+    assert {r["consumer"] for r in rows("component_consumers", component=component)} == {
+        "cmp-presence", "cmp-api-gateway"}
+    assert rows("component_services", component=component)[0]["service"] == service
+    context, = rows("work_context", work=issue)
+    assert (context["service"], context["team"]) == (service, "team-collaboration")
+    assert {r["service"]: r["owner"] for r in rows("service_directory")} == {
+        service: "Collaboration", "svc-presence": "Collaboration", "svc-gateway": "Platform", "svc-identity": "Platform"}
+    assert [r["d.slug"] for r in rows("decisions_for_component", component="cmp-sync-core")] == ["dec-crdt-choice"]
+    assert {r["caller"] for r in rows("service_callers", service=service)} == {"svc-gateway", "svc-presence"}
+    assert {r["endpointId"] for r in rows("service_callers", service=service)} == {"ep-doc-read"}
+    assert [r["service"] for r in rows("unowned_services")] == ["svc-billing"]
+    for time, person in (("07:59:59", "Ravi Menon"), ("08:00:00", "Tomas Alvarez")):
+        responders = rows("on_call", service=service, at=f"2026-07-10T{time}Z")
+        assert [r["responder"] for r in responders] == [person]
+    assert not rows("on_call", service=service, at="2026-07-11T00:00:00Z")
+    assert rows("flag_history", service=service, env="prod")[0]["o.enabled"] is False
+    assert rows("flag_history", service=service, env="preview")[0]["o.enabled"] is True
+    capability, = rows("work_capabilities", work=project)
+    assert rows("flag_capabilities", flag="flag-offline")[0]["capability"] == capability["capability"]
+
+    # A prerequisite appears twice in the issue's discussion. Its merge
+    # and deployment do not establish implementation of the offline queue.
+    mentions = rows("work_mentions", work=issue)
+    assert {r["pr"] for r in mentions} == {"pr-partition-guard"}
+    assert len({r["m.receipt"] for r in mentions}) == 2
+    assert rows("prerequisite_prs", pr=pr)[0]["pr"] == "pr-partition-guard"
+    revision, = rows("pr_commits", pr=pr)
+    sha = revision["c.sha"]
+    gate, = rows("pr_gates", pr=pr)
+    assert rows("pr_checks", pr=pr, sha=sha)[0]["gate"] == gate["gate"]
+    assert not rows("pr_checks", pr=pr, sha=sha[:8])
+    assert not rows("pr_checks", pr=pr, sha="1" * 40)
+    for work, release, pr, state, included, receipts in (
+        (issue, "rel-v1-5-0", "meridian#301", "open", False, set()),
+        (fix, "rel-v1-5-0", "meridian#258", "merged", True, {("svc-presence", "preview")}),
+        (tenant, "rel-v1-4-0", "meridian#198", "merged", True, {(service, "staging"), (service, "prod")}),
+    ):
+        change, = rows("work_implementations", work=work)
+        assert change["scope"]
+        assert (change["p.sourceRef"], change["p.status"]) == (pr, state)
+        entries = rows("release_prs", release=release)
+        assert all(r["entry.receipt"] for r in entries)
+        assert (change["p.slug"] in {r["p.slug"] for r in entries}) == included
+        seen = rows("change_rollouts", work=work)
+        assert {(r["service"], r["d.env"]) for r in seen if r["d.outcome"] == "success"} == receipts
+        assert all(r["manifest.receipt"] and r["release"] == release for r in seen)
+    plan, = rows("release_plan", work=issue)
+    assert plan["plan"] and plan["repo"] == "repo-meridian" and plan["r.versionTag"] == "v1.5.0"
+    assert "offline" in plan["r.releaseNotes"].lower()
+    assert {r["service"] for r in rows("change_services", pr="pr-tenant-check")} == {service, "svc-identity"}
+    assert not rows("manifest_discrepancies")
+    assert rows("incident_rollout", incident="inc-presence-leak")[0]["service"] == "svc-presence"
+    assert rows("deployment_initiators", deployment="dep-v1-4-prod")[0]["actor"] == "act-tomas"
+    assert rows("incident_root_cause", incident="inc-presence-leak")[0]["commit.sha"].startswith("e5f6a7b")
+    assert {r["service"] for r in rows("incident_services", incident="inc-presence-leak")} == {
+        "svc-presence", "svc-gateway"}
+    responder, = rows("incident_responders", incident="inc-presence-leak")
+    assert (responder["service"], responder["actor"], responder["d.receipt"]) == ("svc-presence", "act-mei", "schedule/052")
+    assert rows("incident_commanders", incident="inc-presence-leak") == [{"actor": "act-tomas", "commander": "Tomas Alvarez"}]
+    assert rows("incident_decisions", incident="inc-presence-leak")[0]["decision"] == "dec-presence-backpressure"
+    assert not rows("review_conflicts") and not rows("incident_time_conflicts")
+
+    branch = "review/offline-queue"
+    run(env, "branch", "create", branch, "--from", "main", *writer, "--json")
+    pr = "pr-offline-queue"
+    before = rows("review_notes", pr=pr)
+    finding = "PR #301 is open. The v1.5.0 list omits it. No production manifest recorded."
+    for _ in range(2):
+        propose("add_review_note", slug="review-301-v150", pr=pr, commit=revision["commit"], actor="agent:orion",
+                at="2026-07-10T10:00:00Z", body=finding)
+    # A reader starts with only the work ID and branch. Recover the revision
+    # from the note and verify its claim against an independent source.
+    reviewed, = rows("work_implementations", branch, work=issue)
+    note, = rows("review_notes", branch, pr=reviewed["p.slug"])
+    assert (note["c.sha"], note["author"], note["n.body"]) == (sha, "agent:orion", finding)
+    run_for_note, = rows("pr_checks", branch, pr=reviewed["p.slug"], sha=note["c.sha"])
+    assert run_for_note["g.externalRef"] == "ci/meridian/run/48211"
+    target_release, = rows("release_plan", branch, work=issue)
+    assert reviewed["p.status"] == "open" and target_release["r.versionTag"] == "v1.5.0"
+    assert reviewed["p.slug"] not in {r["p.slug"] for r in rows("release_prs", branch, release=target_release["release"])}
+    assert not rows("change_rollouts", branch, work=issue)
+    assert not rows("review_conflicts", branch)
+    diff = run(env, "branch", "diff", branch, "--into", "main", *reader, "--json")
+    assert sorted(c["type"]["name"] for c in diff["changes"]) == [
+        "ReviewAtCommit", "ReviewBy", "ReviewNote", "ReviewOfPr"]
+    run(env, "branch", "merge", branch, "--into", "main", "--dry-run", *writer, "--json")
+    assert rows("review_notes", pr=pr) == before
+
+    # A new consumer must not rewrite history. A conflicting manifest must surface even
+    # when it contradicts the release list. Leave this deliberately bad branch unmerged.
+    branch = "review/counterexamples"
+    run(env, "branch", "create", branch, "--from", "main", *writer, "--json")
+    propose("add_review_note", slug="wrong-revision", pr=pr, commit="commit-e5f6", actor="agent:orion",
+            at="2026-07-10T10:00:00Z", body="Test a mismatched revision.")
+    assert rows("review_conflicts", branch)[0]["note"] == "wrong-revision"
+    team = "team-collaboration"
+    assert {r["role"] for r in rows("team_roles", team=team)} == {"manager", "tech_lead"}
+    propose("end_team_role", actor="act-ravi", team=team, role="manager")
+    assert [r["role"] for r in rows("team_roles", branch, team=team)] == ["tech_lead"]
+    assert rows("team_members", branch, team=team) == rows("team_members", team=team)
+    refused(propose("register_work", ok=False, work="SYNC-42", url=None), "bad_request")
+    refused(propose("set_service_owner", ok=False, service=service, team="team-editor"), "bad_request")
+    propose("remove_service_owner", service=service, team="team-collaboration")
+    assert not rows("work_context", branch, work=issue)
+    assert rows("work_components", branch, work=issue)
+    propose("set_service_owner", service=service, team="team-editor")
+    assert rows("work_context", branch, work=issue)[0]["team"] == "team-editor"
+    assert rows("on_call", branch, service=service, at="2026-07-10T08:00:00Z") == rows(
+        "on_call", service=service, at="2026-07-10T08:00:00Z")
+    propose("link_service_code", service="svc-presence", component="cmp-storage")
+    assert len(rows("change_services", branch, pr="pr-tenant-check")) == 3
+    assert rows("change_rollouts", branch, work=tenant) == rows("change_rollouts", work=tenant)
+    propose("record_manifest_entry", deployment="dep-docs-v1-5-preview", pr=pr, receipt="builds/conflict")
+    assert rows("manifest_discrepancies", branch)[0]["change"] == pr
+    assert not rows("manifest_discrepancies")
+
+    # A replacement may cover only one of the components governed by the earlier decision.
+    propose("record_decision", slug="session-scope", component="cmp-auth", title="Check session scope",
+            decision="Enforce isolation when issuing a session.", status="accepted", actor="act-ravi", at="2026-07-12")
+    propose("supersede_decision", newDecision="session-scope", oldDecision="dec-tenant-boundary")
+    assert [r["d.slug"] for r in rows("decisions_for_component", branch, component="cmp-auth")] == ["session-scope"]
+    assert "dec-tenant-boundary" in {r["d.slug"] for r in rows("decisions_for_component", branch, component="cmp-storage")}
+    propose("add_learning", slug="cache-lifetime", title="Bound cache lifetime", body="Test disconnects.",
+            incident="inc-presence-leak", component="cmp-presence", actor="act-tomas", at="2026-07-12")
+    assert rows("component_lessons", branch, component="cmp-presence")[0]["lesson"] == "cache-lifetime"
+    assert "cache-lifetime" in {r["l.slug"] for r in rows("learnings_for_incident", branch, incident="inc-presence-leak")}
+
+    # Imports can be incomplete. An inner join on repositories or capabilities would
+    # drop real evidence. Two provider events can share an instant and disagree.
+    def import_evidence(*records, ok=True):
+        batch = workspace / "evidence.jsonl"
+        batch.write_text("".join(json.dumps(record) + "\n" for record in records))
+        return run(env, "load", *writer, "--branch", branch, "--data", str(batch), "--mode", "merge", "--json", ok=ok)
+
+    stamp = "2026-07-12T11:00:00Z"
+    abbreviated = {"slug": "short", "sha": sha[:8], "authoredAt": stamp[:10], "createdAt": stamp[:10]}
+    refused(import_evidence({"type": "Commit", "data": abbreviated}, ok=False), "bad_request")
+    incident = {"slug": "outage", "title": "Outage", "status": "mitigated", "startedAt": stamp,
+                "mitigatedAt": "2026-07-12T14:30:00Z", "createdAt": stamp, "updatedAt": "2026-07-12T14:30:00Z"}
+    import_evidence(
+        {"type": "Incident", "data": incident},
+        {"type": "Component", "data": {"slug": "new-code", "name": "New code", "createdAt": stamp[:10], "updatedAt": stamp[:10]}},
+        {"edge": "ServiceUsesComponent", "from": service, "to": "new-code"},
+        {"type": "FeatureFlag", "data": {"slug": "unmapped", "name": "Unknown feature"}},
+        {"edge": "FlagControls", "from": "flag-offline", "to": "cap-realtime-cursors"},
+        *({"edge": "FlagObservedOn", "from": "unmapped", "to": service,
+           "data": {"env": "prod", "audience": "customers", "observedAt": stamp, "enabled": state, "receipt": receipt}}
+          for state, receipt in [(True, "a"), (False, "b")]))
+    assert "new-code" in {r["component"] for r in rows("service_code", branch, service=service)}
+    assert not rows("component_repos", branch, component="new-code")
+    assert not rows("flag_capabilities", branch, flag="unmapped")
+    assert len(rows("flag_capabilities", branch, flag="flag-offline")) == 2
+    history = rows("flag_history", branch, service=service, env="prod")
+    assert len(history) == 3 and {r["o.receipt"] for r in history} == {"a", "b", "flags/42"}
+    early = "2026-07-12T13:05:00Z"
+    for at, count in [(early, 0), (incident["mitigatedAt"], 1), (incident["mitigatedAt"], 0)]:
+        assert propose("resolve_incident", slug="outage", actor="act-tomas", at=at)["affected_nodes"] == count
+    assert not rows("incident_time_conflicts", branch)
+    import_evidence({"type": "Incident", "data": {**incident, "status": "resolved", "resolvedAt": early}})
+    assert [r["incident"] for r in rows("incident_time_conflicts", branch)] == ["outage"]
+
+    # Work in an external tracker can reuse a local issue number without colliding.
+    branch = "review/external"
+    run(env, "branch", "create", branch, "--from", "main", *writer, "--json")
+    external = "linear:example:issue:103"
+    propose("register_work", work=external, url=None)
+    propose("target_component", work=external, component="cmp-auth")
+    assert rows("work_context", branch, work=external)[0]["service"] == "svc-identity"
+    assert not rows("work_implementations", branch, work=external)
+    propose("create_pr", slug="pr-external", repo="repo-meridian", title="Session refresh",
+            status="merged", sourceRef="meridian#321", actor="act-ravi", at="2026-07-12")
+    propose("record_mention", work=external, pr="pr-external", receipt="design/103#changes")
+    assert rows("work_mentions", branch, work=external) and not rows("work_implementations", branch, work=external)
+    propose("record_implementation", work=external, pr="pr-external", receipt="reviews/321/scope")
+    propose("record_pr_component", pr="pr-external", component="cmp-auth")
+    assert [r["p.slug"] for r in rows("work_implementations", branch, work=external)] == ["pr-external"]
+    assert [r["p.slug"] for r in rows("work_implementations", branch, work=issue)] == [pr]
+    assert not rows("change_rollouts", branch, work=external)
+
+    # Three attempts in one day. The latest result is a rollback.
+    for attempt, outcome, minute in (("d1", "failed", 0), ("d2", "success", 10), ("d3", "rolled_back", 20)):
+        propose("record_deployment", slug=attempt, env="prod", outcome=outcome, release="rel-v1-5-0",
+                service="svc-presence", actor="svc-ci", at=f"2026-07-12T10:{minute:02}:00Z", finished=None)
+        propose("record_manifest_entry", deployment=attempt, pr="pr-presence-hotfix", receipt="builds/" + attempt)
+    attempts = rows("change_rollouts", branch, work=fix)
+    assert [r["d.outcome"] for r in attempts if r["d.env"] == "prod"] == ["rolled_back", "success", "failed"]
+    assert {r["d.env"] for r in rows("change_rollouts", work=fix)} == {"preview"}
 
 
 def beads_client_journey(env):
@@ -2078,11 +2466,35 @@ def check_release_docs(selected):
             assert tag == f"v{VERSION}", f"{guide}: engine docs link uses {tag}, expected v{VERSION}"
 
 
+def check_work_references():
+    """The samples share source IDs. Only the tracker stores the plan."""
+    def records(folder):
+        for line in (ROOT / folder / "seed.jsonl").read_text().splitlines():
+            row = json.loads(line)
+            if "type" in row:
+                yield row["type"], row["data"]
+
+    tracker = list(records("project-tracking"))
+    work = collections.Counter(data["slug"] for kind, data in tracker if kind in {"Project", "Issue"})
+    shared = {(kind, data["slug"]) for kind, data in tracker if kind in {"Team", "Person", "Agent"}}
+    for kind, data in records("engineering-context-graph"):
+        if kind == "WorkItem":
+            assert work[data["slug"]] == 1, f"Expected one tracker record for {data['slug']}"
+            assert data.keys() <= {"slug", "url"}, f"Unexpected planning data on {data['slug']}"
+        if kind == "Team":
+            shared.discard(("Team", data["slug"]))
+        if kind == "Actor" and data["actorKind"] in {"human", "agent"}:
+            shared.discard(("Person" if data["actorKind"] == "human" else "Agent", data["slug"]))
+    assert not shared, f"Meridian's directory IDs disagree across samples: {sorted(shared)}"
+
+
 def check_sites(selected):
     check_release_docs(selected)
     if "research" in selected or "biology-rd" in selected:
         check_research_sources()
     sites = {folder: check_site(folder) for folder in selected}
+    if {"project-tracking", "engineering-context-graph"} <= sites.keys():
+        check_work_references()
     if len(selected) == len(COOKBOOKS):
         orders = [site["order"] for site in sites.values()]
         assert len(set(orders)) == len(orders), f"site.json order values repeat: {sorted(orders)}"

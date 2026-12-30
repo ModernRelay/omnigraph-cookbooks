@@ -1,0 +1,95 @@
+{
+  "order": 2,
+  "name": "Engineering Context Graph",
+  "category": "Engineering",
+  "blurb": "Connect teams and services to design decisions, code changes, deployments and incidents so engineers and agents can assess impact and verify rollouts.",
+  "about": "An engineering context graph connects the people who run software with the decisions, code and deployments behind it. Engineers and coding agents can prepare a change, identify who needs to review it and verify which services received it. During an incident, responders can follow the same records from an affected service to a deployment and the findings of an earlier investigation.",
+  "sample": "Meridian, a fictional editor with a project RFC, an open change, a preview-only fix and a production incident",
+  "questions": [
+    {
+      "q": "Which teams own the services and how do I reach them?",
+      "query": "service_directory"
+    },
+    {
+      "q": "Which services call this API?",
+      "query": "service_callers",
+      "params": {
+        "service": "svc-documents"
+      }
+    },
+    {
+      "q": "Who was on call for this service at the handoff?",
+      "query": "on_call",
+      "params": {
+        "service": "svc-documents",
+        "at": "2026-07-10T08:00:00Z"
+      }
+    },
+    {
+      "q": "Which accepted decisions are linked to this component?",
+      "query": "decisions_for_component",
+      "params": {
+        "component": "cmp-sync-core"
+      }
+    },
+    {
+      "q": "Where was the fix deployed, and which manifest confirms it?",
+      "query": "change_rollouts",
+      "params": {
+        "work": "tracker:meridian:issue:105"
+      }
+    }
+  ],
+  "search": {
+    "title": "Engineering Context Graph for the software lifecycle",
+    "heading": "Trace service ownership, changes and production incidents",
+    "keywords": [
+      "engineering context graph",
+      "ai context graph",
+      "context graph for the software lifecycle",
+      "software factory",
+      "ai software factory",
+      "code graph",
+      "ai bill of materials",
+      "context graph",
+      "knowledge graph",
+      "coding agents",
+      "service catalog",
+      "software development lifecycle",
+      "service ownership"
+    ]
+  },
+  "use_case": "usecase:dev-graph",
+  "needs": [
+    {
+      "need": "need:context-scattered",
+      "shown_in": "The data model"
+    },
+    {
+      "need": "need:context-carried-across-tasks",
+      "shown_in": "Software Factory"
+    },
+    {
+      "need": "need:agent-changes-checked-before-truth",
+      "shown_in": "Branching and merging"
+    },
+    {
+      "need": "need:history-kept-and-restorable",
+      "shown_in": "Branching and merging"
+    },
+    {
+      "need": "need:duplicate-work-unseen",
+      "shown_in": "Software Factory"
+    }
+  ],
+  "capabilities": [
+    {
+      "capability": "cap:typed-schema",
+      "shown_in": "The data model"
+    },
+    {
+      "capability": "cap:branching",
+      "shown_in": "Branching and merging"
+    }
+  ]
+}

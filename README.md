@@ -8,7 +8,7 @@ workflows agents run and sample data to try them on.
 | Cookbook | What it keeps | A question it answers |
 |---|---|---|
 | [Company brain](company-brain/) | A company's people, projects, claims, decisions and commitments, each tied to the exact words it rests on, shared by its people and agents. | Which decisions are current, project by project? |
-| [Development graph](dev-graph/) | Issues, epics, specs, decisions, pull requests, releases and incidents as one graph, with the Git host still the record for code. | What is ready to pick up? |
+| [Engineering Context Graph](engineering-context-graph/) | Connect teams and services to design decisions, code changes, deployments and incidents so engineers and agents can assess impact and verify rollouts. | Which teams own the services and how do I reach them? |
 | [Agent work queue](beads/) | A dependency-aware issue queue for coding agents, in the style of beads: file work, link what waits on what, claim what is ready, close it. | What can an agent claim now? |
 | [Hardware program](hardware-program/) | Requirements, budgets, interfaces and verification for a hardware program, with "verified" and "over budget" worked out from the evidence on every read. | Does each budget still close? |
 | [Industry intelligence](industry-intel/) | Signals, patterns and insights about an industry, linked to the products and technologies they concern, with hybrid search over the sources. | Which patterns does new evidence contradict? |
@@ -20,6 +20,7 @@ workflows agents run and sample data to try them on.
 | [Agent operations](agent-ops/) | A control plane for production agents: each run with its prompt revision, trace, outputs and judgments, so you can see whether a prompt change helped. | Did the last change to its instructions make a workflow better? |
 | [Biology R&D](biology-rd/) | A biology R&D system of record for scientists and AI agents. Maintain a registry, track inventory, document experiments and run computational analyses. | Which projects used this finding in a report? |
 | [Research](research/) | A shared record of hypotheses, experiments, findings and reviews. Researchers and agents can check a conclusion against results from every recorded test. | Which results from testing this hypothesis are still uncited? |
+| [Project and issue tracking](project-tracking/) | Plan projects across teams, triage requests, schedule issues in cycles and delegate work to agents while a person stays accountable. | Which issues are holding up this project? |
 
 Each cookbook's README is the page for its use case: the data model, how
 changes are reviewed, the workflows, the tools it takes data from and the
@@ -36,11 +37,9 @@ questions you can ask.
   and agents make to it, each with a name.
 - **Agent workflows.** What agents bring into the record, what they keep
   consistent in it, and whom they tell when something needs a person.
-- **Review on branches.** An agent makes its changes on a branch, and a person
-  reads the difference and merges it. company-brain, hardware-program,
-  health-record, agent-ops, code-graph and biology-rd enforce this: an agent there cannot write the
-  main record or merge. In the others it is how the workflows are written, and nothing
-  enforces it.
+- **Review on branches.** An agent proposes a change. A person reviews the
+  difference and merges it. Each cookbook explains which roles its policy
+  restricts to branches and when review depends on team practice.
 - **Sample data.** A made-up case, described in `seed.md`, that every featured
   question returns an answer on.
 

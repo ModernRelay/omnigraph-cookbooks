@@ -1,0 +1,55 @@
+{
+  "order": 14,
+  "name": "Project and issue tracking",
+  "category": "Engineering",
+  "blurb": "Plan projects across teams, triage requests, schedule issues in cycles and delegate work to agents while a person stays accountable.",
+  "about": "Product managers and engineering leads use this tracker to decide what to build, who will do the work and what could delay delivery. A project can span teams. Each issue belongs to one team, and its assignee can delegate work to an AI agent while remaining responsible for the result.",
+  "sample": "Meridian, a fictional product team coordinating an offline beta for its editor",
+  "questions": [
+    {
+      "q": "Which issues are holding up this project?",
+      "query": "project_blockers",
+      "params": {
+        "project": "tracker:meridian:project:1"
+      }
+    },
+    {
+      "q": "What new reports need triage?",
+      "query": "triage",
+      "params": {
+        "team": "team-editor"
+      }
+    },
+    {
+      "q": "What did the team commit to this cycle?",
+      "query": "cycle_plan",
+      "params": {
+        "cycle": "cycle-collaboration-14"
+      }
+    },
+    {
+      "q": "Who is accountable for work delegated to agents?",
+      "query": "delegated_work"
+    },
+    {
+      "q": "How has the project lead’s assessment changed?",
+      "query": "project_updates",
+      "params": {
+        "project": "tracker:meridian:project:1"
+      }
+    }
+  ],
+  "search": {
+    "title": "Project and issue tracking for teams and AI agents",
+    "heading": "Plan cross-team projects and delegate issues to agents",
+    "keywords": [
+      "project management",
+      "issue tracking",
+      "linear alternative",
+      "product planning",
+      "issue triage",
+      "cycle planning",
+      "agent delegation"
+    ]
+  }
+}
