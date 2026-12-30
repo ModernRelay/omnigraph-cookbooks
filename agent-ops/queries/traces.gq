@@ -104,7 +104,7 @@ query agent_type_cost() @description("What each kind of agent costs, by workflow
     order { cost_usd desc }
 }
 
-query failing_sessions() @description("Agent sessions with two or more failed tool calls: an agent retrying what does not work. Newest first, with the run each belongs to.") {
+query failing_sessions() @description("Sessions with at least two spans flagged as errors. Inspect the events to distinguish retries from unrelated failures.") {
     match {
         $t: Trace
         count { $s traceSpanOf $t  $s.is_error = true } > 1

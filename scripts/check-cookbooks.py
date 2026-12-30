@@ -2036,12 +2036,8 @@ def check_lot_evidence(env, read, writer):
 
 
 def agent_ops_journey(env):
-    """An executor records a run on main, which an agent cannot. It loads the run's trace, a
-    main session and a subagent's with their spans, and a second load of the same trace is
-    refused. The tuning agent judges the run citing a span and proposes a
-    revision on its own branch, and cannot run a run or merge; main keeps the old
-    instructions, and runs written on main meanwhile survive the merge that makes the new
-    revision the one agents run."""
+    """Review a failure and publish revised instructions while a separate attempt
+    lands on main. Check imported events, external references and replay separately."""
     def scope(actor):
         return ("--target", target(actor), "--graph", "agents")
 
@@ -2064,6 +2060,9 @@ def agent_ops_journey(env):
              "now": "2026-11-23T10:00:00.000Z"}
     refused(mutate(agent, "start_run", triage, ok=False))
     mutate(executor, "start_run", triage)
+    refused_by_card(mutate(executor, "start_run", triage, ok=False))
+    assert [r["status"] for r in rows("recent_runs", params={"workflow": "wf-triage-support"})
+            if r["run"] == triage["slug"]] == ["running"]
 
     # The run's trace: the router's session and the classifier it spawned, loaded as one batch.
     main_t, sub_t = "trace-triage-support-2026-11-23T10", "trace-triage-support-2026-11-23T10-classifier"
@@ -2093,20 +2092,24 @@ def agent_ops_journey(env):
     run(env, "load", *scope(executor), "--data", fh.name, "--mode", "append", "--json")
     refused_by_card(run(env, "load", *scope(executor), "--data", fh.name, "--mode", "append", "--json", ok=False))
     os.unlink(fh.name)
-    sessions = {row["trace"]: row for row in rows("run_traces", params={"run": triage["slug"]})}
+    assert {r["session_id"] for r in rows("run_traces", params={"run": triage["slug"]})} == {"ls-10f0", "ls-10f0-c"}
+    sessions = {row["trace"]: row for row in rows("trace_usage", params={"run": triage["slug"]})}
     assert {t: (row["spans"], round(row["cost_usd"], 3)) for t, row in sessions.items()} == {
         main_t: (4, 0.02), sub_t: (1, 0.008)}, sessions
     assert [(row["trace"], row["call"]) for row in rows("run_trace_tree", params={"run": triage["slug"]})] == [
         (sub_t, f"{main_t}:0")]
+    mutate(executor, "finish_run", {"slug": triage["slug"], "status": "failed",
+                                    "summary": "Routing timed out. Delivery unknown.", "now": "2026-11-23T10:02:00.000Z"})
 
     run(env, "branch", "create", "tune-wf-review-pr-r3", *scope(agent), "--json")
     branch = ("--branch", "tune-wf-review-pr-r3")
     judged = f"{triage['slug']}/crit-triage-routes-owner"
     mutate(agent, "record_evaluation", {
         "slug": judged, "run": triage["slug"], "criterion": "crit-triage-routes-owner", "agent": "agent-judge",
-        "verdict": "fail", "rationale": "T-5541 went to platform; the classifier said billing.", "method": "model",
+        "verdict": "fail", "rationale": "T-5541 targeted platform despite a billing label.", "method": "model",
         "now": "2026-11-23T11:00:00.000Z"}, *branch)
     mutate(agent, "cite_span", {"evaluation": judged, "span": f"{main_t}:2"}, *branch)
+    mutate(agent, "cite_span", {"evaluation": judged, "span": f"{sub_t}:0"}, *branch)
     mutate(agent, "propose_revision", {
         "slug": "wf-review-pr-r3", "workflow": "wf-review-pr", "previous": "wf-review-pr-r2", "agent": "agent-tuner",
         "number": 3, "instructions": "Revision 2, and no point about a name the linter accepts.",
@@ -2118,21 +2121,37 @@ def agent_ops_journey(env):
     refused(run(env, "branch", "merge", "tune-wf-review-pr-r3", "--into", "main", *scope(agent), "--json", ok=False))
     refused(run(env, "branch", "merge", "tune-wf-review-pr-r3", "--into", "main", *scope(executor), "--json", ok=False))
 
-    # main moves on while the proposal waits.
-    mutate(executor, "finish_run", {"slug": triage["slug"], "status": "succeeded", "summary": "Routed 2 emails.",
-                                    "now": "2026-11-23T10:02:00.000Z"})
+    # The scheduler confirmed that delivery did not happen and started a new attempt.
+    retry = triage["slug"] + "-retry"
+    mutate(executor, "start_run", {**triage, "slug": retry, "now": "2026-11-23T11:05:00.000Z"})
+    mutate(executor, "finish_run", {"slug": retry, "status": "succeeded", "summary": "Routed T-5541 to billing.",
+                                    "now": "2026-11-23T11:06:00.000Z"})
+    assert retry in {r["run"] for r in rows("runs_without_trace")}
+    mutate(executor, "attach_trace", {"slug": "trace-retry", "run": retry, "source": "langsmith",
+                                     "session_id": "ls-retry", "url": "https://traces.example/ls-retry"})
     mutate(writer, "activate_revision", {"revision": "wf-review-pr-r3", "previous": "wf-review-pr-r2",
                                          "note": "Agreed.", "now": "2026-11-24T09:00:00.000Z"}, *branch)
-    assert rows("active_revision", params={"workflow": "wf-review-pr"})[0]["number"] == 2, "main moved before the merge"
+    before = run(env, "query", "active_revision", *scope(executor), "--params", '{"workflow":"wf-review-pr"}', "--json")
+    active, = before["rows"]
+    assert active["workflow_status"] == "active" and active["number"] == 2, "main moved before the merge"
     run(env, "branch", "merge", "tune-wf-review-pr-r3", "--into", "main", *scope(writer), "--json")
     run(env, "branch", "delete", "tune-wf-review-pr-r3", *scope(writer), "--yes", "--json")
     assert rows("active_revision", params={"workflow": "wf-review-pr"})[0]["number"] == 3
+    stale = mutate(executor, "start_run", {"slug": "wf-review-pr@pr-416", "revision": active["revision"],
+                   "agent": "agent-runner", "now": "2026-11-24T09:15:00.000Z"},
+                   "--if-commit", before["graph_commit_id"], ok=False)
+    assert "precondition" in stale.stdout + stale.stderr, stale
+    assert "wf-review-pr@pr-416" not in {r["run"] for r in rows("recent_runs", params={"workflow": "wf-review-pr"})}
     assert rows("workflows_with_several_active_revisions") == [] and rows("workflows_without_active_revision") == []
     statuses = {row["run"]: row["status"] for row in rows("recent_runs", params={"workflow": "wf-triage-support"})}
-    assert statuses.get(triage["slug"]) == "succeeded", "the merge lost a run written on main"
+    assert statuses[triage["slug"]] == "failed" and statuses[retry] == "succeeded"
+    assert retry not in {r["run"] for r in rows("runs_without_trace")}
+    reference, = rows("run_traces", params={"run": retry})
+    assert reference["session_id"] == "ls-retry" and reference["url"] == "https://traces.example/ls-retry"
+    assert rows("trace_usage", params={"run": retry}) == [], "a reference alone supplies no usage"
     cited = {row["span"] for row in rows("failure_spans", params={"workflow": "wf-triage-support"})
              if row["evaluation"] == judged}
-    assert cited == {f"{main_t}:2"}, cited
+    assert cited == {f"{main_t}:2", f"{sub_t}:0"}, cited
 
 
 def code_graph_journey(env):

@@ -1,6 +1,6 @@
 // The workflows and what an agent loads to run one: the active revision's
 // instructions, the skills it names and the criteria a run is judged
-// against. A run is always of the workflow's active revision.
+// against. The caller verifies the workflow status and revision before starting.
 
 query workflows() @description("Every workflow with its status and the number of its active revision.") {
     match {
@@ -13,14 +13,15 @@ query workflows() @description("Every workflow with its status and the number of
     order { workflow asc }
 }
 
-query active_revision($workflow: String) @description("What an agent runs: the workflow's goal and output with the instructions of its active revision.") {
+query active_revision($workflow: String) @description("The workflow status, goal, output and active instructions. Before starting work, require one row and an active workflow.") {
     match {
         $w: Workflow { slug: $workflow }
         $r: Revision
         $r revisionOf $w
         $r.status = "active"
     }
-    return { $r.slug as revision, $r.number as number, $w.goal as goal, $r.instructions as instructions,
+    return { $r.slug as revision, $r.number as number, $w.status as workflow_status,
+             $w.goal as goal, $r.instructions as instructions,
              $w.output as output }
 }
 

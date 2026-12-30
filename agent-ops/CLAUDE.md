@@ -1,361 +1,119 @@
-# CLAUDE.md — agent-ops
+# Agent operations guide
 
-Scoped guidance for the `agent-ops/` cookbook. Repo-wide conventions live in
-`../CLAUDE.md`. For general Omnigraph operations use the **omnigraph** skill;
-this file covers only what is specific to this cookbook.
+Start from the workflow ID, the decision you are helping with and the
+source of the evidence. Use [local setup](../docs/local-setup.md) with
+folder `agent-ops` and graph `agents`. Inspect the current catalog with
+`omnigraph queries list --target local --graph agents` and check access
+on the branch you intend to use.
 
-## What This Is
+## Choose the role
 
-The workflows a team's agents run, every run of them with the traces it left,
-and the revisions of their instructions. A `Workflow` holds what a job is for;
-its instructions live on a `Revision`, exactly one of which is active. A `Run`
-records the revision it ran and its agent. Its `Trace`s are its agent
-sessions, a subagent's included, each made of `TraceSpan`s: the messages, tool
-calls and results the harness recorded. Its `Output`s are what it did in other
-tools, and `Evaluation`s judge it against the workflow's `Criterion`s, citing
-the spans they rest on. Whether a change of instructions helped, which tools
-fail and what a revision or a kind of agent costs are stored reads, never
-stored fields. Schema, seed, queries and policies; no
-application code and no connectors. The seed is an invented team, "Harbor
-Labs"; every name, link and figure is made up.
+- Investigate as a reader. With `local-agent`, propose judgments or
+  revisions on an unprotected branch. Leave publication to a reviewer.
+- Use `local-executor` only for a trusted recorder. The [graph
+  policy](policies/graph.policy.yaml) lets it change any data on any
+  branch, including instructions on `main`. It cannot merge or delete
+  branches. Check the commit actor separately from the agent ID in a run.
+- A reviewer with `local-writer` can activate or reject a revision and
+  merge the decision. An agent can also call the activation operation on
+  an unprotected branch. An activation in a proposal is a reason to stop
+  and check who made it.
 
-## Key Files
+## Try a proposal on the sample
 
-- `schema.pg` — 10 node types, 18 edge types.
-- `queries/workflows.gq`, `queries/runs.gq`, `queries/improvement.gq`,
-  `queries/traces.gq` — 34 stored reads; `traces.gq` holds the trace analysis.
-- `queries/mutations.gq` — 17 stored writes; updates re-check the state they
-  move from.
-- `seed.jsonl` / `seed.md` — reference seed. Keep them in sync.
-- `policies/graph.policy.yaml` — reader, writer, admin, `act-executor` and
-  `act-agent` roles.
+The review of pull request 412 includes a request to rename a variable.
+Find the cited event and check whether the existing instructions already
+cover it. The following is a proposal for discussion on the
+[fictional sample](seed.md). In a real review, check for a recurring
+problem and prior rejected proposals before changing a prompt.
 
-## Rules
-
-- Graph id `agents`. Stored queries and parameters:
-  `omnigraph queries list --target local --graph agents`.
-- Instructions live only on revisions. Do not put a prompt on `Workflow`;
-  `goal` and `output` say what the job is, and changing them makes a new
-  workflow.
-- One active revision per workflow. Change it only with `activate_revision`,
-  which retires the one it replaces in the same write. Afterwards
-  `workflows_with_several_active_revisions` and
-  `workflows_without_active_revision` are both empty.
-- A run reaches its workflow through its revision. Do not add a run-to-workflow
-  edge: the two could then disagree.
-- Records are written once. `RunUsedRevision`, `RevisionOf`, `TraceOfRun`,
-  `TraceSpanOf`, `OutputOfRun` and `EvaluationOf` are unkeyed `@card(1..1)` on
-  purpose: a write on a slug that exists adds a second such edge and is refused
-  with nothing changed, so an importer can retry a load. Do not add a `@key`
-  to them. `Agent`, `Skill`, `Workflow` and `Criterion` are replaced by an
-  insert on their slug.
-- Name a run `<workflow>@<what it ran on>`: the pull request, the issue or the
-  hour. A second attempt gets its own slug, such as `@issue-90-retry`.
-- Name an evaluation `<run>/<criterion>` and a revision `<workflow>-r<number>`.
-- Spans are copied from the trace, never estimated or edited. Leave out what
-  the harness does not report. Tokens and cost go on the first span of each
-  model response; a `Trace` keeps no totals, and reads sum them from spans.
-- Load each session as one batch: its `Trace`, its `TraceOfRun`, every
-  `TraceSpan` with its `TraceSpanOf`, each result's `ToolResultFor` and, for a
-  subagent, `TraceSpawnedBy` and `SpawnedBySpan`. Load the session that spawns
-  before the sessions it spawned. Name a span `<trace>:<span_index>`.
-- A subagent's session is a `Trace` of the same run with its `agent_type`, such
-  as `reproducer`. Do not make it a run of its own.
-- Redact secrets from a trace before it is loaded: its text is copied into the
-  record, and every reader can read it.
-- A judgment cites the spans it rests on with `cite_span`. Cite the span that
-  shows the failure, not the whole session.
-- An outside action is recorded as an `Output` with its link as soon as it is
-  taken.
-- `act-executor` writes runs, traces and outputs on `main` and nothing else.
-  `act-agent` writes evaluations and proposed revisions on its own branch and
-  cannot merge. Activating or rejecting a revision is a person's step. The
-  shared checker asserts the agent rules; do not widen them.
-- After a schema, query or seed change, re-run the reads against a fresh seed
-  and update `seed.md`, then run `../scripts/check-cookbooks.py agent-ops`.
-
-## Running it
-
-Use the shared [local setup](../docs/local-setup.md) with folder `agent-ops`
-and graph `agents`, and load `seed.jsonl`. It has a target per role: `local`
-(admin), `local-writer` for the person who decides, `local-reader`,
-`local-executor` for the agent that runs workflows and `local-agent` for the
-agents that judge and tune.
-
-The answers the README promises, as commands. `seed.md` lists what each
-returns on the fresh seed:
-
-```bash
-omnigraph query revision_scorecard --target local-reader --graph agents --params '{"workflow":"wf-review-pr"}'
-omnigraph query criterion_failures --target local-reader --graph agents
-omnigraph query tool_failures --target local-reader --graph agents
-omnigraph query agent_type_cost --target local-reader --graph agents
-omnigraph query failing_sessions --target local-reader --graph agents
+```sh
+omnigraph query revision_history --target local-reader --graph agents --branch main --params '{"workflow":"wf-review-pr"}'
+omnigraph query failure_spans --target local-reader --graph agents --branch main --params '{"workflow":"wf-review-pr"}'
+omnigraph branch create review/naming --from main --target local-agent --graph agents
+omnigraph mutate propose_revision --target local-agent --graph agents --branch review/naming --params '{"slug":"wf-review-pr-r3","workflow":"wf-review-pr","previous":"wf-review-pr-r2","agent":"agent-tuner","number":3,"instructions":"Review the diff for correctness and missing tests. Give every finding as path:line and the reason. Before posting, remove formatting and naming suggestions covered by the linter. Summarise the findings in one comment.","rationale":"The review of PR 412 still asked for a local variable rename.","now":"2026-11-24T07:10:00Z"}'
+omnigraph mutate cite_evaluation --target local-agent --graph agents --branch review/naming --params '{"revision":"wf-review-pr-r3","evaluation":"wf-review-pr@pr-412/crit-review-no-style-nits"}'
+omnigraph query revision_evidence --target local-reader --graph agents --branch review/naming --params '{"revision":"wf-review-pr-r3"}'
+omnigraph query revision_instructions --target local-reader --graph agents --branch review/naming --params '{"revision":"wf-review-pr-r3"}'
+omnigraph query active_revision --target local-reader --graph agents --branch main --params '{"workflow":"wf-review-pr"}'
 ```
 
-Merge the `aliases:` of [`omnigraph-config.example.yaml`](omnigraph-config.example.yaml)
-into `$OMNIGRAPH_HOME/config.yaml` for a short name per read, such as
-`omnigraph alias scorecard --params '{"workflow":"wf-review-pr"}'`.
+A reader should find one cited judgment on the proposal, compare
+revisions 2 and 3 and still see revision 2 active on `main`. Give the
+reviewer the branch, revision and cited run IDs. Leave this example open.
 
-## Workflows
+## Record one attempt
 
-### Record a run
+1. Let the scheduler decide what is due and reserve the work. For a new
+   start, require exactly one `active_revision` row with
+   `workflow_status` set to `active`. If none is returned, check the
+   workflow ID and `workflows_without_active_revision`. Read
+   `workflow_skills` and `workflow_criteria` at the same snapshot.
+2. Use the workflow and stable source attempt ID for the run slug.
+   Pin `start_run` with `--if-commit` and the graph commit from the
+   read. If the branch moved, read again. The write trusts the supplied
+   revision. For a historical import, use the one the source actually ran.
+3. Record an authorized outside action with `record_output` and its
+   receipt. Resolve timeouts at the destination before retrying. A run
+   record cannot prevent a duplicate comment, ticket or message.
+4. Use `finish_run` and verify the status. Keep an uncertain outcome
+   `unknown`. If an insert times out, check the ID and contents first.
+   The required unkeyed links reject a repeated insert under the same
+   slug. A separate execution gets a new attempt ID. `recent_runs`
+   returns at most 50 rows, so check older attempts against the source.
 
-However the agent is started, it loads what to run and records the run:
+## Bring in one session
 
-```bash
-omnigraph query active_revision --target local-executor --graph agents --params '{"workflow":"wf-triage-support"}'
-omnigraph query workflow_skills --target local-executor --graph agents --params '{"workflow":"wf-triage-support"}'
-omnigraph query workflow_criteria --target local-executor --graph agents --params '{"workflow":"wf-triage-support"}'
-omnigraph mutate start_run --target local-executor --graph agents --params '{
-  "slug":"wf-triage-support@2026-11-23T10","revision":"wf-triage-support-r1","agent":"agent-desk",
-  "now":"2026-11-23T10:00:00Z"}'
-```
+First choose a completed run you can check with its owner. Map the source
+account and session ID to a stable trace slug. Keep a subagent’s session
+on the same run and record its parent and the call that started it.
 
-The workflow's criteria go into the prompt, so the agent knows what it is
-judged against.
+- **Reference only.** Use `attach_trace` when events must stay in the
+  source. Check the ID and URL with `run_traces`. A linked session can
+  have no `trace_usage` row. A finished run with no session appears in
+  `runs_without_trace`. Verify the run exists before interpreting an
+  empty lookup.
+- **Import events.** Redact sensitive content before loading. Use only
+  events you are authorized to retain. Follow [the sample](seed.jsonl)
+  for `TraceOfRun`, `TraceSpanOf`, `ToolResultFor`, `TraceSpawnedBy` and
+  `SpawnedBySpan`. Derive each event slug from the trace and stable
+  source position. Keep the original positions when omitting events.
+  Load the session and its events together, with parents first or in the
+  same batch. Do not also insert the session with `attach_trace`.
+- **Verify.** Check `run_trace_tree` and `trace_spans` against the source.
+  Confirm every result refers to an earlier call in the same session and
+  every child belongs to the same run as its parent. The stored event
+  read stops at 500. Consult the source for gaps. Count usage once per
+  response, on its first event. Leave unreported values absent.
 
-While it works and when it ends:
+## Evaluate and decide
 
-```bash
-omnigraph mutate record_output --target local-executor --graph agents --params '{
-  "slug":"out-triage-support-2026-11-23T10-1","run":"wf-triage-support@2026-11-23T10","kind":"other",
-  "title":"Routed 2 emails","url":"https://help.harbor.example/views/triage-2026-11-23T10","now":"2026-11-23T10:02:00Z"}'
-omnigraph mutate finish_run --target local-executor --graph agents --params '{
-  "slug":"wf-triage-support@2026-11-23T10","status":"succeeded","summary":"Routed 2 emails.",
-  "now":"2026-11-23T10:02:00Z"}'
-```
+`runs_to_judge` finds completed successes and failures with a linked
+session and no judgments yet. It misses partially judged runs. Compare
+`workflow_criteria` with `run_evaluations` before calling a run complete.
+When evidence is inaccessible, report the gap. Check any output against
+its receipt. Two error events alone do not establish a retry.
 
-Which skills a run loaded is in its trace: a skill load is a span.
+Use `<run>/<criterion>` for a judgment. Agree on one verdict for that
+pair. Check that the criterion belongs to the workflow and each cited
+span belongs to the run. Record the verdict on a branch and use
+`cite_span` to link the evidence. A human judgment uses
+`record_human_evaluation`.
 
-### Load the run's traces
+Read `failures_to_answer` and `revision_history`. Use
+`<workflow>-r<number>` with the next free number. If proposals collide,
+reconcile them before publishing. A revision carries the complete
+instructions. A new goal or deliverable calls for a separate workflow.
 
-When the run ends, the executor's importer turns each session into one batch,
-the main session first and then each subagent's, and loads it on `main`. A
-session of the triage run above and the classifier it spawned:
+Before activation, verify that the proposal replaces the current revision
+of the same workflow. The two updates in `activate_revision` can match
+independently. Inspect the diff, check the resulting active ID and run
+`workflows_without_active_revision` and
+`workflows_with_several_active_revisions`. Both should be empty. If
+rejecting, use `reject_revision` with a reason and check that the old
+revision remains active. Preview the merge. After publication, verify
+the decision on `main` and check any runs recorded during review.
 
-```jsonl
-{"type":"Trace","data":{"slug":"trace-triage-support-2026-11-23T10","source":"langsmith","session_id":"ls-10f0","started_at":"2026-11-23T10:00:00Z"}}
-{"edge":"TraceOfRun","from":"trace-triage-support-2026-11-23T10","to":"wf-triage-support@2026-11-23T10"}
-{"type":"TraceSpan","data":{"slug":"trace-triage-support-2026-11-23T10:0","span_index":0,"kind":"tool_call","name":"classify","text":"{\"emails\":[\"T-5541\"]}","model":"claude-haiku-5-5","tokens_in":9000,"tokens_out":500,"cost_usd":0.02,"timestamp":"2026-11-23T10:00:04Z"}}
-{"edge":"TraceSpanOf","from":"trace-triage-support-2026-11-23T10:0","to":"trace-triage-support-2026-11-23T10"}
-{"type":"TraceSpan","data":{"slug":"trace-triage-support-2026-11-23T10:1","span_index":1,"kind":"tool_result","name":"classify","text":"T-5541: billing","duration_ms":3000,"timestamp":"2026-11-23T10:00:07Z"}}
-{"edge":"TraceSpanOf","from":"trace-triage-support-2026-11-23T10:1","to":"trace-triage-support-2026-11-23T10"}
-{"edge":"ToolResultFor","from":"trace-triage-support-2026-11-23T10:1","to":"trace-triage-support-2026-11-23T10:0"}
-{"type":"Trace","data":{"slug":"trace-triage-support-2026-11-23T10-classifier","source":"langsmith","session_id":"ls-10f0-c","agent_type":"classifier"}}
-{"edge":"TraceOfRun","from":"trace-triage-support-2026-11-23T10-classifier","to":"wf-triage-support@2026-11-23T10"}
-{"edge":"TraceSpawnedBy","from":"trace-triage-support-2026-11-23T10-classifier","to":"trace-triage-support-2026-11-23T10"}
-{"edge":"SpawnedBySpan","from":"trace-triage-support-2026-11-23T10-classifier","to":"trace-triage-support-2026-11-23T10:0"}
-```
-
-```bash
-omnigraph load --target local-executor --graph agents --data trace-triage-support-2026-11-23T10.jsonl --mode append
-omnigraph query run_traces --target local-executor --graph agents --params '{"run":"wf-triage-support@2026-11-23T10"}'
-omnigraph query run_trace_tree --target local-executor --graph agents --params '{"run":"wf-triage-support@2026-11-23T10"}'
-```
-
-A second load of the same session is refused and changes nothing. Where the
-spans stay in the tracing tool, `attach_trace` links the session alone; the
-trace reads then have nothing to read for it.
-
-### Judge runs, on a branch
-
-```bash
-omnigraph branch create judge-2026-11-23 --target local-agent --graph agents
-omnigraph query runs_to_judge --target local-agent --graph agents
-omnigraph query run_traces --target local-agent --graph agents --params '{"run":"wf-review-pr@pr-414"}'
-omnigraph query trace_spans --target local-agent --graph agents --params '{"trace":"trace-review-pr-pr-414"}'
-omnigraph query run_outputs --target local-agent --graph agents --params '{"run":"wf-review-pr@pr-414"}'
-omnigraph mutate record_evaluation --target local-agent --graph agents --branch judge-2026-11-23 --params '{
-  "slug":"wf-review-pr@pr-414/crit-review-cites-lines","run":"wf-review-pr@pr-414",
-  "criterion":"crit-review-cites-lines","agent":"agent-judge","verdict":"pass",
-  "rationale":"Both findings are given as path:line.","method":"model","now":"2026-11-23T06:05:00Z"}'
-omnigraph mutate cite_span --target local-agent --graph agents --branch judge-2026-11-23 --params '{
-  "evaluation":"wf-review-pr@pr-414/crit-review-cites-lines","span":"trace-review-pr-pr-414:8"}'
-```
-
-A run of several sessions is judged on all of them: `run_traces` lists them,
-and a subagent's failure counts against the run. A person checks a sample and
-merges:
-
-```bash
-omnigraph branch diff judge-2026-11-23 --target local-writer --graph agents
-omnigraph branch merge judge-2026-11-23 --into main --target local-writer --graph agents
-```
-
-A person's own judgment, as from an annotation queue, goes straight to `main`:
-
-```bash
-omnigraph mutate record_human_evaluation --target local-writer --graph agents --params '{
-  "slug":"wf-triage-support@2026-11-23T09/crit-triage-routes-owner","run":"wf-triage-support@2026-11-23T09",
-  "criterion":"crit-triage-routes-owner","verdict":"pass","rationale":"All three went to their owners.",
-  "now":"2026-11-23T11:00:00Z"}'
-omnigraph mutate cite_span --target local-writer --graph agents --params '{
-  "evaluation":"wf-triage-support@2026-11-23T09/crit-triage-routes-owner","span":"trace-triage-support-2026-11-23T09-classifier:1"}'
-```
-
-### Find failure patterns
-
-```bash
-omnigraph query tool_failures --target local-agent --graph agents
-omnigraph query failing_sessions --target local-agent --graph agents
-omnigraph query failures_by_agent_type --target local-agent --graph agents
-omnigraph query tool_latency --target local-agent --graph agents --params '{"workflow":"wf-reproduce-issue"}'
-omnigraph query span_search --target local-agent --graph agents --params '{"q":"cached build"}'
-```
-
-A tool that fails under one revision and not the one before is a lead for the
-tuning agent; a session in `failing_sessions` is an agent retrying what does
-not work; `failures_by_agent_type` says whether the failures a judge found sit
-in a run's main session or in a kind of subagent, from the spans it cited. Read
-the spans with `trace_spans` before concluding anything, and judge from them:
-these reads find where to look, the judgments say what went wrong.
-
-### Propose a revision, on a branch
-
-```bash
-omnigraph query criterion_failures --target local-agent --graph agents
-omnigraph query failures_to_answer --target local-agent --graph agents --params '{"workflow":"wf-review-pr"}'
-omnigraph query failure_spans --target local-agent --graph agents --params '{"workflow":"wf-review-pr"}'
-omnigraph query revision_history --target local-agent --graph agents --params '{"workflow":"wf-review-pr"}'
-omnigraph query active_revision --target local-agent --graph agents --params '{"workflow":"wf-review-pr"}'
-omnigraph branch create tune-wf-review-pr-r3 --target local-agent --graph agents
-omnigraph mutate propose_revision --target local-agent --graph agents --branch tune-wf-review-pr-r3 --params '{
-  "slug":"wf-review-pr-r3","workflow":"wf-review-pr","previous":"wf-review-pr-r2","agent":"agent-tuner","number":3,
-  "instructions":"Review the diff for correctness and missing tests. Give every finding as path:line and the reason. Raise no point about formatting or a name the linter accepts. Summarise the findings in one comment.",
-  "rationale":"Pull request 412 asked to rename a variable the linter accepts.","now":"2026-11-24T07:10:00Z"}'
-omnigraph mutate cite_evaluation --target local-agent --graph agents --branch tune-wf-review-pr-r3 --params '{
-  "revision":"wf-review-pr-r3","evaluation":"wf-review-pr@pr-412/crit-review-no-style-nits"}'
-```
-
-The cited spans are what the new instructions answer: quote them in the
-rationale. Propose only from failures that repeat, at most one revision per
-workflow at a time, and never what `revision_history` shows a person rejected.
-A revision that answers a failure under a retired revision answers nothing: the
-active instructions already changed.
-
-### Decide a revision
-
-The person reads the proposal beside the instructions it replaces, and the
-runs it cites:
-
-```bash
-omnigraph query proposed_revisions --target local-writer --graph agents --branch tune-wf-review-pr-r3
-omnigraph query revision_instructions --target local-writer --graph agents --branch tune-wf-review-pr-r3 --params '{"revision":"wf-review-pr-r3"}'
-omnigraph query revision_evidence --target local-writer --graph agents --branch tune-wf-review-pr-r3 --params '{"revision":"wf-review-pr-r3"}'
-omnigraph branch diff tune-wf-review-pr-r3 --target local-writer --graph agents
-```
-
-Then activates or rejects it on the branch, and merges either way, so a
-rejection and its reason stay on record:
-
-```bash
-omnigraph mutate activate_revision --target local-writer --graph agents --branch tune-wf-review-pr-r3 --params '{
-  "revision":"wf-review-pr-r3","previous":"wf-review-pr-r2","note":"Agreed; the linter owns naming.","now":"2026-11-24T09:00:00Z"}'
-omnigraph mutate reject_revision --target local-writer --graph agents --branch tune-wf-review-pr-r3 --params '{
-  "revision":"wf-review-pr-r3","note":"Renames inside a public API are not lint.","now":"2026-11-24T09:00:00Z"}'
-omnigraph branch merge tune-wf-review-pr-r3 --into main --target local-writer --graph agents
-omnigraph branch delete tune-wf-review-pr-r3 --target local-writer --graph agents --yes
-```
-
-Run one of the two. The next run of the workflow uses the new active revision.
-
-### Check a change
-
-```bash
-omnigraph query revision_scorecard --target local-reader --graph agents --params '{"workflow":"wf-review-pr"}'
-omnigraph query tool_usage --target local-reader --graph agents --params '{"workflow":"wf-review-pr"}'
-omnigraph query revision_cost --target local-reader --graph agents
-omnigraph query agent_type_cost --target local-reader --graph agents
-```
-
-`tool_usage` shows whether the new instructions changed what agents do, and
-`agent_type_cost` which kind of agent the money goes to. Compare a revision
-with the one before it on the runs each ran, not on totals across the workflow.
-A few runs decide little; say how many. To go back, propose a revision that
-copies the earlier instructions, so the history shows the step back.
-
-### Check the record
-
-```bash
-omnigraph query runs_without_trace --target local-reader --graph agents
-omnigraph query workflows_without_active_revision --target local-reader --graph agents
-omnigraph query workflows_with_several_active_revisions --target local-reader --graph agents
-```
-
-A run without a trace cannot be judged; load its sessions or say why there are
-none.
-
-### Failure alert and weekly report
-
-```bash
-omnigraph query recent_runs --target local-executor --graph agents --params '{"workflow":"wf-weekly-report"}'
-omnigraph query failed_runs --target local-executor --graph agents --params '{"since":"2026-11-21T16:00:00Z"}'
-omnigraph query workflow_scorecard --target local-executor --graph agents
-omnigraph query proposed_revisions --target local-executor --graph agents --branch tune-wf-review-pr-r3
-```
-
-The agent posts with its own Slack tools and records the message with
-`record_output`. The report reads failures since the last report's run
-started, from `recent_runs`, so a failure is reported once.
-
-### Add a workflow
-
-```bash
-omnigraph mutate add_workflow --target local-writer --graph agents --params '{
-  "slug":"wf-label-issues","name":"Label new issues","goal":"Every new issue carries an area label within a day.",
-  "output":"Labels on each new issue; nothing when there are none.","revision":"wf-label-issues-r1",
-  "instructions":"Read issues opened since the last run and add the area label each belongs to.","now":"2026-11-24T09:00:00Z"}'
-omnigraph mutate add_criterion --target local-writer --graph agents --params '{
-  "slug":"crit-label-one-area","workflow":"wf-label-issues","name":"One area","statement":"Each issue gets exactly one area label."}'
-omnigraph mutate use_skill --target local-writer --graph agents --params '{"workflow":"wf-label-issues","skill":"skill-github"}'
-```
-
-`add_agent`, `add_skill` and `set_workflow_status` keep the rest of the
-catalogue.
-
-### Agents over MCP
-
-`omnigraph mcp` relays an agent host's MCP over stdio to the server through a
-registered target, so the token never enters the agent's configuration:
-
-```json
-{"command": "omnigraph", "args": ["mcp", "--target", "local-executor", "--graph", "agents"],
- "env": {"OMNIGRAPH_HOME": "/Users/you/.omnigraph-cookbooks", "OG_LOCAL_EXECUTOR_TOKEN": "local-executor-token"}}
-```
-
-Give the judging and tuning agents `local-agent` instead. Add `--write` to the
-bridge for the write tools; the graph policy still refuses `act-agent` on
-`main`.
-
-## Extending
-
-- Give skills revisions the way workflows have them, when skills change often
-  enough to compare.
-- Add a `Dataset` of fixed inputs when the team wants offline experiments as
-  well as judgments of live runs.
-- Add an `Opportunity`, `Task` or other record of your own and link each
-  `Output` to what it acted on.
-
-Change the schema with `cluster plan` and `cluster apply` against the running
-server, as in [live updates](../docs/local-setup.md#live-updates).
-
-## What it does not do
-
-- No connectors and no scheduler. Start agents however you already do; the
-  record keeps what they should run and what happened.
-- It is not a trace collector or viewer. It has no ingestion endpoint and no
-  replay: spans arrive by `omnigraph load`, from an importer of your own, and
-  the tracing tool stays where a person watches a session live.
-- It does not redact. A trace's text is copied into the record as loaded.
-- It does not judge runs or write prompts. Agents and people do, through the
-  stored writes.
-- The policy cannot keep `act-executor` to runs, or say which stored query
-  `act-agent` runs on its branch. Every commit records its actor; the review
-  before a merge is the check.
-- Nothing stops an agent's outside action. Keep workflows that act outside to
-  commenting and notifying, and record each action as an `Output`.
-- Skills have no revisions; `content` is replaced in place.
-- `activate_revision` cannot check that `previous` is the active revision. The
-  two checks above find the result of a wrong one.
-- `failed_runs` takes a time, so it gives different answers as time passes.
+Compare matched inputs and the same criteria before attributing an
+improvement to the instructions. Check the model and skills in the
+source trace. The cookbook does not version skills or run experiments.

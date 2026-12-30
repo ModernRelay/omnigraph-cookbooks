@@ -2,19 +2,19 @@
   "order": 11,
   "name": "Agent operations",
   "category": "Engineering",
-  "blurb": "Trace analysis for production agents: every span, subagents included, tied to the prompt revision that ran it, so each fix comes from evidence.",
-  "about": "Trace analysis for the agents you run in production, where every span is tied to the prompt revision that produced it, so you can see why agents fail and whether a change fixed it. It holds each run with the instructions it used and every agent session it left, subagents included, as messages, tool calls and results you can query across runs. A judging agent cites the spans behind each verdict, a tuning agent proposes new instructions from them, and a person reviews each proposal on a branch before agents run it.",
+  "blurb": "Trace agent failures across runs and subagents, review proposed changes to instructions and compare results by revision.",
+  "about": "Engineering teams use agent traces and evaluations to decide which instructions to run next. In Omnigraph, an agent can trace a failed review back to a tool call, check which instructions were in use and propose a revision with the evidence attached. A reviewer can inspect that evidence, publish the instructions and compare later runs.",
   "sample": "Harbor Labs, an invented engineering team with four agents, six workflows and 39 traced sessions",
   "questions": [
     {
-      "q": "Did the last change to its instructions make a workflow better?",
+      "q": "How did review verdicts differ between prompt revisions?",
       "query": "revision_scorecard",
       "params": {
         "workflow": "wf-review-pr"
       }
     },
     {
-      "q": "Which criteria does each workflow fail under its current instructions?",
+      "q": "Which criteria have failed or partial judgments under active instructions?",
       "query": "criterion_failures"
     },
     {
@@ -26,13 +26,13 @@
       "query": "agent_type_cost"
     },
     {
-      "q": "Which agent sessions keep retrying a tool that fails?",
+      "q": "Which sessions recorded at least two errors?",
       "query": "failing_sessions"
     }
   ],
   "search": {
     "title": "Agent trace analysis: spans, evals and prompt changes",
-    "heading": "Improve your agents from their traces, change by change",
+    "heading": "Review agent failures and the instructions behind them",
     "keywords": [
       "agent memory",
       "ai agent memory"

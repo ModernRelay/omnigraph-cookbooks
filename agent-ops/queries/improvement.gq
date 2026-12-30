@@ -92,7 +92,7 @@ query failure_spans($workflow: String) @description("The spans behind each faile
     order { criterion asc, span asc }
 }
 
-query revision_scorecard($workflow: String) @description("Judgments of one workflow's runs, by revision and verdict: did a change of instructions help?") {
+query revision_scorecard($workflow: String) @description("Judgments and distinct runs by revision and verdict. A run can pass one criterion and fail another.") {
     match {
         $w: Workflow { slug: $workflow }
         $v: Revision

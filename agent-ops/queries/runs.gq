@@ -18,7 +18,18 @@ query recent_runs($workflow: String) @description("Runs of one workflow, newest 
     limit 50
 }
 
-query run_traces($run: String) @description("The agent sessions of a run, subagents' too: where each trace is, its kind of agent, and its spans, tokens and cost.") {
+query run_traces($run: String) @description("All sessions of a run, including references to sessions whose events stay in the source tool.") {
+    match {
+        $r: Run { slug: $run }
+        $t: Trace
+        $t traceOfRun $r
+    }
+    return { $t.slug as trace, $t.source as source, $t.session_id as session_id, $t.agent_type as agent_type,
+             $t.url as url }
+    order { trace asc }
+}
+
+query trace_usage($run: String) @description("Recorded spans, tokens and cost per session. Sessions without imported events have no usage row.") {
     match {
         $r: Run { slug: $run }
         $t: Trace
@@ -26,8 +37,7 @@ query run_traces($run: String) @description("The agent sessions of a run, subage
         $s: TraceSpan
         $s traceSpanOf $t
     }
-    return { $t.slug as trace, $t.source as source, $t.agent_type as agent_type, $t.url as url,
-             count($s) as spans, sum($s.tokens_in) as tokens_in, sum($s.tokens_out) as tokens_out,
+    return { $t.slug as trace, count($s) as spans, sum($s.tokens_in) as tokens_in, sum($s.tokens_out) as tokens_out,
              sum($s.cost_usd) as cost_usd }
     order { trace asc }
 }
@@ -59,7 +69,7 @@ query failed_runs($since: DateTime) @description("Runs started since a time that
     order { started_at desc }
 }
 
-query runs_without_trace() @description("Finished runs with no trace: nothing to judge them by.") {
+query runs_without_trace() @description("Finished runs with no linked session. Check run_traces and trace_usage for sessions with no imported events.") {
     match {
         $r: Run
         $r.status != "running"

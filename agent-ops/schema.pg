@@ -32,8 +32,8 @@
 // Records are written once. Each kind of record has one required edge left
 // unkeyed on purpose: inserting a slug that already exists adds a second such
 // edge, which breaks its @card(1..1), and the whole write is refused. So a
-// run started twice, a revision proposed under a number that exists, a trace
-// or span loaded twice or an evaluation recorded twice changes nothing.
+// repeated insert with the same slug and its required edge changes nothing.
+// Writers must agree on slugs. Revision numbers alone do not enforce uniqueness.
 // Agent, Skill, Workflow and Criterion have no such edge: an insert on an
 // existing slug replaces them.
 
@@ -65,7 +65,7 @@ node Workflow @description("A job agents run: what it is for and what it deliver
     status: enum(draft, active, retired) @index
 }
 
-node Revision @description("One version of a workflow's instructions. Exactly one revision of a workflow is active. A proposed revision waits for a person, who activates or rejects it.") {
+node Revision @description("One version of a workflow's instructions. Before publishing, verify that each active workflow has one active revision. A reviewer activates or rejects each proposal.") {
     slug: String @key
     number: I32 @index
     instructions: String @description("The prompt: the job-specific decisions. Procedures belong in skills.")
@@ -106,7 +106,7 @@ edge WorkflowUsesSkill: Workflow -> Skill {
 
 // ── What happened ─────────────────────────────────────────────────
 
-node Run @description("One run of a workflow, of the revision that was active when it started. The slug names the workflow and what it ran on, such as the pull request, so the same run cannot be recorded twice.") {
+node Run @description("One execution attempt with the revision it used. Derive its slug from the workflow and the source attempt ID.") {
     slug: String @key
     status: enum(running, succeeded, failed, cancelled, unknown) @index
     started_at: DateTime @index

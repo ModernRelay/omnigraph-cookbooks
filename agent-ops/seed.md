@@ -65,15 +65,15 @@ response, as a harness reports them.
 
 | Question | Read | Rows |
 |---|---|---|
-| Did the last change to its instructions make a workflow better? | `revision_scorecard` with `{"workflow":"wf-review-pr"}` | Revision 1 (retired): 5 fail over 4 runs, 7 pass over 5 runs. Revision 2 (active): 1 fail over 1 run, 7 pass over 4 runs |
-| Which criteria does each workflow fail under its current instructions? | `criterion_failures` | Four rows of one failure each: `crit-repro-script` and `crit-repro-version` (reproduction r1), `crit-review-no-style-nits` (review r2), `crit-triage-routes-owner` (triage r1) |
+| How did review verdicts differ between prompt revisions? | `revision_scorecard` with `{"workflow":"wf-review-pr"}` | Revision 1 (retired): 5 fail over 4 runs, 7 pass over 5 runs. Revision 2 (active): 1 fail over 1 run, 7 pass over 4 runs. A run can appear in both verdict groups |
+| Which criteria have failed or partial judgments under active instructions? | `criterion_failures` | Four rows of one failed or partial judgment each. The affected criteria are `crit-repro-script` and `crit-repro-version` (reproduction r1), `crit-review-no-style-nits` (review r2), `crit-triage-routes-owner` (triage r1) |
 | Which tools fail most, and under which instructions? | `tool_failures` | Two rows: `Bash` in review r1, 2 failures in 1 run (pull request 403's tests); `Bash` in reproduction r1, 1 failure in 1 run (the retry of issue 90's checkout) |
 | What does each kind of agent cost, subagents included? | `agent_type_cost` | Nine rows. Review sessions $4.95 over 11; tuning $3.09 over 2; run-judge subagents $2.52 over 6; reproducer subagents $1.71 over 4; reproduction sessions $1.18 over 4; judge sessions $0.64 over 2; weekly report $0.42 over 2; triage $0.10 over 4; classifiers $0.05 over 4 |
-| Which agent sessions keep retrying a tool that fails? | `failing_sessions` | One: `trace-review-pr-pr-403` of `wf-review-pr@pr-403`, 2 failures |
+| Which sessions recorded at least two errors? | `failing_sessions` | One: `trace-review-pr-pr-403` of `wf-review-pr@pr-403`, 2 failures |
 
 ## The other reads
 
-With the parameters the `CLAUDE.md` examples use:
+Use the IDs below with the [stored queries](queries/).
 
 | Read | Rows |
 |---|---|
@@ -83,7 +83,7 @@ With the parameters the `CLAUDE.md` examples use:
 | `workflow_criteria` (`wf-review-pr`) | 2 |
 | `skill_users` (`skill-agent-ops`) | 3: judging, tuning, the weekly report |
 | `recent_runs` (`wf-review-pr`) | 12, newest the running 415 |
-| `run_traces`, `run_outputs` (`wf-review-pr@pr-404`) | 1 Claude Code session of 12 spans at $0.44; 1 comment |
+| `run_traces`, `trace_usage`, `run_outputs` (`wf-review-pr@pr-404`) | 1 Claude Code session of 12 spans at $0.44; 1 comment |
 | `trace_spans` (`trace-reproduce-issue-issue-89-reproducer`) | 8 spans: the prompt, three calls and results, the summary; span 4 is the cached build |
 | `run_trace_tree` (`wf-judge-runs@2026-11-21`) | 4 run-judge sessions, each started by an `Agent` call of the judge's session |
 | `tool_usage` (`wf-review-pr`) | 4 rows: r1 `Bash` 19 calls and `Read` 6 over 6 runs; r2 `Bash` 15 and `Read` 5 over 5 runs |

@@ -42,8 +42,8 @@ query add_criterion($slug: String, $workflow: String, $name: String, $statement:
 // ── Runs ──────────────────────────────────────────────────────────
 
 query start_run($slug: String, $revision: String, $agent: String, $now: DateTime)
-    @description("Record that an agent started a run of a workflow's active revision.")
-    @instruction("Name the run <workflow>@<what it ran on>, such as the pull request or the hour. A slug that exists is refused with nothing changed.") {
+    @description("Record one execution attempt and the revision it used.")
+    @instruction("For a new start, check active_revision and pin that commit. The caller verifies the revision. Reuse the run slug for the same attempt and give a new attempt its own slug.") {
     insert Run { slug: $slug, status: "running", started_at: $now }
     insert RunUsedRevision { from: $slug, to: $revision }
     insert RunExecutedBy { from: $slug, to: $agent }
