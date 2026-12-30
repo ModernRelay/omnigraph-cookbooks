@@ -9,7 +9,7 @@ These are self-contained Omnigraph bundles: schemas, seed data,
 stored queries and applied policies. The only application code is the beads
 cookbook's `ob` client in `beads/client/`, the code-graph cookbook's `cg`
 client in `code-graph/client/` and its seed tools in `code-graph/sources/`,
-each with its own tests, and the local HTTPS gateway
+and the local HTTPS gateway
 `scripts/local-tls-gateway.py`. The root
 [README](README.md) is the landing page for the collection.
 [docs/local-setup.md](docs/local-setup.md) owns serving a cookbook locally,
@@ -30,6 +30,7 @@ and worked queries.
 | `health-record` | `health` |
 | `agent-ops` | `agents` |
 | `code-graph` | `code` |
+| `biology-rd` | `bio` |
 
 The graph ID is the key in `cluster.yaml`, not the folder name. Configurations
 omit `storage`, so local roots default to their directory. Explicit storage

@@ -1,0 +1,69 @@
+query corrections() @description("Compare corrected observations with their predecessors and see why each changed.") {
+    match { $new: Observation $new $c:corrects $old }
+    return { $new.slug as replacement, $old.slug as original, $c.reason as reason }
+    order { original asc }
+}
+
+query findings() @description("Read every finding with its research question and exact source.") {
+    match { $o: Observation $o recordedIn $e $o fromArtifact $a }
+    return { $o.slug as observation, $o.finding as finding, $o.locator as locator,
+             $a.uri as source, $e.slug as experiment, $e.question as question,
+             $o.observed_at as observed_at, $a.available_at as available_at,
+             $o.technical_repeat as technical_repeat }
+    order { experiment asc, observation asc }
+}
+
+query citations() @description("List which findings each claim cites.") {
+    match { $c: Claim $c cites $o }
+    return { $c.slug as claim, $c.statement as statement, $o.slug as observation }
+    order { claim asc, observation asc }
+}
+
+query reported_claims($observation: String?, $claim: String?)
+    @description("Find reports and their projects through the claims they cite. Filter by finding or claim, or omit both for all reports with claims.") {
+    match {
+        $d: Document
+        $d filedUnder $p
+        $d writtenBy $a
+        $d reportsClaim $c
+        $c.slug = $claim or $claim is null
+        $c cites $o
+        $o.slug = $observation or $observation is null
+    }
+    return distinct { $p.slug as project, $p.title as project_title, $d.slug as document,
+                      $d.title as title, $c.slug as claim, $a.slug as author_id, $a.name as author }
+    order { project asc, document asc, claim asc }
+}
+
+query review_checks($review: String?, $artifact: String?)
+    @description("List recorded checklist answers by review or checklist revision. An absent answer leaves the item unknown.") {
+    match {
+        $r: Review
+        $r.slug = $review or $review is null
+        $r $check:checkedAgainst $a
+        $a.slug = $artifact or $artifact is null
+    }
+    return { $r.slug as review, $a.slug as artifact, $a.uri as uri, $check.item as item,
+             $check.result as result, $check.reason as reason }
+    order { review asc, artifact asc, item asc }
+}
+
+query judgments() @description("Read each judgment with its claim and reviewer, including unresolved reviews.") {
+    match { $r: Review $r assesses $c $r reviewedBy $p }
+    return { $r.slug as review, $c.slug as claim, $r.reason as reason,
+             $p.slug as reviewer_id, $p.name as reviewer, $r.verdict as verdict, $r.occurred as occurred }
+    order { occurred asc, review asc }
+}
+
+query decisions() @description("List the decisions following each review.") {
+    match { $d: Decision $d followsReview $r $d decidedBy $p }
+    return { $d.slug as decision, $r.slug as review, $p.slug as person_id, $p.name as person,
+             $d.rationale as rationale, $d.occurred as occurred }
+    order { occurred asc, decision asc }
+}
+
+query revisions() @description("Trace changes in claim wording across observations.") {
+    match { $new: Claim $new $change:revises $old }
+    return { $old.slug as original, $new.slug as revision, $change.reason as reason }
+    order { original asc, revision asc }
+}
