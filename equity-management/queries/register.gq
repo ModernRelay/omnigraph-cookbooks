@@ -100,6 +100,20 @@ query corrections()
     order { recorded asc, replacement asc }
 }
 
+query instruments($instrument: String?)
+    @description("Resolve a SAFE or note and its source even if neither signature nor issuance has been confirmed.") {
+    match {
+        $i: Convertible
+        $i investor $h
+        $i $ref:documentedBy $s
+        $i.slug = $instrument or $instrument is null
+    }
+    return { $i.slug as instrument, $i.kind as kind, $h.slug as holder, $i.signed as signed,
+             $i.principalCents as principalCents, $i.currency as currency, $i.recorded as recorded,
+             $s.slug as source, $ref.locator as locator }
+    order { instrument asc }
+}
+
 query pending_conversions($asOf: Date, $known: DateTime)
     @description("Which signed notes and SAFEs have no recorded share conversion by the selected cutoffs?")
     @instruction("Check repayment and other dispositions with the owner. Principal is neither stock nor proof of payment.") {
@@ -122,7 +136,7 @@ query pending_conversions($asOf: Date, $known: DateTime)
 }
 
 query conversions()
-    @description("Follow a recorded conversion from the signed instrument to its resulting stock and closing evidence.") {
+    @description("Follow a recorded conversion from the instrument to its resulting stock and closing evidence.") {
     match {
         $e: Entry
         $e converts $i
@@ -132,8 +146,62 @@ query conversions()
         $e $p:postsTo $a
         not { $_ replaces $e }
     }
-    return { $i.slug as instrument, $h.slug as holder, $signed.slug as agreement, $doc.locator as clause,
+    return { $i.slug as instrument, $h.slug as holder, $signed.slug as evidence, $doc.locator as clause,
              $e.slug as entry, $e.effective as effective, $a.slug as account, $p.delta as shares,
              $close.slug as source, $ref.locator as locator }
     order { instrument asc, account asc }
+}
+
+query outstanding_instruments($asOf: Date, $known: DateTime)
+    @description("Which instruments have positive evidence of issuance and no recorded conversion, repayment or cancellation?")
+    @instruction("Principal is in cents. Check invalid_issuance, unmatched_conversions, later corrections and completeness before treating it as due.") {
+    match {
+        $i: Convertible
+        $i investor $h
+        $s $x:issuedInstrument $i
+        $i.recorded <= $known
+        $x.effective <= $asOf
+        $x.recorded <= $known
+        not { $_ $y:endsInstrument $i $y.effective <= $asOf $y.recorded <= $known }
+        not {
+            $e converts $i
+            $e.effective <= $asOf
+            $e.recorded <= $known
+            not { $r replaces $e $r.recorded <= $known }
+        }
+    }
+    return { $i.slug as instrument, $h.slug as holder, $i.kind as kind, $i.principalCents as principalCents,
+             $i.currency as currency, $x.effective as issued, $s.slug as source, $x.locator as locator }
+    order { instrument asc }
+}
+
+query instrument_endings()
+    @description("Find the evidence for full cash repayments, cancellations and retractions that issued no shares.") {
+    match { $i: Convertible $s $x:endsInstrument $i }
+    return { $i.slug as instrument, $x.reason as reason, $x.effective as effective, $x.recorded as recorded,
+             $s.slug as source, $x.locator as locator }
+    order { instrument asc }
+}
+
+query unmatched_conversions($asOf: Date, $known: DateTime)
+    @description("Which reported conversions still lack the named certificate in the register on that day? Hold their principal for review.") {
+    match {
+        $i: Convertible
+        $s $x:reportsConversion $i
+        $x.recorded <= $known
+        $x.effective <= $asOf
+        not {
+            $e converts $i
+            $e.effective = $x.effective
+            $e.recorded <= $known
+            not { $r replaces $e $r.recorded <= $known }
+            $e $leg:postsTo $a
+            $a.slug = $x.certificate
+            $a.kind = "stock"
+            $leg.delta > 0
+        }
+    }
+    return { $i.slug as instrument, $x.certificate as certificate, $x.effective as effective,
+             $s.slug as source, $x.locator as locator }
+    order { instrument asc, source asc, locator asc }
 }

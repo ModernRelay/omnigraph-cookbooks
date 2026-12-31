@@ -37,7 +37,7 @@ COOKBOOKS = {
     "pharma-intel": ("pharma", "recent_signals"),
     "second-brain": ("brain", "people_all"),
     "vc-os": ("vcos", "deals_open"),
-    "cap-table": ("equity", "accounts"),
+    "equity-management": ("equity", "accounts"),
     "project-tracking": ("tracker", "delegated_work"),
     "engineering-context-graph": ("dev", "service_directory"),
     "beads": ("beads", "ready"),
@@ -51,7 +51,7 @@ COOKBOOKS = {
 }
 # Cookbooks whose policy lets act-agent write only on unprotected branches.
 BRANCH_ONLY_AGENTS = {
-    "cap-table",
+    "equity-management",
     "project-tracking", "company-brain", "hardware-program", "health-record",
     "agent-ops", "code-graph", "research", "biology-rd",
 }
@@ -256,8 +256,8 @@ def qualify(name, graph, stored_query, workspace, env):
             assert request(url, f"/graphs/{graph}/queries/cookbook_check", "act-reader",
                            {"params": {}})["rows"] == [{"total": 1}]
             count()
-            if name == "cap-table":
-                cap_table_journey(env, workspace)
+            if name == "equity-management":
+                equity_journey(env, workspace)
             if name == "project-tracking":
                 project_tracking_journey(env, workspace)
             if name == "engineering-context-graph":
@@ -286,7 +286,7 @@ def qualify(name, graph, stored_query, workspace, env):
             assert request(url, "/readyz")["loading_graph_count"] == 0
             print(f"PASS {name}: lint, seed counts, roles, branches, live schema/query activation"
                   + (f", {len(answers)} README answers" if answers else "")
-                  + (", holder balances, late evidence, corrections and competing grants" if name == "cap-table" else "")
+                  + (", grants, service, exercise, funding, statements and historical corrections" if name == "equity-management" else "")
                   + (", delegation, team transfer and combined plans" if name == "project-tracking" else "")
                   + (", ownership, design, impact, revision review, rollout and incident" if name == "engineering-context-graph" else "")
                   + (", ob client" if name == "beads" else "")
@@ -307,7 +307,7 @@ def qualify(name, graph, stored_query, workspace, env):
                     child.wait()
 
 
-def cap_table_journey(env, workspace):
+def equity_journey(env, workspace):
     """The register can change after a close. Keep the old statement and the earlier published view."""
     def call(actor, *args, ok=True):
         return run(env, *args, "--target", target("act-" + actor), "--graph", "equity", "--json", ok=ok)
@@ -323,8 +323,8 @@ def cap_table_journey(env, workspace):
         call("agent", "branch", "create", branch, "--from", "main")
         return branch
 
-    def post(branch, entry, kind, legs):
-        rows = [{"type": "Entry", "data": {"slug": entry, "kind": kind, "effective": "2026-07-03", "recorded": later}},
+    def post(branch, entry, kind, legs, recorded=None):
+        rows = [{"type": "Entry", "data": {"slug": entry, "kind": kind, "effective": "2026-07-03", "recorded": recorded or later}},
                 {"edge": "Cites", "from": entry, "to": "register:jun@1", "data": {"locator": entry}}]
         rows.extend({"edge": "PostsTo", "from": entry, "to": a, "data": {"delta": d}} for a, d in legs.items())
         data = workspace / f"{entry}.jsonl"
@@ -336,8 +336,12 @@ def cap_table_journey(env, workspace):
                 for r in read("deficits", branch, asOf=d["day"], known=known)]
 
     def violations(branch, known):
-        checks = QUERY_START.findall((ROOT / "cap-table/queries/checks.gq").read_text())
+        checks = QUERY_START.findall((ROOT / "equity-management/queries/checks.gq").read_text())
+        review = QUERY_START.findall((ROOT / "equity-management/queries/review.gq").read_text())
+        checks += [name for name in review if name not in {"schedule_totals", "subscribed_totals"}]
         results = {q: deficits(branch, known) if q == "deficits" else read(q, branch) for q in checks}
+        results["schedule_totals"] = [r for r in read("schedule_totals", branch) if r["differs"]]
+        results["subscribed_totals"] = [r for r in read("subscribed_totals", branch) if r["sharesDiffer"] or r["cashDiffers"]]
         return {q: rows for q, rows in results.items() if rows}
 
     before = "2026-06-30T23:00:00Z"
@@ -399,7 +403,7 @@ def cap_table_journey(env, workspace):
     grants = [draft("grant/one"), draft("grant/two")]
     for i, branch in enumerate(grants):
         award = f"new:{i}"
-        write("open_option", branch, account=award, holder="holder:02", shareClass="common", pool="pool:staff")
+        write("open_award", branch, kind="option", account=award, holder="holder:02", shareClass="common", pool="pool:staff")
         write("record_exchange", branch, entry=f"grant:{i}", kind="grant", effective="2026-07-04", recorded=later,
               debitAccount="pool:staff", debit=-60000, creditAccount=award, credit=60000, source=f"board:{i}", locator="1")
         assert not deficits(branch, later)
@@ -474,6 +478,321 @@ def cap_table_journey(env, workspace):
     write("replace_entry", bad, replacement="issue:A", original="transfer:5@2")
     assert read("invalid_corrections", bad) == [{"entry": "issue:A", "predecessor": "transfer:5@2"}]
     assert not read("invalid_corrections")
+
+    # The June statement predates the return. The June cut still has one approved but unissued grant.
+    equity_awards(call, read, write, draft, violations, cut)
+    equity_financing(call, read, write, draft, violations, cut)
+    equity_statements(env, call, read, write, post, violations)
+
+
+def equity_awards(call, read, write, draft, violations, cut):
+    """A commitment changes the budget before it changes the register. Service changes can reopen a settled election."""
+    def capacity(branch, asOf, known):
+        pool, = read("available_pool", branch, asOf=asOf, known=known)
+        offers = read("pending_grants", branch, asOf=asOf, known=known)
+        return pool["available"] - sum(r["committed"] for r in offers if r["pool"] == pool["pool"])
+
+    assert capacity("main", **cut) == 30000
+    offer, = read("grant_offers", proposal="offer:8")
+    assert (offer["holder"], offer["units"], offer["pool"]) == ("holder:01", 60000, "pool:staff")
+    assert not read("acceptances", proposal="offer:8")
+    assert not read("exercise_terms", award="option:8", **cut)
+    assert all(not row["differs"] for row in read("schedule_totals"))
+    assert read("valuations", purpose="grant pricing", **cut)[0]["priceTrillionths"] == offer["strikeTrillionths"]
+    assert not read("valuations", purpose="grant pricing", asOf="2026-07-01", known=cut["known"])
+    prior = dict(asOf="2026-07-04", known="2026-07-04T23:00:00Z")
+    assert capacity("main", **prior) == 40000
+
+    # An approved offer on each branch fits. Their combination exceeds the hiring budget even without any posting.
+    trials = [draft("budget/a"), draft("budget/b")]
+    for branch in trials:
+        write("open_award", branch, account=branch, kind="option", holder="holder:01", shareClass="common", pool="pool:staff")
+        write("propose_grant", branch, proposal=branch+"-1", terms=branch+"-terms", award=branch, units=25000,
+              currency="USD", strikeTrillionths=100000000000, effective="2026-07-05", recorded="2026-07-04T09:00:00Z",
+              source=branch+"-letter", locator="award")
+        write("add_vesting_step", branch, proposal=branch+"-1", due="2027-07-05", units=25000,
+              condition="performance", source=branch+"-letter", locator="milestone")
+        write("set_exercise_period", branch, terms=branch+"-terms", reason="resigned", days=30,
+              source=branch+"-letter", locator="termination")
+        write("record_decision", branch, proposal=branch+"-1", outcome="approved", authority="Board",
+              effective="2026-07-04", recorded="2026-07-04T12:00:00Z", source=branch+"-minutes", locator="item")
+        assert capacity(branch, **prior) == 15000
+    for first, second in (trials, trials[::-1]):
+        pair = first+"-combined"
+        call("writer", "branch", "create", pair, "--from", first)
+        call("writer", "branch", "merge", second, "--into", pair)
+        assert capacity(pair, **prior) == -10000
+        write("record_decision", pair, proposal=second+"-1", outcome="withdrawn", authority="Board",
+              effective="2026-07-04", recorded="2026-07-04T13:00:00Z", source=second+"-revision", locator="withdraw")
+        assert capacity(pair, **prior) == 15000
+
+    # A new revision of the same award cannot inherit the old approval.
+    branch = trials[0]
+    write("propose_grant", branch, proposal="changed", terms="changed-terms", award=branch, units=26000,
+          currency="USD", strikeTrillionths=100000000000, effective="2026-07-05", recorded=prior["known"],
+          source="revised", locator="award")
+    write("record_acceptance", branch, proposal="changed", accepted="2026-07-05", recorded="2026-07-05T10:00:00Z",
+          source="signature", locator="award")
+    write("issue_grant", branch, proposal="changed", entry="changed-issue", pool="pool:staff", award=branch,
+          debit=-26000, units=26000, effective="2026-07-05", recorded="2026-07-05T12:00:00Z",
+          source="book", locator="changed")
+    assert read("unapproved_postings", branch) == [{"entry": "changed-issue", "proposal": "changed"}]
+
+    # A later exercise deadline and a valuation for a different purpose cannot rewrite the prior close.
+    write("record_exercise_terms", branch, terms="amend:7", award="option:7", effective="2026-06-15",
+          recorded=prior["known"], strikeTrillionths=120000000000, currency="USD", expires="2036-02-14",
+          lastExercise="2026-07-31", source="agreement:7@2", locator="amendment")
+    current, = read("exercise_terms", branch, award="option:7", **prior)
+    assert current["lastExercise"] == "2026-07-31" and current["terms"] == "amend:7"
+    assert read("exercise_terms", branch, award="option:7", **cut)[0]["terms"] == "terms:7"
+    # The old strike was valid in April. An election made after the repricing using it needs review.
+    assert not read("invalid_obligations", branch)
+    write("record_election", branch, obligation="stale", terms="terms:7", service="hr:may@1",
+          certificate="common:E", shares=1000, cents=10000, currency="USD", agreed="2026-07-05",
+          due="2026-07-05", recorded="2026-07-05T12:00:00Z", source="old-strike", locator="election")
+    assert read("invalid_obligations", branch) == [{"obligation": "stale"}]
+    write("record_valuation", branch, shareClass="common", purpose="reporting", priceTrillionths=200000000000,
+          currency="USD", effective="2026-01-31", recorded=prior["known"], source="accounting", locator="1")
+    prices = read("valuations", branch, asOf=cut["asOf"], known=prior["known"])
+    assert {p["purpose"] for p in prices} == {"grant pricing", "reporting"}
+    assert "expires" not in next(p for p in prices if p["purpose"] == "reporting")
+
+    # An election already settled in April may be affected by a retroactive HR correction.
+    hr = draft("review/hr")
+    award = "option:7"
+    assert sum(r["units"] for r in read("vesting_schedule", proposal="offer:7")) == 60000
+    assert read("service_vesting", hr, award=award, **cut)[0]["scheduled"] == 50000
+    assert read("departure_windows", hr, terms="terms:7", known=cut["known"])[0]["days"] == 90
+    assert not read("service_changes", hr, known=cut["known"])
+    change = "2026-07-06T12:00:00Z"
+    write("record_service", hr, holder="holder:02", through="2026-03-30", status="departed", reason="cause",
+          recorded=change, source="hr:may@2", locator="row:2")
+    assert read("service_records", hr, holder="holder:02", known=cut["known"])[0]["through"] == "2026-05-11"
+    assert read("service_vesting", hr, award=award, asOf=cut["asOf"], known=change)[0]["scheduled"] == 20000
+    assert read("departure_windows", hr, terms="terms:7", known=change)[0]["days"] == 1
+    affected, = read("service_changes", hr, known=change)
+    assert affected["obligation"] == "election:7" and affected["earlier"] == "hr:apr@1"
+    assert read("deliveries", hr, obligation=affected["obligation"]) == read("deliveries", obligation="election:7")
+    write("report_vesting", hr, source="hr:export", award=award, due="2026-05-01", units=30000, vested=True, locator="2")
+    assert read("reported_vesting", hr, award=award)[0]["vested"]
+    assert read("service_vesting", hr, award=award, asOf=cut["asOf"], known=change)[0]["scheduled"] == 20000
+
+    branch = draft("review/option")
+    write("record_acceptance", branch, proposal="offer:8", accepted="2026-07-04", recorded=prior["known"],
+          source="signed:8", locator="signature")
+    pricing = dict(asOf="2026-07-05", known=prior["known"], purpose="grant pricing")
+    assert not read("valuations", branch, **pricing)
+    write("record_valuation", branch, shareClass="common", purpose="grant pricing", priceTrillionths=100000000000,
+          currency="USD", effective="2026-07-01", expires="2026-12-31", recorded="2026-07-03T14:00:00Z",
+          source="valuation:jul", locator="common")
+    price, = read("valuations", branch, **pricing)
+    assert price["priceTrillionths"] == offer["strikeTrillionths"] and price["currency"] == offer["currency"]
+    write("issue_grant", branch, proposal="offer:8", entry="grant:8", pool="pool:staff", award="option:8",
+          debit=-60000, units=60000, effective="2026-07-05", recorded="2026-07-05T12:00:00Z",
+          source="awards:jul", locator="8")
+    active = dict(asOf="2026-08-10", known="2026-08-10T23:00:00Z")
+    assert not read("pending_grants", branch, **active)
+    assert capacity(branch, **active) == capacity(branch, **prior) == 40000
+    assert not read("service_vesting", branch, award="option:8", **active)
+    write("record_service", branch, holder="holder:01", through="2026-08-10", status="departed", reason="resigned",
+          recorded=active["known"], source="hr:aug", locator="row:1")
+    assert read("service_vesting", branch, award="option:8", **active)[0]["scheduled"] == 30000
+    terms, = read("exercise_terms", branch, award="option:8", **active)
+    assert read("departure_windows", branch, terms=terms["terms"], known=active["known"])[0]["days"] == 90
+    write("record_change", branch, entry="cancel:8", kind="cancel", effective="2026-08-10", recorded=active["known"],
+          account="option:8", delta=-30000, source="cancel:aug", locator="8")
+    assert capacity(branch, **active) == 40000
+    day, stamp = "2026-08-11", "2026-08-11T12:00:00Z"
+    write("record_pool_return", branch, entry="return:8", effective=day, recorded=stamp, pool="pool:staff",
+          units=30000, cancellation="cancel:8", source="plan:aug", locator="8")
+    write("open_position", branch, account="common:X", kind="stock", holder="holder:01", shareClass="common")
+    assert 3000 * terms["strikeTrillionths"] == 30000 * 10**10
+    write("record_election", branch, obligation="election:8", terms="terms:8", service="hr:aug", certificate="common:X",
+          shares=3000, cents=30000, currency="USD", agreed=day, due=day, recorded=stamp, source="election:aug", locator="8")
+    assert read("unpaid", branch)[0]["obligation"] == "election:8"
+    write("record_receipt", branch, receipt="wire:8", holder="holder:01", cents=30000, currency="USD", received=day,
+          recorded=stamp, source="bank:aug", locator="8")
+    write("apply_receipt", branch, receipt="wire:8", obligation="election:8", cents=30000)
+    assert not read("unpaid", branch) and read("undelivered", branch)[0]["obligation"] == "election:8"
+    write("settle_exercise", branch, entry="exercise:8", obligation="election:8", award="option:8", certificate="common:X",
+          debit=-3000, shares=3000, effective=day, recorded=stamp, source="awards:aug", locator="8")
+    assert not violations(branch, stamp)
+    assert call("writer", "branch", "merge", branch, "--into", "main", "--dry-run")["dry_run"]
+    call("writer", "branch", "merge", branch, "--into", "main")
+    assert capacity("main", day, stamp) == 70000
+    assert read("elections", award="option:8")[0]["service"] == "hr:aug"
+    assert read("deliveries", obligation="election:8")[0]["certificate"] == "common:X"
+    assert {x["account"]: x["units"] for x in read("holdings", holder="holder:01", asOf=day, known=stamp)} == {
+        "common:A": 580000, "option:8": 27000, "common:X": 3000}
+    assert capacity("main", **cut) == 30000
+
+
+def equity_financing(call, read, write, draft, violations, cut):
+    """Verify the seed alternatives, then close two tranches with one short wire and a later top-up."""
+    assert read("conversion_terms", **cut)[0]["terms"]["discountBps"] == 2000
+    assert read("conversion_targets")[0]["target"] == "common"
+    assert read("class_terms", **cut)[0]["terms"]["issuePrice"] == "2/1"
+    assert {x["proposal"]: x["outcome"] for x in read("decisions", **cut) if x["proposal"].startswith("seed:")} == {
+        "seed:base": "approved", "seed:expanded": "declined"}
+    plans = read("financing_plans", round="seed-round")
+    assert len(plans) == 2
+    for plan in plans:
+        positions = read("capitalization", asOf=plan["asOf"], known=plan["known"])
+        assert sum(x["units"] for x in positions) + 125000 == plan["baseUnits"]
+        reserve, = read("proposed_reserves", proposal=plan["proposal"])
+        buyer, = read("planned_purchases", proposal=plan["proposal"])
+        assert buyer["cents"] * (plan["baseUnits"] + reserve["increase"]) == plan["preMoneyCents"] * buyer["shares"]
+    assert not read("subscriptions", proposal="seed:expanded")
+    assert not read("implementations", proposal="seed:expanded")
+    assert read("subscriptions", proposal="seed:base")[0]["shares"] == 250000
+
+    branch = draft("round/close")
+    base = dict(asOf="2026-08-31", known="2026-08-31T23:00:00Z")
+    assert sum(x["units"] for x in read("capitalization", branch, **base)) == 1530000
+    day, stamp = "2026-09-02", "2026-09-02T12:00:00Z"
+    write("set_share_class", branch, shareClass="series-a", name="Series A")
+    write("propose_financing", branch, proposal="round:a", round="a", shareClass="series-a", currency="USD",
+          preMoneyCents=340000000, baseUnits=1530000, **base, basis="All stock, rights and reserve. Exclude note.",
+          model="price@1", recorded="2026-09-01T09:00:00Z", source="terms:a", locator="table")
+    write("propose_reserve", branch, proposal="round:a", pool="pool:staff", units=170000)
+    write("plan_purchase", branch, proposal="round:a", holder="holder:04", shares=340000, cents=68000000)
+    write("record_decision", branch, proposal="round:a", outcome="approved", authority="Board", effective=day,
+          recorded="2026-09-02T09:00:00Z", source="minutes:a", locator="1")
+    for key, shares in (("a1", 250000), ("a2", 90000)):
+        write("open_position", branch, account=key, kind="stock", holder="holder:04", shareClass="series-a")
+        write("record_subscription", branch, proposal="round:a", obligation="buy:"+key, certificate=key,
+              shares=shares, cents=200*shares, currency="USD", agreed=day, due="2026-09-04",
+              recorded=stamp, source="side-letter@1", locator=key)
+    assert len(read("unpaid", branch)) == len(read("undelivered", branch)) == 2
+    assert read("obligations", branch, obligation="buy:a1")[0]["source"] == "side-letter@1"
+    assert not read("subscribed_totals", branch)[0]["cashDiffers"]
+    receipt = dict(holder="holder:04", cents=60000000, currency="USD", received=day,
+                   recorded=stamp, source="bank:sep", locator="1")
+    write("record_receipt", branch, receipt="wire:a", **receipt)
+    for key in ("wire:a", "duplicate"):
+        refused(write("record_receipt", branch, receipt=key, ok=False, **receipt), "bad_request")
+    write("apply_receipt", branch, receipt="wire:a", obligation="buy:a1", cents=50000000)
+    refused(write("apply_receipt", branch, receipt="wire:a", obligation="buy:a1", cents=50000000, ok=False), "bad_request")
+    assert [r["receipt"] for r in read("receipt_usage", branch) if r["differs"]] == ["wire:a"]
+    write("apply_receipt", branch, receipt="wire:a", obligation="buy:a2", cents=10000000)
+    assert all(not x["differs"] for x in read("receipt_usage", branch))
+    assert not read("unpaid", branch)
+    short, = (r for r in read("funding", branch) if r["differs"])
+    assert short["obligation"] == "buy:a2" and short["owedCents"] - short["appliedCents"] == 8000000
+    assert len(read("allocations", branch, receipt="wire:a")) == 2
+
+    invalid = "round/wrong-currency"
+    call("writer", "branch", "create", invalid, "--from", branch)
+    write("record_receipt", invalid, receipt="eur", **{**receipt, "cents": 8000000, "currency": "EUR", "locator": "eur"})
+    write("apply_receipt", invalid, receipt="eur", obligation="buy:a2", cents=8000000)
+    assert read("invalid_allocations", invalid) == [{"receipt": "eur", "obligation": "buy:a2"}]
+    assert read("funding", branch) == read("funding", invalid)
+    write("increase_reserve", branch, entry="topup", proposal="round:a", pool="pool:staff", units=170000,
+          effective=day, recorded=stamp, source="close:a", locator="pool")
+    write("issue_purchase", branch, entry="issue:a1", obligation="buy:a1", certificate="a1", shares=250000,
+          effective=day, recorded=stamp, source="close:a", locator="1")
+    assert read("undelivered", branch)[0]["obligation"] == "buy:a2"
+    later = "2026-09-04T12:00:00Z"
+    write("record_receipt", branch, receipt="wire:b", holder="holder:04", currency="USD", received="2026-09-04",
+          cents=8000000, recorded=later, source="bank:sep", locator="2")
+    write("apply_receipt", branch, receipt="wire:b", obligation="buy:a2", cents=8000000)
+    assert len(read("receipts", branch, receipt="wire:a")) == 1
+    assert all(not r["differs"] for op in ("funding", "receipt_usage") for r in read(op, branch))
+    write("issue_purchase", branch, entry="issue:a2", obligation="buy:a2", certificate="a2", shares=90000,
+          effective="2026-09-04", recorded=later, source="close:a", locator="2")
+    write("record_class_totals", branch, source="charter:a", locator="all", shareClass="series-a",
+          asOf="2026-09-04", authorized=400000, outstanding=340000)
+    assert not read("undelivered", branch)
+    assert not violations(branch, later)
+    assert call("writer", "branch", "merge", branch, "--into", "main", "--dry-run")["dry_run"]
+    call("writer", "branch", "merge", branch, "--into", "main")
+    end = dict(known=later, asOf="2026-09-04")
+    assert read("available_pool", **end)[0]["available"] == 240000
+    assert sum(x["units"] for x in read("capitalization", **end)) == 2040000
+    assert all(not r["differs"] and not r["exceeded"] for r in read("reconcile_classes", known=later))
+    assert sum(x["units"] for x in read("capitalization", **base)) == 1530000
+
+    # A provider can report a conversion with no corresponding certificate. Do not silently drop the principal.
+    other = draft("round/disposition")
+    write("record_convertible", other, instrument="note:x", holder="holder:04", kind="note", principalCents=70000,
+          currency="USD", recorded=stamp, source="provider", locator="principal")
+    note, = read("instruments", other, instrument="note:x")
+    assert "signed" not in note and (note["source"], note["locator"]) == ("provider", "principal")
+    assert not read("instruments", other, instrument="note:missing")
+    assert [r["instrument"] for r in read("outstanding_instruments", other, **end)] == ["note:4"]
+    write("issue_instrument", other, instrument="note:x", effective=day, recorded=stamp, source="provider", locator="event")
+    assert not read("invalid_issuance", other)
+    assert len(read("outstanding_instruments", other, **end)) == 2
+    assert [r["instrument"] for r in read("pending_conversions", other, **end)] == ["note:4"]
+    write("report_conversion", other, instrument="note:x", certificate="a3", effective="2026-09-04",
+          recorded=later, source="provider", locator="conversion")
+    assert read("unmatched_conversions", other, **end)[0]["certificate"] == "a3"
+    assert len(read("outstanding_instruments", other, **end)) == 2
+    write("open_position", other, account="a3", kind="stock", holder="holder:04", shareClass="series-a")
+    write("record_conversion", other, entry="convert:x", instrument="note:x", account="a3", shares=350,
+          effective="2026-09-04", recorded=later, source="close:x", locator="certificate")
+    assert not read("unmatched_conversions", other, **end)
+    write("end_instrument", other, instrument="note:x", reason="repaid", effective="2026-09-04",
+          recorded=later, source="bank:x", locator="repayment")
+    assert read("instrument_endings", other)[0]["reason"] == "repaid"
+    assert read("conflicting_dispositions", other)[0]["instrument"] == "note:x"
+    write("record_convertible", other, instrument="note:y", holder="holder:04", kind="note", principalCents=70000,
+          signed="2026-09-05", currency="USD", recorded="2026-09-06T12:00:00Z", source="provider", locator="late")
+    write("issue_instrument", other, instrument="note:y", effective="2026-09-04", recorded="2026-09-06T13:00:00Z",
+          source="provider", locator="earlier-issue")
+    assert read("invalid_issuance", other)[0]["instrument"] == "note:y"
+    assert {r["instrument"] for r in read("outstanding_instruments", other, asOf="2026-09-04",
+                                        known="2026-09-06T14:00:00Z")} == {"note:4", "note:y"}
+
+
+def equity_statements(env, call, read, write, post, violations):
+    """Replay an already distributed split statement on a separate branch. Only one holder needs a corrected statement."""
+    branch = "review/split"
+    day, old, new = "2026-07-03", "2026-07-04T00:00:00Z", "2026-07-06T00:00:00Z"
+
+    def prepare(statement, holder, known):
+        result = call("reader", "query", "holdings", "--branch", branch, "--params",
+                      json.dumps(dict(holder=holder, asOf=day, known=known)))
+        write("prepare_statement", branch, statement=statement, holder=holder, asOf=day, known=known,
+              prepared=known, snapshot=result["graph_commit_id"])
+        for row in result["rows"]:
+            write("record_balance", branch, source=statement, account=row["account"],
+                  units=int(row["units"]), asOf=day, locator=row["account"])
+        return result["graph_commit_id"]
+
+    prepare("a-v1", "holder:01", old)
+    snapshot = prepare("b-v1", "holder:02", old)
+    write("confirm_delivery", branch, statement="b-v1", source="portal:1", delivered="2026-07-04T01:00:00Z", locator="B")
+    assert not read("invalid_statements", branch)
+    # The independent statement identified the missing leg. Replace the complete split and check every row.
+    post(branch, "split-v2", "split", {"common:A": 580000, "common:B": 395000, "common:T": 20000,
+                                      "common:E": 20000, "option:7": 30000, "warrant:2": 10000,
+                                      "pool:staff": 100000}, recorded=new)
+    write("replace_entry", branch, replacement="split-v2", original="split")
+    assert all(not x["differs"] for x in read("reconcile", branch, source="split:statement", known=new))
+    affected, = read("statement_impact", branch, account="common:E", effective=day)
+    assert (affected["statement"], affected["holder"], affected["reported"]) == ("b-v1", "holder:02", 20000)
+    statement, = read("statements", branch, holder="holder:02")
+    assert statement["snapshot"] == snapshot
+    original = read("holdings", snapshot=statement["snapshot"], holder=statement["holder"], asOf=day, known=new)
+    assert next(x["units"] for x in original if x["account"] == "common:E") == 20000
+    assert [r["account"] for r in read("reconcile", branch, source="b-v1", known=new) if r["differs"]] == ["common:E"]
+    assert all(not r["differs"] for r in read("reconcile", branch, source="a-v1", known=new))
+    prepare("b-v2", "holder:02", new)
+    write("restate_statement", branch, statement="b-v2", original="b-v1")
+    assert read("restatements", branch) == [{"original": "b-v1", "replacement": "b-v2"}]
+    assert not read("statement_deliveries", branch, statement="b-v2")
+    assert all(not r["differs"] for r in read("reconcile", branch, source="b-v2", known=new))
+    write("confirm_delivery", branch, statement="b-v2", source="portal:2", delivered="2026-07-06T01:00:00Z", locator="B")
+    assert read("statement_deliveries", branch, statement="b-v2")[0]["receipt"] == "portal:2"
+    assert not violations(branch, new)
+    # An ordinary graph reader can inspect every draft. A principal outside the issuer team must have no graph access.
+    refused(call("executor", "query", "statements", "--branch", branch, "--params", '{"holder":"holder:02"}', ok=False),
+            "not_found")
+    denied = run(env, "export", "--target", target("act-executor"), "--graph", "equity", "--branch", branch, ok=False)
+    assert not denied.stdout and "HTTP 403" in denied.stderr and '"effects":"none"' in denied.stderr
+    write("record_balance", branch, source="b-v2", account="common:A", units=1160000, asOf=day, locator="wrong-recipient")
+    assert read("invalid_statements", branch) == [{"statement": "b-v2"}]
 
 
 def project_tracking_journey(env, workspace):

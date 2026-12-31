@@ -1,8 +1,8 @@
-# Cap table management
+# Equity management
 version: 1
 
 metadata:
-  name: cap-table
+  name: equity-management
 
 state:
   backend: cluster

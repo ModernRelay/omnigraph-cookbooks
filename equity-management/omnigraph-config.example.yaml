@@ -1,0 +1,10 @@
+# Optional reads of the accepted issuer record. Select a branch explicitly to review a proposal.
+aliases:
+  equity-register:   {target: local-reader, graph: equity, query: capitalization}
+  equity-holdings:   {target: local-reader, graph: equity, query: holdings}
+  equity-pool:       {target: local-reader, graph: equity, query: available_pool}
+  equity-pending:    {target: local-reader, graph: equity, query: pending_grants}
+  equity-vesting:    {target: local-reader, graph: equity, query: service_vesting}
+  equity-rounds:     {target: local-reader, graph: equity, query: financing_plans}
+  equity-funding:    {target: local-reader, graph: equity, query: funding}
+  equity-reconcile:  {target: local-reader, graph: equity, query: reconcile}

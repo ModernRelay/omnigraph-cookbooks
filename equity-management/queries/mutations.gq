@@ -1,0 +1,321 @@
+query set_holder($holder: String, $name: String)
+    @description("Register a holder or correct the display name on an existing ID.")
+    @instruction("Confirm the issuer's registration ID first. A matching name is insufficient.") {
+    insert Holder { slug: $holder, name: $name }
+}
+
+query set_share_class($shareClass: String, $name: String)
+    @description("Name a class or series under its permanent issuer ID.") {
+    insert ShareClass { slug: $shareClass, name: $name }
+}
+
+query open_pool($pool: String, $shareClass: String)
+    @description("Open a plan pool for one class. Record the documented reserve separately.") {
+    insert Account { slug: $pool, kind: "pool" }
+    insert ForClass { from: $pool, to: $shareClass }
+}
+
+query open_position($account: String, $kind: String, $holder: String, $shareClass: String)
+    @description("Open a stock certificate or warrant account without recording an issuance.")
+    @instruction("Use stock or warrant. Use open_award for stock, options or restricted stock units under a plan.") {
+    insert Account { slug: $account, kind: $kind }
+    insert ForClass { from: $account, to: $shareClass }
+    insert RegisteredTo { from: $account, to: $holder }
+}
+
+query open_award($account: String, $kind: String, $holder: String, $shareClass: String, $pool: String)
+    @description("Identify a grant, its registered holder and its source pool before posting any units.") {
+    insert Account { slug: $account, kind: $kind }
+    insert ForClass { from: $account, to: $shareClass }
+    insert RegisteredTo { from: $account, to: $holder }
+    insert DrawsFrom { from: $account, to: $pool }
+}
+
+query record_change($entry: String, $kind: String, $effective: Date, $recorded: DateTime,
+                    $account: String, $delta: I64, $source: String, $locator: String)
+    @description("Post one signed change to a reserve, stock or award account with its evidence.")
+    @instruction("Use for reserve, issue, retire, cancel or repurchase. Check direction, authority and historical balances.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: $kind, effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert PostsTo { from: $entry, to: $account, delta: $delta }
+}
+
+query record_exchange($entry: String, $kind: String, $effective: Date, $recorded: DateTime,
+                      $debitAccount: String, $debit: I64, $creditAccount: String, $credit: I64,
+                      $source: String, $locator: String)
+    @description("Record both sides of a transfer, grant, release or one-for-one exercise atomically.")
+    @instruction("Pass the debit as a negative number and credit as a positive number. Run unbalanced_entries before merge.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: $kind, effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert PostsTo { from: $entry, to: $debitAccount, delta: $debit }
+    insert PostsTo { from: $entry, to: $creditAccount, delta: $credit }
+}
+
+query record_pool_return($entry: String, $effective: Date, $recorded: DateTime, $pool: String,
+                         $units: I64, $cancellation: String, $source: String, $locator: String)
+    @description("Restore documented capacity on the actual return date, with a link to the cancellation.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: "pool_return", effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert PostsTo { from: $entry, to: $pool, delta: $units }
+    insert ReturnsFor { from: $entry, to: $cancellation }
+}
+
+query record_convertible($instrument: String, $kind: String, $holder: String, $principalCents: I64,
+                         $currency: String, $signed: Date?, $recorded: DateTime, $source: String, $locator: String)
+    @description("Record one SAFE or note. Leave the signature date absent unless independently supported.") {
+    insert SourceRevision { slug: $source }
+    insert Convertible { slug: $instrument, kind: $kind, principalCents: $principalCents,
+                         currency: $currency, signed: $signed, recorded: $recorded }
+    insert Investor { from: $instrument, to: $holder }
+    insert DocumentedBy { from: $instrument, to: $source, locator: $locator }
+}
+
+query record_conversion($entry: String, $instrument: String, $account: String, $shares: I64,
+                        $effective: Date, $recorded: DateTime, $source: String, $locator: String)
+    @description("Post the actual shares issued in a full conversion. Read the quantity from the closing records.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: "convert", effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert Converts { from: $entry, to: $instrument }
+    insert PostsTo { from: $entry, to: $account, delta: $shares }
+}
+
+query replace_entry($replacement: String, $original: String)
+    @description("Mark a new, complete entry as the correction of the previous one.")
+    @instruction("Use only on a draft with the replacement. Check its later recording time and review both cutoffs.") {
+    insert Replaces { from: $replacement, to: $original }
+}
+
+query record_balance($source: String, $locator: String, $account: String, $asOf: Date, $units: U64)
+    @description("Keep a provider's statement line separate from the journal it checks.") {
+    insert SourceRevision { slug: $source }
+    insert ReportsBalance { from: $source, to: $account, locator: $locator, asOf: $asOf, units: $units }
+}
+
+query record_class_totals($source: String, $locator: String, $shareClass: String, $asOf: Date,
+                          $outstanding: U64?, $authorized: U64?)
+    @description("Record outstanding stock, an authorization or both for a documented day. Leave absent amounts unknown.") {
+    insert SourceRevision { slug: $source }
+    insert ReportsClassTotals { from: $source, to: $shareClass, locator: $locator, asOf: $asOf,
+                                outstanding: $outstanding, authorized: $authorized }
+}
+
+query report_conversion($source: String, $locator: String, $instrument: String, $effective: Date,
+                        $recorded: DateTime, $certificate: String)
+    @description("Capture a reported conversion and its named certificate without issuing or settling anything.") {
+    insert SourceRevision { slug: $source }
+    insert ReportsConversion { from: $source, to: $instrument, locator: $locator, effective: $effective,
+                               recorded: $recorded, certificate: $certificate }
+}
+
+query report_vesting($source: String, $locator: String, $award: String, $due: Date, $units: U64, $vested: Bool?)
+    @description("Record one installment as observed at a provider revision. A missing status stays unknown.") {
+    insert SourceRevision { slug: $source }
+    insert ReportsVesting { from: $source, to: $award, locator: $locator, due: $due, units: $units, vested: $vested }
+}
+
+query prepare_statement($statement: String, $holder: String, $asOf: Date, $known: DateTime,
+                        $snapshot: String, $prepared: DateTime)
+    @description("Identify the holder, graph commit and cutoffs for one statement revision. Use record_balance for the lines.") {
+    insert SourceRevision { slug: $statement }
+    insert PreparedFor { from: $statement, to: $holder, asOf: $asOf, known: $known, snapshot: $snapshot, prepared: $prepared }
+}
+
+query restate_statement($statement: String, $original: String)
+    @description("Link a corrected holder statement to the preceding revision without overwriting it.") {
+    insert Restates { from: $statement, to: $original }
+}
+
+query confirm_delivery($statement: String, $source: String, $locator: String, $delivered: DateTime)
+    @description("Record the first confirmed delivery of a specific revision after checking the recipient and receipt outside Omnigraph.") {
+    insert SourceRevision { slug: $source }
+    insert ConfirmsDelivery { from: $source, to: $statement, delivered: $delivered, locator: $locator }
+}
+
+query propose_grant($proposal: String, $terms: String, $award: String, $units: U64, $strikeTrillionths: I64,
+                    $currency: String, $expires: Date?, $early: Bool?, $lastExercise: Date?,
+                    $effective: Date, $recorded: DateTime,
+                    $source: String, $locator: String)
+    @description("Propose an exact option grant on an identified account. The proposal alone never consumes the register pool.") {
+    insert SourceRevision { slug: $source }
+    insert Proposal { slug: $proposal, recorded: $recorded }
+    insert ProposedIn { from: $proposal, to: $source, locator: $locator }
+    insert ExerciseTerms { slug: $terms, effective: $effective, recorded: $recorded, strikeTrillionths: $strikeTrillionths,
+                           currency: $currency, expires: $expires, early: $early, lastExercise: $lastExercise }
+    insert ExerciseRight { from: $terms, to: $award }
+    insert ExerciseBasis { from: $terms, to: $source, locator: $locator }
+    insert Offers { from: $proposal, to: $terms, units: $units }
+}
+
+query add_vesting_step($proposal: String, $due: Date, $units: U64, $condition: String,
+                       $source: String, $locator: String)
+    @description("Add one evidenced installment before approval. Verify total units and review any non-service conditions separately.") {
+    insert SourceRevision { slug: $source }
+    insert Vests { from: $proposal, to: $source, due: $due, units: $units, condition: $condition, locator: $locator }
+}
+
+query set_exercise_period($terms: String, $reason: String, $days: U32, $source: String, $locator: String)
+    @description("Record the period specified by one clause for one kind of departure.") {
+    insert SourceRevision { slug: $source }
+    insert ExercisePeriod { from: $terms, to: $source, reason: $reason, days: $days, locator: $locator }
+}
+
+query record_decision($proposal: String, $outcome: String, $authority: String, $effective: Date,
+                      $recorded: DateTime, $source: String, $locator: String)
+    @description("Record an authorized approval, refusal or withdrawal of one immutable grant or financing revision.") {
+    insert SourceRevision { slug: $source }
+    insert Decides { from: $source, to: $proposal, outcome: $outcome, authority: $authority, effective: $effective,
+                     recorded: $recorded, locator: $locator }
+}
+
+query record_acceptance($proposal: String, $accepted: Date, $recorded: DateTime, $source: String, $locator: String)
+    @description("Record the grantee's signed acceptance of one grant revision.") {
+    insert SourceRevision { slug: $source }
+    insert AcceptedOffer { from: $source, to: $proposal, accepted: $accepted, recorded: $recorded, locator: $locator }
+}
+
+query issue_grant($entry: String, $proposal: String, $effective: Date, $recorded: DateTime,
+                  $award: String, $pool: String, $debit: I64, $units: I64, $source: String, $locator: String)
+    @description("Link the grant, pool draw and supporting issuance record to the approved, accepted offer in one change.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: "grant", effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert Implements { from: $entry, to: $proposal }
+    insert PostsTo { from: $entry, to: $pool, delta: $debit }
+    insert PostsTo { from: $entry, to: $award, delta: $units }
+}
+
+query record_service($holder: String, $through: Date, $status: String, $reason: String?,
+                     $recorded: DateTime, $source: String, $locator: String)
+    @description("Record the HR statement that replaces earlier service evidence for one continuous spell.") {
+    insert SourceRevision { slug: $source }
+    insert ReportsService { from: $source, to: $holder, through: $through, status: $status, reason: $reason,
+                            recorded: $recorded, locator: $locator }
+}
+
+query record_election($obligation: String, $terms: String, $service: String, $certificate: String, $shares: I64,
+                      $cents: I64, $currency: String, $agreed: Date, $due: Date, $recorded: DateTime,
+                      $source: String, $locator: String)
+    @description("Record a signed exercise election against its terms and HR evidence before taking payment or issuing shares.") {
+    insert SourceRevision { slug: $source }
+    insert Obligation { slug: $obligation, shares: $shares, cents: $cents, currency: $currency,
+                        agreed: $agreed, due: $due, recorded: $recorded }
+    insert AgreedIn { from: $obligation, to: $source, locator: $locator }
+    insert Exercises { from: $obligation, to: $terms }
+    insert ReliesOnService { from: $obligation, to: $service }
+    insert DeliversTo { from: $obligation, to: $certificate }
+}
+
+query settle_exercise($entry: String, $obligation: String, $award: String, $certificate: String, $debit: I64,
+                      $shares: I64, $effective: Date, $recorded: DateTime, $source: String, $locator: String)
+    @description("Post a documented one-for-one exercise once. Verify the election, current eligibility and funding before publication.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: "exercise", effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert Fulfills { from: $entry, to: $obligation }
+    insert PostsTo { from: $entry, to: $award, delta: $debit }
+    insert PostsTo { from: $entry, to: $certificate, delta: $shares }
+}
+
+query record_exercise_terms($terms: String, $award: String, $effective: Date, $recorded: DateTime,
+                            $strikeTrillionths: I64, $currency: String, $expires: Date?, $lastExercise: Date?,
+                            $early: Bool?, $source: String, $locator: String)
+    @description("Record supported terms for an existing right, including a repricing or a stated final exercise date.")
+    @instruction("Create a new full version. Carry forward applicable departure periods and verify the amendment before publication.") {
+    insert SourceRevision { slug: $source }
+    insert ExerciseTerms { slug: $terms, effective: $effective, recorded: $recorded, strikeTrillionths: $strikeTrillionths,
+                           currency: $currency, expires: $expires, lastExercise: $lastExercise, early: $early }
+    insert ExerciseRight { from: $terms, to: $award }
+    insert ExerciseBasis { from: $terms, to: $source, locator: $locator }
+}
+
+query record_valuation($shareClass: String, $purpose: String, $effective: Date, $recorded: DateTime,
+                       $priceTrillionths: U64, $currency: String, $expires: Date?, $source: String, $locator: String)
+    @description("Index a dated value and its purpose. Omit an unknown expiry and ask the owner before relying on the value.") {
+    insert SourceRevision { slug: $source }
+    insert ValuesClass { from: $source, to: $shareClass, purpose: $purpose, priceTrillionths: $priceTrillionths,
+                         currency: $currency, effective: $effective, recorded: $recorded, expires: $expires, locator: $locator }
+}
+
+query propose_financing($proposal: String, $round: String, $shareClass: String, $preMoneyCents: U64, $currency: String,
+                        $baseUnits: U64, $asOf: Date, $known: DateTime, $basis: String, $model: String,
+                        $recorded: DateTime, $source: String, $locator: String)
+    @description("Save a priced round alternative with the exact capitalization basis, source cutoffs and model revision.") {
+    insert SourceRevision { slug: $source }
+    insert Proposal { slug: $proposal, recorded: $recorded }
+    insert ProposedIn { from: $proposal, to: $source, locator: $locator }
+    insert Prices { from: $proposal, to: $shareClass, round: $round, preMoneyCents: $preMoneyCents, currency: $currency,
+                    baseUnits: $baseUnits, asOf: $asOf, known: $known, basis: $basis, model: $model }
+}
+
+query propose_reserve($proposal: String, $pool: String, $units: U64, $targetBps: U32?)
+    @description("Specify the proposed pre-money increase, including an explicit zero, before seeking approval.") {
+    insert Increases { from: $proposal, to: $pool, units: $units, targetBps: $targetBps }
+}
+
+query plan_purchase($proposal: String, $holder: String, $cents: U64, $shares: U64)
+    @description("Record one investor's modeled new money and shares under the proposed terms.") {
+    insert Allots { from: $proposal, to: $holder, cents: $cents, shares: $shares }
+}
+
+query record_subscription($obligation: String, $proposal: String, $certificate: String, $shares: I64, $cents: I64,
+                          $currency: String, $agreed: Date, $due: Date, $recorded: DateTime, $source: String, $locator: String)
+    @description("Record a signed purchase tranche for one intended certificate. Keep cash and stock separate.") {
+    insert SourceRevision { slug: $source }
+    insert Obligation { slug: $obligation, shares: $shares, cents: $cents, currency: $currency,
+                        agreed: $agreed, due: $due, recorded: $recorded }
+    insert AgreedIn { from: $obligation, to: $source, locator: $locator }
+    insert SubscribesTo { from: $obligation, to: $proposal }
+    insert DeliversTo { from: $obligation, to: $certificate }
+}
+
+query record_receipt($receipt: String, $holder: String, $cents: I64, $currency: String, $received: Date,
+                     $recorded: DateTime, $source: String, $locator: String)
+    @description("Record a payment confirmed by its bank transaction ID and receipt. Match the payer independently.") {
+    insert SourceRevision { slug: $source }
+    insert Receipt { slug: $receipt, cents: $cents, currency: $currency, received: $received, recorded: $recorded }
+    insert PaidBy { from: $receipt, to: $holder }
+    insert ReceivedIn { from: $receipt, to: $source, locator: $locator }
+}
+
+query apply_receipt($receipt: String, $obligation: String, $cents: U64)
+    @description("Apply part or all of a receipt once to one obligation. Check both totals and currencies before accepting.") {
+    insert AppliedTo { from: $receipt, to: $obligation, cents: $cents }
+}
+
+query increase_reserve($entry: String, $proposal: String, $pool: String, $units: I64,
+                       $effective: Date, $recorded: DateTime, $source: String, $locator: String)
+    @description("Post the evidenced reserve increase under the approved financing.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: "reserve", effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert Implements { from: $entry, to: $proposal }
+    insert PostsTo { from: $entry, to: $pool, delta: $units }
+}
+
+query issue_purchase($entry: String, $obligation: String, $certificate: String, $shares: I64,
+                     $effective: Date, $recorded: DateTime, $source: String, $locator: String)
+    @description("Post the actual shares issued at closing against one subscription and its source.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: "issue", effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert Fulfills { from: $entry, to: $obligation }
+    insert PostsTo { from: $entry, to: $certificate, delta: $shares }
+}
+
+query issue_instrument($instrument: String, $effective: Date, $recorded: DateTime, $source: String, $locator: String)
+    @description("Document issuance of a note or SAFE without implying a wire or stock issuance.") {
+    insert SourceRevision { slug: $source }
+    insert IssuedInstrument { from: $source, to: $instrument, effective: $effective, recorded: $recorded, locator: $locator }
+}
+
+query end_instrument($instrument: String, $reason: String, $effective: Date, $recorded: DateTime,
+                     $source: String, $locator: String)
+    @description("Record a full non-stock disposition against explicit evidence. Use record_conversion for shares.") {
+    insert SourceRevision { slug: $source }
+    insert EndsInstrument { from: $source, to: $instrument, reason: $reason,
+                            effective: $effective, recorded: $recorded, locator: $locator }
+}

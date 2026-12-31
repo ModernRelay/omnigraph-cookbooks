@@ -1,0 +1,214 @@
+query financing_plans($round: String?)
+    @description("Compare priced proposals on their original capitalization basis. The opening denominator excludes the proposed increase.") {
+    match {
+        $p: Proposal
+        $p $f:prices $c
+        $p $r:proposedIn $s
+        $f.round = $round or $round is null
+    }
+    return { $f.round as round, $p.slug as proposal, $p.recorded as recorded, $c.slug as shareClass,
+             $f.preMoneyCents as preMoneyCents, $f.currency as currency, $f.baseUnits as baseUnits,
+             $f.asOf as asOf, $f.known as known, $f.basis as basis, $f.model as model,
+             $s.slug as source, $r.locator as locator }
+    order { round asc, proposal asc }
+}
+
+query proposed_reserves($proposal: String?)
+    @description("Find each pro forma pool increase. Require an explicit zero for a financing that leaves the existing pool unchanged.") {
+    match {
+        $p: Proposal
+        $p $x:increases $a
+        $p.slug = $proposal or $proposal is null
+    }
+    return { $p.slug as proposal, $a.slug as pool, $x.units as increase, $x.targetBps as targetBps }
+    order { proposal asc }
+}
+
+query planned_purchases($proposal: String?)
+    @description("Read the proposed new cash and share count by investor, before commitments, receipts or stock postings.") {
+    match {
+        $p: Proposal
+        $p $x:allots $h
+        $p $f:prices $c
+        $p.slug = $proposal or $proposal is null
+    }
+    return { $p.slug as proposal, $h.slug as holder, $x.cents as cents, $f.currency as currency,
+             $x.shares as shares, $c.slug as shareClass }
+    order { proposal asc, holder asc }
+}
+
+query implementations($proposal: String?)
+    @description("Find current register postings that implemented approved grants or reserve changes. Compare actual with approved units.") {
+    match {
+        $p: Proposal
+        $e implements $p
+        $e $x:postsTo $a
+        $e $r:cites $s
+        not { $_ replaces $e }
+        $p.slug = $proposal or $proposal is null
+    }
+    return { $p.slug as proposal, $e.slug as entry, $e.kind as kind, $a.slug as account, $x.delta as delta,
+             $e.effective as effective, $e.recorded as recorded, $s.slug as source, $r.locator as locator }
+    order { proposal asc, entry asc, account asc }
+}
+
+query subscriptions($proposal: String?)
+    @description("Which signed tranches belong to each financing? Compare totals per holder with planned_purchases.") {
+    match {
+        $p: Proposal
+        $o subscribesTo $p
+        $o deliversTo $a
+        $a registeredTo $h
+        $p.slug = $proposal or $proposal is null
+    }
+    return { $p.slug as proposal, $h.slug as holder, $o.slug as obligation, $a.slug as certificate,
+             $o.shares as shares, $o.cents as cents, $o.currency as currency, $o.due as due }
+    order { proposal asc, holder asc, obligation asc }
+}
+
+query elections($award: String?)
+    @description("Find each exercise election, the strike terms and the exact service statement relied on, including settled exercises.") {
+    match {
+        $a: Account
+        $t exerciseRight $a
+        $o exercises $t
+        $o reliesOnService $s
+        $o deliversTo $c
+        $a.slug = $award or $award is null
+    }
+    return { $a.slug as award, $t.slug as terms, $s.slug as service, $o.slug as obligation,
+             $o.agreed as elected, $o.shares as shares, $o.cents as cents, $o.currency as currency, $c.slug as certificate }
+    order { award asc, obligation asc }
+}
+
+query service_changes($known: DateTime)
+    @description("Which exercises face earlier service cutoffs or changed departure terms? Check any issuance before deciding how to respond.") {
+    match {
+        $o: Obligation
+        $o.recorded <= $known
+        $o exercises $t
+        $t exerciseRight $a
+        $a registeredTo $h
+        $o reliesOnService $s
+        $s $old:reportsService $h
+        $current $r:reportsService $h
+        $r.recorded > $old.recorded
+        $r.recorded <= $known
+        $r.through < $old.through or ($old.status = "active" and $r.status = "departed" and $r.through <= $o.agreed)
+            or ($old.status = "departed" and ($r.status != $old.status or $r.through != $old.through or $r.reason != $old.reason))
+        not { $_ $n:reportsService $h $n.recorded <= $known $n.recorded > $r.recorded }
+    }
+    return { $o.slug as obligation, $o.agreed as elected, $a.slug as award, $t.slug as terms,
+             $s.slug as earlier, $old.through as priorDate, $current.slug as latest, $r.through as revisedDate,
+             $old.reason as priorReason, $r.reason as revisedReason }
+    order { obligation asc }
+}
+
+query obligations($obligation: String?)
+    @description("List signed obligations even when there is no payment or stock. Check the receipt allocations and deliveries separately.") {
+    match {
+        $o: Obligation
+        $o $r:agreedIn $s
+        $o deliversTo $a
+        $a registeredTo $h
+        $o.slug = $obligation or $obligation is null
+    }
+    return { $o.slug as obligation, $h.slug as holder, $a.slug as certificate, $o.shares as shares,
+             $o.cents as cents, $o.currency as currency, $o.agreed as agreed, $o.due as due,
+             $o.recorded as recorded, $s.slug as source, $r.locator as locator }
+    order { obligation asc }
+}
+
+query receipts($receipt: String?)
+    @description("Read original receipt IDs, amounts and payers, including money that has no allocation yet.") {
+    match {
+        $r: Receipt
+        $r paidBy $h
+        $r $ref:receivedIn $s
+        $r.slug = $receipt or $receipt is null
+    }
+    return { $r.slug as receipt, $h.slug as holder, $r.cents as cents, $r.currency as currency,
+             $r.received as received, $r.recorded as recorded, $s.slug as source, $ref.locator as locator }
+    order { receipt asc }
+}
+
+query allocations($receipt: String?, $obligation: String?)
+    @description("Follow a receipt to each allocation. A currency or payer mismatch blocks reconciliation.") {
+    match {
+        $r: Receipt
+        $r $x:appliedTo $o
+        $r.slug = $receipt or $receipt is null
+        $o.slug = $obligation or $obligation is null
+    }
+    return { $r.slug as receipt, $o.slug as obligation, $x.cents as appliedCents,
+             $r.currency as receivedCurrency, $o.currency as owedCurrency }
+    order { receipt asc, obligation asc }
+}
+
+query funding()
+    @description("Compare valid allocations with each obligation, including partial funding. Check unpaid and receipt_usage as well.") {
+    match {
+        $o: Obligation
+        $o deliversTo $a
+        $a registeredTo $h
+        $r paidBy $h
+        $r $x:appliedTo $o
+        $r.currency = $o.currency
+        $x.cents > 0
+    }
+    return { $o.slug as obligation, $o.currency as currency, $o.cents as owedCents,
+             sum($x.cents) as appliedCents, sum($x.cents) != max($o.cents) as differs }
+    order { obligation asc }
+}
+
+query unpaid()
+    @description("Which obligations have no allocation from the right payer in the right currency?") {
+    match {
+        $o: Obligation
+        $o deliversTo $a
+        $a registeredTo $h
+        not {
+            $r paidBy $h
+            $r $x:appliedTo $o
+            $r.currency = $o.currency
+            $x.cents > 0
+        }
+    }
+    return { $o.slug as obligation, $o.currency as currency, $o.cents as owedCents }
+    order { obligation asc }
+}
+
+query receipt_usage()
+    @description("Check allocated receipts in the other direction. Compare receipts too for completely unallocated money.") {
+    match { $r: Receipt $r $x:appliedTo $o }
+    return { $r.slug as receipt, $r.currency as currency, $r.cents as receivedCents,
+             sum($x.cents) as appliedCents, sum($x.cents) != max($r.cents) as differs }
+    order { receipt asc }
+}
+
+query deliveries($obligation: String?)
+    @description("Compare actual shares issued to the intended certificate with the agreed shares, independently of payment.") {
+    match {
+        $o: Obligation
+        $o deliversTo $a
+        $e fulfills $o
+        $e $p:postsTo $a
+        $e $ref:cites $s
+        not { $_ replaces $e }
+        $o.slug = $obligation or $obligation is null
+    }
+    return { $o.slug as obligation, $a.slug as certificate, $o.shares as agreed,
+             $e.slug as entry, $e.effective as issued, $p.delta as shares,
+             $s.slug as source, $ref.locator as locator }
+    order { obligation asc, entry asc }
+}
+
+query undelivered()
+    @description("Which signed purchases and exercises have no current delivery entry, including fully funded ones?") {
+    match {
+        $o: Obligation
+        not { $e fulfills $o not { $_ replaces $e } }
+    }
+    return { $o.slug as obligation, $o.due as due, $o.shares as shares }
+    order { due asc, obligation asc }
+}

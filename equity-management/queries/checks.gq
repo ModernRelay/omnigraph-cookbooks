@@ -29,9 +29,9 @@ query assigned_pools()
     return { $a.slug as pool, $h.slug as holder }
 }
 
-query unassigned_options()
-    @description("Identify option accounts missing a plan pool.") {
-    match { $a: Account { kind: "option" } not { $a drawsFrom $_ } }
+query unassigned_awards()
+    @description("Identify options and restricted stock units missing a plan pool.") {
+    match { $a: Account $a.kind in ["option", "rsu"] not { $a drawsFrom $_ } }
     return { $a.slug as award }
 }
 
@@ -43,13 +43,13 @@ query empty_class_reports()
 }
 
 query invalid_pools()
-    @description("Only options draw from a plan. The award and pool must reference the same class.") {
+    @description("A grant and its source pool must reference the same class.") {
     match {
         $a: Account
         $a drawsFrom $pool
         $a forClass $c
         $pool forClass $d
-        $a.kind != "option" or $pool.kind != "pool" or $c.slug != $d.slug
+        not ($a.kind in ["option", "stock", "rsu"]) or $pool.kind != "pool" or $c.slug != $d.slug
     }
     return { $a.slug as account, $pool.slug as pool }
 }
@@ -60,11 +60,13 @@ query incorrect_postings()
         $e: Entry
         $e $p:postsTo $a
         $p.delta = 0
-        or ($e.kind = "issue" and ($p.delta < 0 or $a.kind in ["option", "pool"]))
+        or ($e.kind = "issue" and ($p.delta < 0 or $a.kind in ["option", "rsu", "pool"]))
         or ($e.kind = "reserve" and $a.kind != "pool")
-        or ($e.kind = "grant" and not (($a.kind = "pool" and $p.delta < 0) or ($a.kind = "option" and $p.delta > 0)))
+        or ($e.kind = "grant" and not (($a.kind = "pool" and $p.delta < 0) or ($a.kind in ["option", "stock", "rsu"] and $p.delta > 0)))
         or ($e.kind = "exercise" and not (($a.kind in ["option", "warrant"] and $p.delta < 0) or ($a.kind = "stock" and $p.delta > 0)))
-        or ($e.kind = "transfer" and $a.kind != "stock")
+        or ($e.kind = "release" and not (($a.kind = "rsu" and $p.delta < 0) or ($a.kind = "stock" and $p.delta > 0)))
+        or ($e.kind in ["transfer", "reclassify"] and $a.kind != "stock")
+        or ($e.kind = "retire" and ($p.delta > 0 or $a.kind = "pool"))
         or ($e.kind = "repurchase" and $a.kind != "stock")
         or ($e.kind = "cancel" and $a.kind in ["pool", "stock"])
         or ($e.kind = "pool_return" and ($a.kind != "pool" or $p.delta < 0))
@@ -89,17 +91,17 @@ query invalid_remainders()
         $e: Entry { kind: "cancel" }
         $e postsTo $a
         $e postsTo $b
-        $a.kind = "option"
-        not { $a drawsFrom $pool $b drawsFrom $pool }
+        $a.kind in ["option", "rsu"]
+        not { $a drawsFrom $pool $b drawsFrom $pool $a.kind = $b.kind }
     }
     return distinct { $e.slug as entry }
 }
 
 query unbalanced_entries()
-    @description("A transfer, plan grant or one-for-one exercise must conserve units across all its legs.") {
+    @description("A transfer, grant, release or one-for-one exercise must conserve units across all its legs.") {
     match {
         $e: Entry
-        $e.kind in ["transfer", "grant", "exercise"]
+        $e.kind in ["transfer", "grant", "exercise", "release"]
         sum($p.delta) { $e $p:postsTo $_ } != 0
     }
     return { $e.slug as entry }
@@ -111,6 +113,7 @@ query mixed_classes()
     match {
         $e: Entry
         $c: ShareClass
+        $e.kind != "reclassify"
         exists { $e postsTo $a $a forClass $c }
         exists { $e postsTo $b $b forClass $d $d.slug > $c.slug }
     }
@@ -118,10 +121,10 @@ query mixed_classes()
 }
 
 query wrong_recipient()
-    @description("An exercise or reissued remainder must stay with the same holder.") {
+    @description("An exercise, release or reissued remainder must stay with the same holder.") {
     match {
         $e: Entry
-        $e.kind in ["exercise", "cancel", "repurchase"]
+        $e.kind in ["exercise", "release", "cancel", "repurchase", "reclassify"]
         $e postsTo $a
         $e postsTo $b
         $a registeredTo $h
@@ -132,12 +135,12 @@ query wrong_recipient()
 }
 
 query wrong_grant_pool()
-    @description("Find grants drawing on any pool other than the one named on the option.") {
+    @description("Find grants drawing on any pool other than the one named on the award.") {
     match {
         $e: Entry { kind: "grant" }
         $e postsTo $a
         $e postsTo $pool
-        $a.kind = "option"
+        $a.kind in ["option", "stock", "rsu"]
         $pool.kind = "pool"
         not { $a drawsFrom $pool }
     }
@@ -164,7 +167,13 @@ query invalid_conversions()
         $i investor $investor
         $e postsTo $a
         $a registeredTo $h
-        $e.kind != "convert" or $investor.slug != $h.slug or $e.effective < $i.signed or $e.recorded < $i.recorded
+        not {
+            $e.kind = "convert"
+            $investor.slug = $h.slug
+            ($i.signed is null or $e.effective >= $i.signed)
+            $e.recorded >= $i.recorded
+            not { $_ $issued:issuedInstrument $i $issued.effective > $e.effective }
+        }
     }
     return { $e.slug as entry, $i.slug as instrument }
 }
@@ -183,13 +192,13 @@ query repeated_conversions()
 }
 
 query missing_cancellation()
-    @description("A pool return must identify the cancellation that released the options.") {
+    @description("A pool return must identify the cancellation that released the rights.") {
     match { $r: Entry { kind: "pool_return" } not { $r returnsFor $_ } }
     return { $r.slug as entry }
 }
 
 query invalid_returns()
-    @description("A credit must follow an active cancellation of options from that pool.") {
+    @description("A credit must follow an active cancellation of rights from that pool.") {
     match {
         $r: Entry
         $r returnsFor $e
@@ -234,4 +243,21 @@ query excess_returns()
         } > 0
     }
     return { $r.slug as entry, $e.slug as cancellation }
+}
+
+query incomplete_reclassifications()
+    @description("A reclassification retires old stock and issues new stock. Verify the conversion ratio and rounding with the issuer.") {
+    match {
+        $e: Entry { kind: "reclassify" }
+        not {
+            $e $p:postsTo $old
+            $e $q:postsTo $new
+            $p.delta < 0
+            $q.delta > 0
+            $old forClass $c
+            $new forClass $d
+            $c.slug != $d.slug
+        }
+    }
+    return { $e.slug as entry }
 }

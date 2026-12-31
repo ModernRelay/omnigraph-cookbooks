@@ -1,0 +1,42 @@
+query statements($holder: String?, $statement: String?)
+    @description("Recover the register commit and both cutoffs behind each internal copy of a holder statement.") {
+    match {
+        $s: SourceRevision
+        $s $p:preparedFor $h
+        ($h.slug = $holder or $holder is null) and ($s.slug = $statement or $statement is null)
+    }
+    return { $s.slug as statement, $h.slug as holder, $p.snapshot as snapshot, $p.asOf as asOf, $p.known as known,
+             $p.prepared as prepared }
+    order { holder asc, prepared asc, statement asc }
+}
+
+query statement_impact($account: String, $effective: Date)
+    @description("Find statement revisions containing a changed account from the earliest affected day. Also check for omitted lines by holder.") {
+    match {
+        $a: Account { slug: $account }
+        $s $x:reportsBalance $a
+        $s $p:preparedFor $h
+        $x.asOf >= $effective
+    }
+    return { $s.slug as statement, $h.slug as holder, $x.asOf as asOf, $x.units as reported, $x.locator as locator }
+    order { asOf asc, statement asc }
+}
+
+query restatements()
+    @description("Which earlier statements were corrected? Verify receipt of the new revision separately.") {
+    match { $s: SourceRevision $s restates $old }
+    return { $old.slug as original, $s.slug as replacement }
+    order { original asc }
+}
+
+query statement_deliveries($statement: String?)
+    @description("Check whether an authorized channel has confirmed delivery of the exact statement revision.") {
+    match {
+        $s: SourceRevision
+        $r $x:confirmsDelivery $s
+        $s preparedFor $h
+        $s.slug = $statement or $statement is null
+    }
+    return { $s.slug as statement, $h.slug as holder, $x.delivered as delivered, $r.slug as receipt, $x.locator as locator }
+    order { statement asc }
+}
