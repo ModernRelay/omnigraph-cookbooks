@@ -3,7 +3,7 @@
   "name": "Venture firm",
   "category": "Investing",
   "blurb": "Track deals, find introductions to founders and check the evidence behind an investment thesis. Bring recent portfolio updates to the next board meeting.",
-  "about": "A venture firm can use Omnigraph to prepare for investment committee, track commitments to founders and revisit the assumptions behind an investment. Agents can connect call notes to deals, find a colleague who knows a founder and flag evidence that challenges a thesis. Partners decide how that evidence changes the investment case.",
+  "about": "A venture firm can use Omnigraph for deal flow management and portfolio reviews. Agents can connect call notes to deals, find a colleague who knows a founder and prepare an investment committee brief. Partners can check the evidence behind an investment thesis and decide how new information changes the case.",
   "sample": "Quito Capital, a fictional AI-infrastructure fund",
   "questions": [
     {
@@ -30,7 +30,7 @@
     }
   ],
   "search": {
-    "title": "Deal flow management for venture capital teams",
+    "title": "Venture firm workflows for deal flow and portfolio review",
     "heading": "Prepare investment committee briefs and review portfolio updates",
     "keywords": [
       "deal flow management",
@@ -39,5 +39,16 @@
       "investment thesis",
       "portfolio monitoring"
     ]
-  }
+  },
+  "use_case": "usecase:venture-investing",
+  "capabilities": [
+    {
+      "capability": "cap:graph-traversal",
+      "shown_in": "Questions you can ask"
+    },
+    {
+      "capability": "cap:branching",
+      "shown_in": "Branching and merging"
+    }
+  ]
 }

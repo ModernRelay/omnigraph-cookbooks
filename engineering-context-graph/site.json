@@ -42,7 +42,7 @@
   ],
   "search": {
     "title": "Engineering Context Graph for the software lifecycle",
-    "heading": "Connect your service catalog to deployments and incidents",
+    "heading": "Check service ownership and trace a rollout across deployments",
     "keywords": [
       "engineering context graph",
       "service catalog",

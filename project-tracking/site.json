@@ -41,7 +41,7 @@
   ],
   "search": {
     "title": "Project and issue tracking for teams and AI agents",
-    "heading": "Triage requests, plan cycles and delegate issues to agents",
+    "heading": "See who owns each deliverable and what could delay it",
     "keywords": [
       "issue tracking",
       "project tracking",
@@ -50,5 +50,16 @@
       "agent delegation",
       "linear alternative"
     ]
-  }
+  },
+  "use_case": "usecase:project-tracking",
+  "capabilities": [
+    {
+      "capability": "cap:typed-schema",
+      "shown_in": "The data model"
+    },
+    {
+      "capability": "cap:branching",
+      "shown_in": "Branching and merging"
+    }
+  ]
 }

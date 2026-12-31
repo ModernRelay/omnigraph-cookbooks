@@ -3,7 +3,7 @@
   "name": "Pharma intelligence",
   "category": "Research",
   "blurb": "Follow competitors’ drug pipelines and check which trial results, regulatory decisions or deals challenge the assumptions behind your program.",
-  "about": "A living competitive intelligence record for a biotech program, where each competitor readout, deal and regulatory action is tied to the assumptions your next decision rests on. The compounds, trials and deals around the program are linked to its own assumptions, decisions and open questions, so each new signal shows what it supports or weakens. Before a go/no-go, the briefing is a read. Agents propose signals and links on branches for an analyst to review.",
+  "about": "Biotech teams use competitive intelligence to assess how other drug programs affect their own. Agents can track competing compounds, clinical trials, deals and regulatory decisions. Before a program review, an analyst can check which results challenge an assumption and open the original trial record or filing.",
   "sample": "Viking Therapeutics' obesity program, from public sources",
   "questions": [
     {
@@ -33,13 +33,24 @@
     }
   ],
   "search": {
-    "title": "Pharma competitive intelligence for biotech teams",
-    "heading": "Track competing drugs, clinical trials and deals",
+    "title": "Pharma intelligence for biotech teams",
+    "heading": "Check the evidence behind the next go/no-go decision",
     "keywords": [
       "pharma competitive intelligence",
       "pharmaceutical competitive intelligence",
       "biotech competitive intelligence",
       "drug pipeline"
     ]
-  }
+  },
+  "use_case": "usecase:pharma-intelligence",
+  "capabilities": [
+    {
+      "capability": "cap:typed-schema",
+      "shown_in": "The data model"
+    },
+    {
+      "capability": "cap:branching",
+      "shown_in": "Branching and merging"
+    }
+  ]
 }

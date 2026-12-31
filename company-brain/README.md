@@ -1,11 +1,10 @@
-# Company brain: one account of what the company decided
+# Company brain
 
-A company brain your people and agents share, with every decision tied to the
-exact words it rests on. Who is on which team, what each project is, what was
-said, what was decided and who owes what are held once. A claim that disputes
-an older one is linked to it, so the decisions resting on the older one come to
-the surface. Agents propose changes on their own branches, and a person reviews
-and merges them.
+A company brain gives people and AI agents a shared record of teams,
+projects, decisions and commitments. The decision log links each decision to
+the conversations and documents behind it. When someone disputes a claim, an
+agent can show which decisions relied on it. A reviewer checks the evidence
+before accepting a change.
 
 Today that knowledge is spread over meeting notes, chat threads, documents and
 tickets, and the summaries of them drift apart. A search over them returns

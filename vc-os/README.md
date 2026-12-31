@@ -1,10 +1,10 @@
 # Venture firm
 
-A venture firm can use Omnigraph to prepare for investment committee,
-track commitments to founders and revisit the assumptions behind an
-investment. Agents can connect call notes to deals, find a colleague
-who knows a founder and flag evidence that challenges a thesis. Partners
-decide how that evidence changes the investment case.
+A venture firm can use Omnigraph for deal flow management and portfolio
+reviews. Agents can connect call notes to deals, find a colleague who knows
+a founder and prepare an investment committee brief. Partners can check the
+evidence behind an investment thesis and decide how new information changes
+the case.
 
 A CRM can tell the team who met a founder. Preparing for a decision also
 requires the assumptions in the last memo and the evidence gathered

@@ -1,11 +1,10 @@
-# Industry intelligence: when the evidence turns
+# Industry intelligence
 
-A living market intelligence record for one industry, where each signal is
-filed for or against the beliefs it bears on, so you know when the evidence
-turns. Each signal is linked to the products, companies and source it concerns,
-so a belief is weighed on both sides and a contradiction shows up the day it is
-filed. Agents file what comes in and flag what is stale or contested, on
-branches an analyst reviews.
+Market intelligence teams track changes in the companies, products and
+technologies they cover. In Omnigraph, an agent can link a new report to a
+market trend and show which earlier sources support or contradict it. The
+analyst checks the evidence and decides whether to revise the industry
+outlook.
 
 Market intelligence usually lives in a feed reader, a folder of clippings and
 the analyst's memory. The links between a claim, its source and the belief it

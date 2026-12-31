@@ -2751,6 +2751,8 @@ def check_site(folder):
     title, keywords = search.get("title"), search.get("keywords")
     assert isinstance(title, str) and title.strip() and len(title) <= SITE_TITLE_MAX, \
         f"{where}: search.title must be 1 to {SITE_TITLE_MAX} characters"
+    assert title == site["name"] or title.startswith(site["name"] + " "), \
+        f"{where}: start search.title with the cookbook name {site['name']!r}"
     assert isinstance(keywords, list) and keywords and all(
         isinstance(k, str) and k and k == " ".join(k.lower().split()) for k in keywords
     ), f"{where}: search.keywords must be non-empty lowercase phrases with single spaces"
@@ -2783,11 +2785,13 @@ SCHEMA_TYPE = re.compile(r"^(?:node|edge)\s+([A-Za-z_][A-Za-z0-9_]*)", re.M)
 CLAIMS = (("needs", "need:", "need"), ("capabilities", "cap:", "capability"))
 
 
-def readme_sections(folder):
+def readme_sections(folder, name):
     """A README as its lead and its `##` sections, each with its text and its `###` parts.
     A `#` line inside a code fence is a shell comment, not a heading."""
     lead, sections, section, part, fenced = [], {}, None, None, False
-    for line in (ROOT / folder / "README.md").read_text().splitlines():
+    lines = (ROOT / folder / "README.md").read_text().splitlines()
+    assert lines and lines[0] == f"# {name}", f"{folder}/README.md: expected '# {name}' as the first line"
+    for line in lines[1:]:
         if line.startswith("```"):
             fenced = not fenced
         heading = None if fenced else re.match(r"(#{1,3}) (.+)", line)
@@ -2797,7 +2801,7 @@ def readme_sections(folder):
         elif heading and heading[1] == "###" and section:
             part = section["parts"].setdefault(heading[2], [])
         elif heading and heading[1] == "#":
-            continue
+            raise AssertionError(f"{folder}/README.md: unexpected second H1 {line!r}")
         elif section is None:
             lead.append(line)
         else:
@@ -2846,7 +2850,7 @@ def prompt(name, folder):
 def check_readme(folder, site, queries):
     """The README in the shared sections, each claim backed by something the cookbook holds."""
     where, there = f"{folder}/README.md", f"{folder}/site.json"
-    lead, sections = readme_sections(folder)
+    lead, sections = readme_sections(folder, site["name"])
     assert tuple(sections) == README_SECTIONS, \
         f"{where}: its ## sections must be exactly {', '.join(README_SECTIONS)}, in that order; " \
         f"found {', '.join(sections) or 'none'}"

@@ -3,7 +3,7 @@
   "name": "Agent work queue",
   "category": "Engineering",
   "blurb": "Coordinate coding agents with a shared task queue modeled on Beads. Agents can find unblocked issues, claim work and record what they finish.",
-  "about": "A work queue for coding agents, where each agent asks what is ready, claims it so no other agent can, and closes it when done. Issues, what waits on what, parent and child work, comments and project memories are linked, and readiness is worked out from those links on every read. Agents file and re-plan work, and a person reviews the plans they put on a branch.",
+  "about": "Coding agents use a shared task queue to find unblocked issues and see which ones another agent has claimed. Each agent can record new dependencies, leave notes and close an issue to release the work that depended on it. A maintainer reviews changes to the plan.",
   "sample": "Larkspur, a fictional note-taking app",
   "questions": [
     {
@@ -30,8 +30,8 @@
     }
   ],
   "search": {
-    "title": "A shared task queue for coding agents",
-    "heading": "Claim ready issues and see which dependencies block the rest",
+    "title": "Agent work queue for shared coding tasks",
+    "heading": "See what each coding agent can pick up next",
     "keywords": [
       "task queue",
       "coding agents",
@@ -39,5 +39,16 @@
       "issue dependencies",
       "shared state"
     ]
-  }
+  },
+  "use_case": "usecase:agent-work-queue",
+  "capabilities": [
+    {
+      "capability": "cap:graph-traversal",
+      "shown_in": "Questions you can ask"
+    },
+    {
+      "capability": "cap:branching",
+      "shown_in": "Branching and merging"
+    }
+  ]
 }

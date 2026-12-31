@@ -1,4 +1,4 @@
-# Agent operations: prompt changes judged by the runs that follow
+# Agent operations
 
 A control plane for the agents you run in production, where every prompt change
 is judged by the runs that follow it. It holds what each workflow runs and

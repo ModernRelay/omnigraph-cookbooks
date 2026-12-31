@@ -1,10 +1,9 @@
-# Agent work queue: one plan that several coding agents share
+# Agent work queue
 
-A work queue for coding agents, where each agent asks what is ready, claims it
-so no other agent can, and closes it when done. Issues, what waits on what,
-parent and child work, comments and project memories are linked, and readiness
-is worked out from those links on every read. Agents file and re-plan work, and
-a person reviews the plans they put on a branch.
+Coding agents use a shared task queue to find unblocked issues and see which
+ones another agent has claimed. Each agent can record new dependencies,
+leave notes and close an issue to release the work that depended on it. A
+maintainer reviews changes to the plan.
 
 When several coding agents work on one codebase, the plan usually lives in
 markdown files or a tracker built for people. Agents lose track of what is

@@ -3,7 +3,7 @@
   "name": "Code graph",
   "category": "Engineering",
   "blurb": "A repository's definitions and the references between them, resolved by the TypeScript compiler, with one graph state per commit for reviewing pull requests.",
-  "about": "Build a living code graph of a repository, and the agent workflows around it. It keeps every definition and the references between them, resolved by the TypeScript compiler, so callers, implementations and the impact of a change are exact rather than guessed from names. CI indexes each pull request onto a branch of its own, so the graph follows the code commit by commit. Coding agents read it while they work and post what a change does to the call graph, and a person merges each branch.",
+  "about": "A code graph helps developers and coding agents assess the impact of a TypeScript change. They can follow the call graph from a function to its callers, find implementations of an interface and compare commits during pull request review. The TypeScript compiler resolves references so unrelated functions with the same name stay separate.",
   "sample": "hono's router, before and after a real pull request",
   "questions": [
     {
@@ -40,7 +40,7 @@
     }
   ],
   "search": {
-    "title": "TypeScript code graph for pull request review",
+    "title": "Code graph for TypeScript repositories",
     "heading": "Follow the call graph to see what a code change affects",
     "keywords": [
       "code graph",
@@ -49,5 +49,16 @@
       "typescript call graph",
       "pull request review"
     ]
-  }
+  },
+  "use_case": "usecase:code-graph",
+  "capabilities": [
+    {
+      "capability": "cap:graph-traversal",
+      "shown_in": "Questions you can ask"
+    },
+    {
+      "capability": "cap:branching",
+      "shown_in": "Branching and merging"
+    }
+  ]
 }

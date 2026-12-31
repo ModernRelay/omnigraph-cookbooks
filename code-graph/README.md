@@ -1,12 +1,10 @@
-# Code graph: callers, implementations and impact, per commit
+# Code graph
 
-Build a living code graph of a repository, and the agent workflows around it. It
-keeps every definition and the references between them, resolved by the
-TypeScript compiler, so callers, implementations and the impact of a change are
-exact rather than guessed from names. CI indexes each pull request onto a branch
-of its own, so the graph follows the code commit by commit. Coding agents read
-it while they work and post what a change does to the call graph, and a person
-merges each branch.
+A code graph helps developers and coding agents assess the impact of a
+TypeScript change. They can follow the call graph from a function to its
+callers, find implementations of an interface and compare commits during
+pull request review. The TypeScript compiler resolves references so
+unrelated functions with the same name stay separate.
 
 Coding agents and review tools usually find a function's callers by searching
 for its name. That misses calls through an interface, finds unrelated

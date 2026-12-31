@@ -318,12 +318,23 @@ at the same financing. They need different records and different pages.
    change the choice. Prefer a faithful description over a larger search
    volume. An absent estimate is unknown. Keep dated measurements and
    rejected terms in the review, outside the public cookbook.
-3. Give `search.title` a distinct subject. Use `search.heading` to say
-   what the reader can do and `blurb` to explain the outcome. Read these
-   with the cookbook name. The heading and blurb also reach agents on
-   the Markdown page. `search.keywords` supplies structured data. Keep
-   useful synonyms and specific tasks there. Avoid repeating a generic
-   list across the directory.
+
+Keep the cookbook name stable. Someone who finds a page in search should
+recognize the same cookbook in the directory, on GitHub and in the setup
+prompt. A new search phrase alone is no reason to rename a cookbook,
+move its folder or change its graph ID.
+
+| Where | What belongs there |
+|---|---|
+| `site.json` name and README H1 | The short product name, such as **Equity management**. The website uses it as the first line of the page heading. |
+| README opening and `about` | Describe who does the work and use the terms they would use for it. For example, explain what cap table management involves for a private company. |
+| `search.title` | Start with the exact name. Add a short description if it helps a reader choose the page. The site adds the brand. |
+| `search.heading` and `blurb` | Say what someone can do and what they get. Check how these read together under the name and on the Markdown page for agents. |
+| `search.keywords` | Use specific tasks and useful synonyms for structured data. Leave lists of search terms out of the prose. |
+
+In mr-ops, distinguish the terms a page targets from words observed on
+the published page. Ground the use case in a source people can inspect.
+Keep the publication URL stable as copy changes.
 
 ## Operational rules
 

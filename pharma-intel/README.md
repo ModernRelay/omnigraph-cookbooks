@@ -1,11 +1,10 @@
-# Pharma intelligence: the competitive pipeline against your program's assumptions
+# Pharma intelligence
 
-A living competitive intelligence record for a biotech program, where each
-competitor readout, deal and regulatory action is tied to the assumptions your
-next decision rests on. The compounds, trials and deals around the program are
-linked to its own assumptions, decisions and open questions, so each new signal
-shows what it supports or weakens. Before a go/no-go, the briefing is a read.
-Agents propose signals and links on branches for an analyst to review.
+Biotech teams use competitive intelligence to assess how other drug programs
+affect their own. Agents can track competing compounds, clinical trials,
+deals and regulatory decisions. Before a program review, an analyst can
+check which results challenge an assumption and open the original trial
+record or filing.
 
 A pipeline database tells you what competitors are running, and the program's
 assumptions sit in a strategy deck. When a readout lands, nobody can say which

@@ -1,9 +1,9 @@
-# Research across experiments, findings and decisions
+# Research
 
-A shared research record for teams testing a hypothesis across experiments.
-Ask an AI agent to find results that earlier claims left out and show the
-exact source for each one. Researchers review what the evidence means and
-record which decisions they made on that basis.
+Researchers can compare experiments across studies and check how well the
+results support a hypothesis. An AI agent can find tests a report left out
+and trace each finding to its source. Reviewers can record where they
+disagree and explain which findings informed a decision.
 
 An experiment tracker holds the runs. A project report usually cites a few
 of them. When a team repeats a test under different conditions, the next

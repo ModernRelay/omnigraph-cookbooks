@@ -40,5 +40,16 @@
       "vaccination record",
       "immunization record"
     ]
-  }
+  },
+  "use_case": "usecase:personal-health-record",
+  "capabilities": [
+    {
+      "capability": "cap:typed-schema",
+      "shown_in": "The data model"
+    },
+    {
+      "capability": "cap:branching",
+      "shown_in": "Branching and merging"
+    }
+  ]
 }

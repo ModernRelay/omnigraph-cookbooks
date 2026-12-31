@@ -1,11 +1,10 @@
-# Hardware program: what a change breaks, before the design review
+# Hardware program
 
-A living system of record for a hardware program, so you know what a design
-change breaks before the design review. Requirements, the architecture they are
-allocated to, design values, budgets and test evidence are linked, and whether
-a requirement is verified or a budget closes is worked out from the current
-data each time you ask. Agents re-check the program on every change, on
-branches an engineer reviews before anything reaches the baseline.
+Hardware teams use requirements traceability to decide which tests to repeat
+after a design change. Omnigraph connects each requirement to the
+components, interfaces, budgets and test results it depends on. An agent can
+check which requirements still have evidence and flag budget overruns before
+an engineer approves a new baseline.
 
 On most programs the requirements, budgets, CAD model and test results live in
 different tools, and the links between them are kept by hand. What gets missed

@@ -1,12 +1,11 @@
-# Biology R&D: a system of record for scientists working with AI agents
+# Biology R&D
 
-Omnigraph gives biology labs a system of record for research with AI
-agents. Scientists use it to plan studies, maintain a biological registry,
-manage sample inventory and keep lab notebooks. An agent can find the
-samples and data behind an earlier experiment, run a new analysis in the
-lab’s computing environment and propose an update with the code and
-results. A scientist reviews the changes before they enter the shared
-record.
+Omnigraph gives biology labs a system of record for research with AI agents.
+Scientists can plan studies, maintain a biological registry, track sample
+inventory and link electronic lab notebook entries to experiments. An agent
+can find the samples behind a result, run an analysis in the lab’s computing
+environment and propose an update with the data and code. A scientist
+reviews the findings and decides what to investigate next.
 
 To repeat an experiment, you may need to match a protein accession in
 the registry to a tube barcode in the freezer log and a sample ID in an

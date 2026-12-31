@@ -1,10 +1,10 @@
 # Equity management
 
-Private companies can use Omnigraph to manage equity with AI agents.
-Finance and people teams can plan grants, administer options and maintain
-the cap table. Founders can compare how financing terms dilute existing
-holders. At closing, an agent can match each investor’s commitment to the
-cash received and the shares issued.
+Private companies can use Omnigraph for cap table management and employee
+equity administration. Finance and people teams can plan grants, track
+vesting and record option exercises. Founders can compare how financing
+terms dilute existing holders. At closing, an agent can match each
+investor’s commitment to the cash received and the shares issued.
 
 The CFO needs an accurate account of what the company has issued and
 what it can still promise. The equity administrator can give an agent
