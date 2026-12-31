@@ -2,7 +2,7 @@
   "order": 8,
   "name": "Second brain",
   "category": "Personal",
-  "blurb": "One person's people, projects, notes, tasks, habits and reading, with where each piece came from.",
+  "blurb": "Keep notes, projects and commitments in a personal knowledge graph. Ask an agent to prepare a meeting brief or find the people you owe a reply.",
   "about": "A second brain helps you keep track of people, projects and commitments across conversations. An agent can turn a message into a proposed task, link it to the person and source, and prepare a brief before your next meeting. You decide which commitments to accept and whether to follow up.",
   "sample": "A fictional person's life",
   "questions": [
@@ -30,13 +30,14 @@
     }
   ],
   "search": {
-    "title": "Second brain: a personal knowledge graph for agents",
-    "heading": "A personal knowledge graph your agents can read and write",
+    "title": "Second brain for personal knowledge management",
+    "heading": "Remember what you promised and find the original conversation",
     "keywords": [
       "second brain",
-      "agent memory",
-      "llm wiki",
-      "knowledge graph"
+      "personal knowledge management",
+      "personal knowledge graph",
+      "portable context"
     ]
-  }
+  },
+  "use_case": "usecase:personal-brain"
 }

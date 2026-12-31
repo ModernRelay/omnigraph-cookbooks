@@ -46,18 +46,16 @@
     }
   ],
   "search": {
-    "title": "Equity management for finance teams and AI agents",
-    "heading": "Plan grants, maintain the cap table and close a financing",
+    "title": "Cap table management for private companies",
+    "heading": "Plan option grants, model dilution and reconcile a financing",
     "keywords": [
       "cap table management",
       "equity management",
+      "stock option management",
       "stock ledger",
       "option pool",
       "cap table reconciliation",
-      "open cap format",
-      "equity administration",
-      "option exercise",
-      "financing scenarios"
+      "open cap format"
     ]
   }
 }

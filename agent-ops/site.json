@@ -38,7 +38,10 @@
     "heading": "Agent workflows, runs and prompts that improve, in one record",
     "keywords": [
       "agent memory",
-      "ai agent memory"
+      "ai agent memory",
+      "ai agent evaluation",
+      "prompt versioning",
+      "agent traces"
     ]
   },
   "use_case": "usecase:agent-memory",

@@ -2,7 +2,7 @@
   "order": 5,
   "name": "Industry intelligence",
   "category": "Research",
-  "blurb": "Signals, patterns and insights about an industry, linked to the products and technologies they concern, with hybrid search over the sources.",
+  "blurb": "Track companies, products and technologies across an industry. Review new evidence with an agent and decide whether to revise your market outlook.",
   "about": "A living market intelligence record for one industry, where each signal is filed for or against the beliefs it bears on, so you know when the evidence turns. Each signal is linked to the products, companies and source it concerns, so a belief is weighed on both sides and a contradiction shows up the day it is filed. Agents file what comes in and flag what is stale or contested, on branches an analyst reviews.",
   "sample": "The AI infrastructure market, from public sources",
   "questions": [
@@ -30,12 +30,13 @@
     }
   ],
   "search": {
-    "title": "Industry intelligence knowledge graph",
-    "heading": "A knowledge graph for industry and market research",
+    "title": "Market intelligence and industry analysis",
+    "heading": "Check which sources support or challenge a market trend",
     "keywords": [
-      "knowledge graph",
-      "graphrag",
-      "ontology"
+      "market intelligence",
+      "industry analysis",
+      "industry intelligence",
+      "market research"
     ]
   }
 }

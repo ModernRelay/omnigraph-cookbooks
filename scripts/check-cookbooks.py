@@ -2749,10 +2749,12 @@ def check_site(folder):
         assert name in described, f"{where}: question {question['q']!r} names {name!r}, which has no @description to show under it"
     search = site["search"]
     title, keywords = search.get("title"), search.get("keywords")
-    assert isinstance(title, str) and 0 < len(title) <= SITE_TITLE_MAX, \
+    assert isinstance(title, str) and title.strip() and len(title) <= SITE_TITLE_MAX, \
         f"{where}: search.title must be 1 to {SITE_TITLE_MAX} characters"
-    assert isinstance(keywords, list) and keywords and all(isinstance(k, str) and k == k.lower() and k for k in keywords), \
-        f"{where}: search.keywords must be a non-empty list of lowercase phrases"
+    assert isinstance(keywords, list) and keywords and all(
+        isinstance(k, str) and k and k == " ".join(k.lower().split()) for k in keywords
+    ), f"{where}: search.keywords must be non-empty lowercase phrases with single spaces"
+    assert len(set(keywords)) == len(keywords), f"{where}: search.keywords contains a duplicate phrase"
     # optional: the page's second H1 line, and its "What it is" paragraph
     heading, about = search.get("heading"), site.get("about")
     assert heading is None or (isinstance(heading, str) and 0 < len(heading) <= SITE_HEADING_MAX), \
@@ -2991,6 +2993,11 @@ def check_sites(selected):
     if len(selected) == len(COOKBOOKS):
         orders = [site["order"] for site in sites.values()]
         assert len(set(orders)) == len(orders), f"site.json order values repeat: {sorted(orders)}"
+        titles = {}
+        for folder, site in sites.items():
+            title = " ".join(site["search"]["title"].casefold().split())
+            assert title not in titles, f"{folder}/site.json: search.title matches {titles[title]}/site.json"
+            titles[title] = folder
         check_root_readme(sites)
     print(f"site.json passed for {len(selected)} cookbooks.")
 

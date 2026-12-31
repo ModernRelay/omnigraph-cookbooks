@@ -41,15 +41,14 @@
   ],
   "search": {
     "title": "Project and issue tracking for teams and AI agents",
-    "heading": "Plan cross-team projects and delegate issues to agents",
+    "heading": "Triage requests, plan cycles and delegate issues to agents",
     "keywords": [
-      "project management",
       "issue tracking",
-      "linear alternative",
-      "product planning",
+      "project tracking",
       "issue triage",
       "cycle planning",
-      "agent delegation"
+      "agent delegation",
+      "linear alternative"
     ]
   }
 }

@@ -2,7 +2,7 @@
   "order": 3,
   "name": "Agent work queue",
   "category": "Engineering",
-  "blurb": "A dependency-aware issue queue for coding agents, in the style of beads: file work, link what waits on what, claim what is ready, close it.",
+  "blurb": "Coordinate coding agents with a shared task queue modeled on Beads. Agents can find unblocked issues, claim work and record what they finish.",
   "about": "A work queue for coding agents, where each agent asks what is ready, claims it so no other agent can, and closes it when done. Issues, what waits on what, parent and child work, comments and project memories are linked, and readiness is worked out from those links on every read. Agents file and re-plan work, and a person reviews the plans they put on a branch.",
   "sample": "Larkspur, a fictional note-taking app",
   "questions": [
@@ -30,13 +30,14 @@
     }
   ],
   "search": {
-    "title": "Agent work queue: shared state for coding agents",
-    "heading": "A dependency-aware work queue that coding agents share",
+    "title": "A shared task queue for coding agents",
+    "heading": "Claim ready issues and see which dependencies block the rest",
     "keywords": [
-      "shared state",
-      "agent memory",
+      "task queue",
       "coding agents",
-      "knowledge graph"
+      "beads issue tracker",
+      "issue dependencies",
+      "shared state"
     ]
   }
 }

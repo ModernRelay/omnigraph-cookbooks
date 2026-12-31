@@ -13,9 +13,14 @@
     {"q": "Which decisions followed those reviews?", "query": "hypothesis_decisions", "params": {"hypothesis": "fifo-capacity"}}
   ],
   "search": {
-    "title": "Research records for experiments and evidence review",
-    "heading": "Compare findings across experiments with AI agents",
-    "keywords": ["knowledge graph"]
+    "title": "Experiment tracking and evidence review for researchers",
+    "heading": "Compare studies and find results missing from a claim",
+    "keywords": [
+      "experiment tracking",
+      "research data management",
+      "evidence review",
+      "research knowledge graph"
+    ]
   },
   "use_case": "usecase:research-substrate",
   "needs": [],

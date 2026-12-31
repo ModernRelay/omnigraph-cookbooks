@@ -12,7 +12,17 @@
     {"q": "Which decisions are linked to this observation through a review?", "query": "affected_decisions", "params": {"observation": "cam-b"}},
     {"q": "Where are the lots with recorded stock changes and how much remains?", "query": "inventory"}
   ],
-  "search": {"title": "Biology R&D system of record for scientists and AI agents", "keywords": ["knowledge graph"], "heading": "A system of record for scientists working with AI agents"},
+  "search": {
+    "title": "Biology R&D system of record for scientists and AI agents",
+    "heading": "Connect your electronic lab notebook to samples and analyses",
+    "keywords": [
+      "electronic lab notebook",
+      "lab inventory management",
+      "sample tracking",
+      "biological registry",
+      "biology r&d"
+    ]
+  },
   "use_case": "usecase:biology-rd",
   "needs": [],
   "capabilities": [

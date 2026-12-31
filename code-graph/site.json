@@ -40,14 +40,14 @@
     }
   ],
   "search": {
-    "title": "Code graph: compiler-resolved references for agents",
-    "heading": "Every call, reference and implementation in your code, as one graph",
+    "title": "TypeScript code graph for pull request review",
+    "heading": "Follow the call graph to see what a code change affects",
     "keywords": [
       "code graph",
       "call graph",
-      "coding agents",
-      "pull request review",
-      "knowledge graph"
+      "code impact analysis",
+      "typescript call graph",
+      "pull request review"
     ]
   }
 }
