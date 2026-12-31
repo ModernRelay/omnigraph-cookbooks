@@ -326,11 +326,18 @@ move its folder or change its graph ID.
 
 | Where | What belongs there |
 |---|---|
-| `site.json` name and README H1 | The short product name, such as **Equity management**. The website uses it as the first line of the page heading. |
+| `site.json` name, README H1 and setup prompt | Use the exact product name. The directory and the website use it too. The folder belongs in the URL, even when it differs from the name. |
 | README opening and `about` | Describe who does the work and use the terms they would use for it. For example, explain what cap table management involves for a private company. |
+| README workflows and data sources | Give a specific task its familiar name where you explain how to do it. Link a related cookbook when it owns a different part of the work. |
 | `search.title` | Start with the exact name. Add a short description if it helps a reader choose the page. The site adds the brand. |
 | `search.heading` and `blurb` | Say what someone can do and what they get. Check how these read together under the name and on the Markdown page for agents. |
 | `search.keywords` | Use specific tasks and useful synonyms for structured data. Leave lists of search terms out of the prose. |
+
+Read the page without its keyword list. Can someone tell which job it
+helps them do? For example, [Agent work queue](beads/) covers claiming
+ready tasks. [Project and issue tracking](project-tracking/) covers issue
+triage and cycle planning. Both involve coding agents. Use the distinction
+to help someone choose, even if they find the README first.
 
 In mr-ops, distinguish the terms a page targets from words observed on
 the published page. Ground the use case in a source people can inspect.

@@ -3,7 +3,7 @@
   "name": "Project and issue tracking",
   "category": "Engineering",
   "blurb": "Plan projects across teams, triage requests, schedule issues in cycles and delegate work to agents while a person stays accountable.",
-  "about": "Product managers and engineering leads use this tracker to decide what to build, who will do the work and what could delay delivery. A project can span teams. Each issue belongs to one team, and its assignee can delegate work to an AI agent while remaining responsible for the result.",
+  "about": "Product managers and engineering leads plan projects across teams and decide who owns each deliverable. During issue triage, an agent can flag duplicate reports and suggest a team to handle each request. Once the team agrees on the plan, an assignee can delegate work to a coding agent and stay responsible for the result.",
   "sample": "Meridian, a fictional product team coordinating an offline beta for its editor",
   "questions": [
     {

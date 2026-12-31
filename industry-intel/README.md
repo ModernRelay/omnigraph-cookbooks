@@ -1,22 +1,22 @@
 # Industry intelligence
 
-Market intelligence teams track changes in the companies, products and
-technologies they cover. In Omnigraph, an agent can link a new report to a
-market trend and show which earlier sources support or contradict it. The
-analyst checks the evidence and decides whether to revise the industry
+Market intelligence teams track companies, products and technologies as
+they change. When a new report challenges an industry analysis, an agent
+can show which sources support the original finding and which contradict
+it. The analyst checks the evidence and decides whether to revise the
 outlook.
 
-Market intelligence usually lives in a feed reader, a folder of clippings and
-the analyst's memory. The links between a claim, its source and the belief it
-bears on are never written down, so a thesis keeps standing after the evidence
-turns. This cookbook sets Omnigraph up as the one place those links are held.
+Keep the article, its publisher and each claim separate. That lets the
+next analyst check what a source actually said and reuse the evidence in
+another review. For a drug pipeline and the assumptions behind a specific
+program decision, see [Pharma intelligence](../pharma-intel/).
 
 - **Evidence on both sides.** A signal can support a pattern or contradict it,
   so a belief is never judged by its supporters alone.
 - **Every claim has a source.** A signal points at the article and the
   publisher it came from, and the gaps are a query away.
-- **A weekly review that runs itself.** Unfiled, stale, contested and
-  unsourced items are worked out from the record each time you ask.
+- **Prepare a weekly review.** An agent can find unfiled, stale, contested
+  and unsourced items for an analyst to check.
 
 > If you are an agent: the commands, roles and workflows are in
 > [AGENTS.md](AGENTS.md). Read that file before running anything.
@@ -181,7 +181,7 @@ return:
 Paste this prompt into a coding agent such as Claude Code or Codex:
 
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the industry intel cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/industry-intel
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Industry intelligence cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/industry-intel
 ```
 
 The agent installs Omnigraph if needed, creates the graph, loads the sample

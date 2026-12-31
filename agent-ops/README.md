@@ -28,6 +28,11 @@ happened.
 
 ## The data model
 
+AI agent evaluation starts with the task and what a good outcome looks
+like. Prompt versioning lets a reviewer check the instructions an agent
+used when it made a mistake and see whether the problem recurred after
+the instructions changed.
+
 ```mermaid
 graph LR
   Revision -- revision of --> Workflow
@@ -197,7 +202,7 @@ reproduction was rejected. On a fresh load, the questions above return:
 Paste this prompt into a coding agent such as Claude Code or Codex:
 
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the agent-ops cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/agent-ops
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Agent operations cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/agent-ops
 ```
 
 To do it by hand, follow the shared [local setup](../docs/local-setup.md)

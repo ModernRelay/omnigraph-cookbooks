@@ -1,14 +1,16 @@
 # Second brain
 
-A second brain helps you keep track of people, projects and commitments
-across conversations. An agent can turn a message into a proposed task,
-link it to the person and source, and prepare a brief before your next
-meeting. You decide which commitments to accept and whether to follow up.
+A second brain connects your notes, projects and commitments in a personal
+knowledge graph. An agent can turn a message into a proposed task, link it
+to the person and the original conversation, and prepare a brief before
+your next meeting. You decide which commitments to accept and when to
+follow up.
 
 A promise made in email can matter months later when you meet someone
 again. Store the task with the project it advances and a reference to
 the original message. Another agent can pick up the work without the
-conversation in which you first asked for help.
+conversation in which you first asked for help. For decisions and
+commitments shared across teams, see [Company brain](../company-brain/).
 
 - **Prepare for a meeting.** Find shared projects, recorded preferences
   and commitments involving each attendee.
@@ -176,7 +178,7 @@ return:
 Paste this prompt into a coding agent such as Claude Code or Codex:
 
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the second-brain cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/second-brain
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Second brain cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/second-brain
 ```
 
 To do it by hand, follow the shared [local setup](../docs/local-setup.md)

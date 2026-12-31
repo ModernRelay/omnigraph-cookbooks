@@ -3,7 +3,7 @@
   "name": "Second brain",
   "category": "Personal",
   "blurb": "Keep notes, projects and commitments in a personal knowledge graph. Ask an agent to prepare a meeting brief or find the people you owe a reply.",
-  "about": "A second brain helps you keep track of people, projects and commitments across conversations. An agent can turn a message into a proposed task, link it to the person and source, and prepare a brief before your next meeting. You decide which commitments to accept and whether to follow up.",
+  "about": "A second brain connects your notes, projects and commitments in a personal knowledge graph. An agent can turn a message into a proposed task, link it to the person and the original conversation, and prepare a brief before your next meeting. You decide which commitments to accept and when to follow up.",
   "sample": "A fictional person's life",
   "questions": [
     {

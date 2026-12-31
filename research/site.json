@@ -3,7 +3,7 @@
   "name": "Research",
   "category": "Research",
   "blurb": "A shared record of hypotheses, experiments, findings and reviews. Researchers and agents can check a conclusion against results from every recorded test.",
-  "about": "Researchers can compare experiments across studies and check how well the results support a hypothesis. An AI agent can find tests a report left out and trace each finding to its source. Reviewers can record where they disagree and explain which findings informed a decision.",
+  "about": "Research teams use Omnigraph for experiment tracking and evidence review across studies. An agent can find every recorded test of a hypothesis, flag results a report left out and trace each finding to its source. Reviewers can explain where they disagree and which findings informed their decision.",
   "sample": "Two tests of a memory management policy, two reviewers and a decision made before the second set of results arrived.",
   "questions": [
     {"q": "Which results from testing this hypothesis are still uncited?", "query": "uncited_findings", "params": {"hypothesis": "fifo-capacity"}},

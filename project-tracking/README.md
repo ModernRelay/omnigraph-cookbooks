@@ -1,16 +1,16 @@
 # Project and issue tracking
 
-Product managers and engineering leads use this tracker to decide what to
-build, who will do the work and what could delay delivery. A project can span
-teams. Each issue belongs to one team, and its assignee can delegate work to an
-AI agent while remaining responsible for the result.
+Product managers and engineering leads plan projects across teams and
+decide who owns each deliverable. During issue triage, an agent can flag
+duplicate reports and suggest a team to handle each request. Once the team
+agrees on the plan, an assignee can delegate work to a coding agent and
+stay responsible for the result.
 
-A customer request might involve three teams with different schedules.
-The product lead needs one view of the outcome, while each team needs a
-short list of what it has agreed to do next. The same issues support both
-views. A triage agent can propose assignments and resolve duplicate
-reports. Once a lead approves the plan, coding agents can pick up their
-issues, acceptance criteria and reviewers directly from Omnigraph.
+Project tracking and cycle planning use the same issues. A product lead
+can see which dependencies put a launch at risk across three teams. Each
+team can choose what fits in its next cycle. Once a lead approves the
+plan, coding agents can read their assignments, acceptance criteria and
+reviewers directly from Omnigraph.
 
 Use this cookbook if you want Omnigraph to own the backlog you would
 otherwise manage in [Linear](https://linear.app/) or Jira. If you plan to

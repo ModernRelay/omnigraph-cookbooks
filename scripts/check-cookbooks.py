@@ -2897,10 +2897,9 @@ def check_readme(folder, site, queries):
     graph = COOKBOOKS[folder][0]
     for needed in ("../docs/local-setup.md", "(AGENTS.md)", f"`{graph}`"):
         assert needed in run_it, f"{where}: ## Run it must link local setup and AGENTS.md and give the Graph ID; {needed} is missing"
-    head, tail = prompt("|", folder).split("|")
-    assert any(label == "text" and len(body) == 1 and body[0].startswith(head) and body[0].endswith(tail)
-               and len(body[0]) > len(head) + len(tail) for label, body in fences(sections["Run it"]["text"])), \
-        f"{where}: ## Run it must give the onboarding prompt in a text block: {prompt('<name>', folder)}"
+    expected = prompt(site["name"], folder)
+    assert ("text", [expected]) in fences(sections["Run it"]["text"]), \
+        f"{where}: ## Run it must give the onboarding prompt in a text block: {expected}"
     # The commands live in the agent guide: each stored query it or the README runs exists, with the verb that fits.
     # AGENTS.md is a link to CLAUDE.md, which a checkout without symlinks does not follow.
     guide = (ROOT / folder / "CLAUDE.md").read_text()

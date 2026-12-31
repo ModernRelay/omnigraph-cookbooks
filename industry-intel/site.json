@@ -3,7 +3,7 @@
   "name": "Industry intelligence",
   "category": "Research",
   "blurb": "Track companies, products and technologies across an industry. Review new evidence with an agent and decide whether to revise your market outlook.",
-  "about": "Market intelligence teams track changes in the companies, products and technologies they cover. In Omnigraph, an agent can link a new report to a market trend and show which earlier sources support or contradict it. The analyst checks the evidence and decides whether to revise the industry outlook.",
+  "about": "Market intelligence teams track companies, products and technologies as they change. When a new report challenges an industry analysis, an agent can show which sources support the original finding and which contradict it. The analyst checks the evidence and decides whether to revise the outlook.",
   "sample": "The AI infrastructure market, from public sources",
   "questions": [
     {

@@ -6,10 +6,10 @@ the conversations and documents behind it. When someone disputes a claim, an
 agent can show which decisions relied on it. A reviewer checks the evidence
 before accepting a change.
 
-Today that knowledge is spread over meeting notes, chat threads, documents and
-tickets, and the summaries of them drift apart. A search over them returns
-every version, and an agent answers from whichever it found. This cookbook sets
-Omnigraph up as the one record they all read and write.
+When meeting notes and a later discussion disagree, an agent can find
+the decision the team accepted, who owns the follow-up and the words
+each person used. For your own notes and commitments across conversations,
+see [Second brain](../second-brain/).
 
 - **Every fact has its source.** A decision rests on claims, and each claim
   quotes the exact words and says where they are.
@@ -179,7 +179,7 @@ returns.
 Paste this prompt into a coding agent such as Claude Code or Codex:
 
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the company brain cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/company-brain
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Company brain cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/company-brain
 ```
 
 The agent installs Omnigraph if needed, creates the graph, loads Lanternworks

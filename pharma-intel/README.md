@@ -1,16 +1,15 @@
 # Pharma intelligence
 
-Biotech teams use competitive intelligence to assess how other drug programs
-affect their own. Agents can track competing compounds, clinical trials,
-deals and regulatory decisions. Before a program review, an analyst can
-check which results challenge an assumption and open the original trial
-record or filing.
+Pharmaceutical competitive intelligence helps biotech teams decide when to
+revisit the assumptions behind a drug program. Agents can track
+competitors’ trials, deals and regulatory decisions. Before a program
+review, an analyst can follow a finding back to the trial record or filing
+and check whether it changes the case for continuing.
 
-A pipeline database tells you what competitors are running, and the program's
-assumptions sit in a strategy deck. When a readout lands, nobody can say which
-assumption it weakens or which decision it touches. This cookbook sets
-Omnigraph up as the one place the outside pipeline and the program's own
-beliefs are held together.
+The same trial result can matter to two programs for different reasons.
+Link it to each assumption it supports or challenges. An agent can then
+identify the decisions due for another look. For trends across a wider
+market, see [Industry intelligence](../industry-intel/).
 
 - **Evidence against each assumption.** See which signals support or contradict
   a belief the program rests on, from any team's reading of the market.
@@ -181,7 +180,7 @@ fresh load, the questions above return:
 Paste this prompt into a coding agent such as Claude Code or Codex:
 
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the pharma intelligence cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/pharma-intel
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Pharma intelligence cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/pharma-intel
 ```
 
 The agent installs Omnigraph if needed, creates the graph, loads the sample

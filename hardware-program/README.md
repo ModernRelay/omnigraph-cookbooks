@@ -6,10 +6,10 @@ components, interfaces, budgets and test results it depends on. An agent can
 check which requirements still have evidence and flag budget overruns before
 an engineer approves a new baseline.
 
-On most programs the requirements, budgets, CAD model and test results live in
-different tools, and the links between them are kept by hand. What gets missed
-turns up at integration or on the test stand. This cookbook sets Omnigraph up
-as the one place those links are held.
+Requirements verification depends on what a test measured and when.
+A passing result can predate a tighter limit. An agent can flag the old
+result, find the affected design review and prepare a request for a new
+test. Engineers still run the test and approve the result.
 
 - **One source of truth.** Engineers and agents read the same current record of
   the program.
@@ -178,7 +178,7 @@ returns.
 Paste this prompt into a coding agent such as Claude Code or Codex:
 
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the hardware program cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/hardware-program
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Hardware program cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/hardware-program
 ```
 
 The agent installs Omnigraph if needed, creates the graph, loads Petrel and

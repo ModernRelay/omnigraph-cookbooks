@@ -3,7 +3,7 @@
   "name": "Code graph",
   "category": "Engineering",
   "blurb": "A repository's definitions and the references between them, resolved by the TypeScript compiler, with one graph state per commit for reviewing pull requests.",
-  "about": "A code graph helps developers and coding agents assess the impact of a TypeScript change. They can follow the call graph from a function to its callers, find implementations of an interface and compare commits during pull request review. The TypeScript compiler resolves references so unrelated functions with the same name stay separate.",
+  "about": "Developers and coding agents can follow a TypeScript call graph to see which parts of a repository a change could affect. During pull request review, they can compare callers across commits and find the implementations of an interface. The TypeScript compiler resolves references so unrelated functions with the same name stay separate.",
   "sample": "hono's router, before and after a real pull request",
   "questions": [
     {

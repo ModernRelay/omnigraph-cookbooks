@@ -3,7 +3,7 @@
   "name": "Personal health record",
   "category": "Personal",
   "blurb": "Keep lab results, medication history and vaccination records together. Compare readings with your own targets and prepare questions for a visit.",
-  "about": "A personal health record helps you prepare for a visit, compare results over time and keep track of follow-ups. An agent can organize reports and device readings, flag results outside the targets you recorded and draft questions for your clinician. You can check each proposed entry against the source before accepting it.",
+  "about": "A personal health record brings lab results, medications and vaccinations together for your next visit. For biomarker tracking, an agent can organize readings by date and unit, flag results outside your own targets and draft questions for your clinician. You can check each entry against the original report before accepting it.",
   "sample": "Noa Brandt, an invented person with two years of results",
   "questions": [
     {

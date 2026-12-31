@@ -3,7 +3,7 @@
   "name": "Agent work queue",
   "category": "Engineering",
   "blurb": "Coordinate coding agents with a shared task queue modeled on Beads. Agents can find unblocked issues, claim work and record what they finish.",
-  "about": "Coding agents use a shared task queue to find unblocked issues and see which ones another agent has claimed. Each agent can record new dependencies, leave notes and close an issue to release the work that depended on it. A maintainer reviews changes to the plan.",
+  "about": "Coding agents share a task queue modeled on the Beads issue tracker. An agent can find an unblocked issue, claim it and record new dependencies as it works. When it closes the issue, other agents can see which tasks are ready. A maintainer reviews changes to the plan.",
   "sample": "Larkspur, a fictional note-taking app",
   "questions": [
     {

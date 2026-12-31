@@ -1,26 +1,23 @@
 # Code graph
 
-A code graph helps developers and coding agents assess the impact of a
-TypeScript change. They can follow the call graph from a function to its
-callers, find implementations of an interface and compare commits during
-pull request review. The TypeScript compiler resolves references so
-unrelated functions with the same name stay separate.
+Developers and coding agents can follow a TypeScript call graph to see
+which parts of a repository a change could affect. During pull request
+review, they can compare callers across commits and find the
+implementations of an interface. The TypeScript compiler resolves
+references so unrelated functions with the same name stay separate.
 
-Coding agents and review tools usually find a function's callers by searching
-for its name. That misses calls through an interface, finds unrelated
-functions that share the name, and says nothing about what a pull request
-changed in the call graph, which a reviewer then works out from the diff by
-hand. This cookbook sets Omnigraph up as the one place a repository's resolved
-references are held, for every commit.
+For code impact analysis, start with the definition you plan to change.
+An agent can follow references through an interface to find callers
+that never mention the implementation by name. For service ownership,
+deployments and incidents, see the
+[Engineering Context Graph](../engineering-context-graph/).
 
-- **Precise references.** Find references and find implementations come from
-  the compiler through a SCIP index, not from text search, so a namesake is
-  never a caller.
-- **Impact before the change.** An agent sees everything that reaches a
-  function, including calls through an interface, before it edits it.
-- **Each pull request as a diff of the call graph.** The functions a change
-  adds, removes and rewrites, and the references it adds and removes, on the
-  pull request's own branch.
+- **Locate a definition.** Use the SCIP index to distinguish
+  symbols with the same name in different modules.
+- **Plan a change.** Check callers and implementations against the indexed
+  commit. Runtime behavior outside the index needs separate evidence.
+- **Review a pull request.** Compare the definitions and references added
+  or removed on the proposed branch with the base commit.
 
 > If you are an agent: the commands, roles and workflows are in
 > [AGENTS.md](AGENTS.md). Read that file before running anything.
@@ -182,7 +179,7 @@ seed and lists what every stored read returns.
 Paste this prompt into a coding agent such as Claude Code or Codex:
 
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the code graph cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/code-graph
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Code graph cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/code-graph
 ```
 
 The agent installs Omnigraph if needed, creates the graph, loads hono's router
