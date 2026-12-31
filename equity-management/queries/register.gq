@@ -1,0 +1,207 @@
+query share_classes()
+    @description("List issuer class and series IDs, including those known only from disclosures.") {
+    match { $c: ShareClass }
+    return { $c.slug as shareClass, $c.name as name }
+    order { shareClass asc }
+}
+
+query accounts()
+    @description("Resolve each certificate, award or pool and its share class before interpreting an empty balance.") {
+    match { $a: Account $a forClass $c }
+    return { $a.slug as account, $a.kind as kind, $c.slug as shareClass, $c.name as name }
+    order { account asc }
+}
+
+query registrations($holder: String?)
+    @description("Check the registered owner of a security account even before its first posting.") {
+    match {
+        $a: Account
+        $a registeredTo $h
+        $h.slug = $holder or $holder is null
+    }
+    return { $h.slug as holder, $h.name as name, $a.slug as account, $a.kind as kind }
+    order { holder asc, account asc }
+}
+
+query holders()
+    @description("Resolve the registered holder by permanent ID. Equal display names can refer to different holders.") {
+    match { $h: Holder }
+    return { $h.slug as holder, $h.name as name }
+    order { holder asc }
+}
+
+// Select revisions by knowledge time before applying the effective day.
+// A correction that moves the event into the future must still hide the old date.
+query holdings($asOf: Date, $known: DateTime, $holder: String?)
+    @description("Show each registered holder's stock, options and warrants separately at both cutoffs.") {
+    match {
+        $a: Account
+        $a registeredTo $h
+        $a forClass $c
+        $h.slug = $holder or $holder is null
+        $e $p:postsTo $a
+        $e.effective <= $asOf
+        $e.recorded <= $known
+        not { $later replaces $e $later.recorded <= $known }
+    }
+    return { $h.slug as holder, $h.name as name, $c.slug as shareClass, $a.kind as kind,
+             $a.slug as account, sum($p.delta) as units }
+    order { holder asc, shareClass asc, kind asc, account asc }
+}
+
+query capitalization($asOf: Date, $known: DateTime)
+    @description("Separate issued shares from options, warrants and remaining plan reserves by class.") {
+    match {
+        $a: Account
+        $a forClass $c
+        $e $p:postsTo $a
+        $e.effective <= $asOf
+        $e.recorded <= $known
+        not { $later replaces $e $later.recorded <= $known }
+    }
+    return { $c.slug as shareClass, $a.kind as kind, sum($p.delta) as units }
+    order { shareClass asc, kind asc }
+}
+
+query available_pool($asOf: Date, $known: DateTime)
+    @description("How many shares remain available in each plan pool after recorded grants and returns?") {
+    match {
+        $a: Account { kind: "pool" }
+        $a forClass $c
+        $e $p:postsTo $a
+        $e.effective <= $asOf
+        $e.recorded <= $known
+        not { $later replaces $e $later.recorded <= $known }
+    }
+    return { $a.slug as pool, $c.slug as shareClass, sum($p.delta) as available }
+    order { pool asc }
+}
+
+query journal($account: String?, $entry: String?, $source: String?)
+    @description("Find postings by account, entry or source revision. Omit the filters for the full history, including corrections.")
+    @instruction("This is the audit trail. Use holdings and capitalization for balances. Do not sum superseded entries.") {
+    match {
+        $e: Entry
+        $e $p:postsTo $a
+        $e $ref:cites $s
+        ($a.slug = $account or $account is null) and ($e.slug = $entry or $entry is null)
+        and ($s.slug = $source or $source is null)
+    }
+    return { $e.slug as entry, $e.kind as kind, $e.effective as effective, $e.recorded as recorded,
+             $a.slug as account, $p.delta as delta, $s.slug as source, $ref.locator as locator }
+    order { effective asc, entry asc, account asc }
+}
+
+query corrections()
+    @description("Which entries changed, when did the register learn of each revision and what supports it?") {
+    match { $new: Entry $new replaces $old $new $ref:cites $s }
+    return { $old.slug as original, $old.effective as earlierDate, $new.slug as replacement,
+             $new.effective as revisedDate, $new.recorded as recorded, $s.slug as source, $ref.locator as locator }
+    order { recorded asc, replacement asc }
+}
+
+query instruments($instrument: String?)
+    @description("Resolve a SAFE or note and its source even if neither signature nor issuance has been confirmed.") {
+    match {
+        $i: Convertible
+        $i investor $h
+        $i $ref:documentedBy $s
+        $i.slug = $instrument or $instrument is null
+    }
+    return { $i.slug as instrument, $i.kind as kind, $h.slug as holder, $i.signed as signed,
+             $i.principalCents as principalCents, $i.currency as currency, $i.recorded as recorded,
+             $s.slug as source, $ref.locator as locator }
+    order { instrument asc }
+}
+
+query pending_conversions($asOf: Date, $known: DateTime)
+    @description("Which signed notes and SAFEs have no recorded share conversion by the selected cutoffs?")
+    @instruction("Check repayment and other dispositions with the owner. Principal is neither stock nor proof of payment.") {
+    match {
+        $i: Convertible
+        $i investor $h
+        $i $ref:documentedBy $s
+        $i.signed <= $asOf
+        $i.recorded <= $known
+        not {
+            $e converts $i
+            $e.effective <= $asOf
+            $e.recorded <= $known
+            not { $later replaces $e $later.recorded <= $known }
+        }
+    }
+    return { $i.slug as instrument, $i.kind as kind, $h.slug as holder, $i.signed as signed,
+             $i.principalCents as principalCents, $i.currency as currency, $s.slug as source, $ref.locator as locator }
+    order { instrument asc }
+}
+
+query conversions()
+    @description("Follow a recorded conversion from the instrument to its resulting stock and closing evidence.") {
+    match {
+        $e: Entry
+        $e converts $i
+        $i investor $h
+        $i $doc:documentedBy $signed
+        $e $ref:cites $close
+        $e $p:postsTo $a
+        not { $_ replaces $e }
+    }
+    return { $i.slug as instrument, $h.slug as holder, $signed.slug as evidence, $doc.locator as clause,
+             $e.slug as entry, $e.effective as effective, $a.slug as account, $p.delta as shares,
+             $close.slug as source, $ref.locator as locator }
+    order { instrument asc, account asc }
+}
+
+query outstanding_instruments($asOf: Date, $known: DateTime)
+    @description("Which instruments have positive evidence of issuance and no recorded conversion, repayment or cancellation?")
+    @instruction("Principal is in cents. Check invalid_issuance, unmatched_conversions, later corrections and completeness before treating it as due.") {
+    match {
+        $i: Convertible
+        $i investor $h
+        $s $x:issuedInstrument $i
+        $i.recorded <= $known
+        $x.effective <= $asOf
+        $x.recorded <= $known
+        not { $_ $y:endsInstrument $i $y.effective <= $asOf $y.recorded <= $known }
+        not {
+            $e converts $i
+            $e.effective <= $asOf
+            $e.recorded <= $known
+            not { $r replaces $e $r.recorded <= $known }
+        }
+    }
+    return { $i.slug as instrument, $h.slug as holder, $i.kind as kind, $i.principalCents as principalCents,
+             $i.currency as currency, $x.effective as issued, $s.slug as source, $x.locator as locator }
+    order { instrument asc }
+}
+
+query instrument_endings()
+    @description("Find the evidence for full cash repayments, cancellations and retractions that issued no shares.") {
+    match { $i: Convertible $s $x:endsInstrument $i }
+    return { $i.slug as instrument, $x.reason as reason, $x.effective as effective, $x.recorded as recorded,
+             $s.slug as source, $x.locator as locator }
+    order { instrument asc }
+}
+
+query unmatched_conversions($asOf: Date, $known: DateTime)
+    @description("Which reported conversions still lack the named certificate in the register on that day? Hold their principal for review.") {
+    match {
+        $i: Convertible
+        $s $x:reportsConversion $i
+        $x.recorded <= $known
+        $x.effective <= $asOf
+        not {
+            $e converts $i
+            $e.effective = $x.effective
+            $e.recorded <= $known
+            not { $r replaces $e $r.recorded <= $known }
+            $e $leg:postsTo $a
+            $a.slug = $x.certificate
+            $a.kind = "stock"
+            $leg.delta > 0
+        }
+    }
+    return { $i.slug as instrument, $x.certificate as certificate, $x.effective as effective,
+             $s.slug as source, $x.locator as locator }
+    order { instrument asc, source asc, locator asc }
+}

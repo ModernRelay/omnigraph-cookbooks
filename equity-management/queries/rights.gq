@@ -1,0 +1,92 @@
+query class_terms($asOf: Date, $known: DateTime)
+    @description("Recover the governing class terms at both cutoffs. Hold any tied versions and verify the units used by the source.") {
+    match {
+        $t: ClassTerms
+        $t governsClass $c
+        $t $r:charterBasis $s
+        $t.effective <= $asOf
+        $t.recorded <= $known
+        not {
+            $n governsClass $c
+            $n.effective <= $asOf
+            $n.recorded <= $known
+            $n.effective > $t.effective or ($n.effective = $t.effective and $n.recorded > $t.recorded)
+        }
+    }
+    return { $c.slug as shareClass, $t as terms, $s.slug as source, $r.locator as locator }
+    order { shareClass asc }
+}
+
+query conversion_targets()
+    @description("Resolve a class terms revision to the class it delivers on conversion. Filter by the revision selected by class_terms.") {
+    match { $t: ClassTerms $t governsClass $c $t convertsInto $d }
+    return { $t.slug as terms, $c.slug as shareClass, $d.slug as target }
+    order { terms asc }
+}
+
+query conversion_groups()
+    @description("Which class revisions must vote together and under what threshold? Select the governing versions before grouping.") {
+    match { $t: ClassTerms $t governsClass $c $t votesWith $g }
+    return { $t.slug as terms, $c.slug as shareClass, $g.slug as groupId, $g.thresholdBps as thresholdBps,
+             $g.rule as rule }
+    order { groupId asc, terms asc }
+}
+
+query conversion_terms($asOf: Date, $known: DateTime)
+    @description("Which contractual prices, interest and capitalization definitions apply to each instrument at the close?") {
+    match {
+        $t: ConversionTerms
+        $t governsInstrument $i
+        $t $r:conversionBasis $s
+        ($i.signed is null or $i.signed <= $asOf)
+        $i.recorded <= $known
+        $t.effective <= $asOf
+        $t.recorded <= $known
+        not {
+            $n governsInstrument $i
+            $n.effective <= $asOf
+            $n.recorded <= $known
+            $n.effective > $t.effective or ($n.effective = $t.effective and $n.recorded > $t.recorded)
+        }
+    }
+    return { $i.slug as instrument, $i.currency as currency, $t as terms, $s.slug as source, $r.locator as locator }
+    order { instrument asc }
+}
+
+query cash_priorities()
+    @description("Identify the class sharing a convertible's cash-out priority under an explicit revision.") {
+    match { $t: ConversionTerms $t governsInstrument $i $t cashRanksWith $c }
+    return { $i.slug as instrument, $t.slug as terms, $c.slug as shareClass }
+    order { terms asc }
+}
+
+query proceeds_tiers()
+    @description("Review carve-out rates, breakpoints and timing before applying a proposed sale waterfall.") {
+    match { $c: CarveOut $c $x:proceedsTier $s }
+    return { $c.slug as schedule, $c.currency as currency, $c.timing as timing, $x.fromCents as fromCents,
+             $x.toCents as toCents, $x.rateBps as rateBps, $s.slug as source, $x.locator as locator }
+    order { schedule asc, fromCents asc }
+}
+
+query beneficiaries()
+    @description("Find everyone named in each carve-out, including people with no issued stock.") {
+    match { $c: CarveOut $c $x:allocates $h }
+    return { $c.slug as schedule, $h.slug as holder, $x.shareBps as shareBps }
+    order { schedule asc, holder asc }
+}
+
+query valuations($asOf: Date, $known: DateTime, $purpose: String?)
+    @description("List observed prices by class, purpose, currency and date. A missing expiry needs review before use.") {
+    match {
+        $c: ShareClass
+        $s $v:valuesClass $c
+        $v.effective <= $asOf
+        $v.recorded <= $known
+        $v.expires is null or $asOf < $v.expires
+        $v.purpose = $purpose or $purpose is null
+    }
+    return { $c.slug as shareClass, $v.purpose as purpose, $v.priceTrillionths as priceTrillionths,
+             $v.currency as currency, $v.effective as effective, $v.expires as expires,
+             $s.slug as source, $v.locator as locator }
+    order { shareClass asc, purpose asc, effective asc, source asc, locator asc }
+}

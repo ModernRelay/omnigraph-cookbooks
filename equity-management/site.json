@@ -1,0 +1,63 @@
+{
+  "order": 15,
+  "name": "Equity management",
+  "category": "Company",
+  "blurb": "Manage a private company’s cap table, budget employee grants, track exercises and reconcile financing commitments with payments and issued shares.",
+  "about": "Private companies can use Omnigraph to manage equity with AI agents. Finance and people teams can plan grants, administer options and maintain the cap table. Founders can compare how financing terms dilute existing holders. At closing, an agent can match each investor’s commitment to the cash received and the shares issued.",
+  "sample": "Five holders, two share classes, an issued grant, a pending offer and two financing proposals. A late plan return changes the hiring budget.",
+  "questions": [
+    {
+      "q": "Which approved grants still count against the hiring budget?",
+      "query": "pending_grants",
+      "params": {
+        "asOf": "2026-06-30",
+        "known": "2026-07-02T23:00:00Z"
+      }
+    },
+    {
+      "q": "How many shares, options and warrants are outstanding in each class?",
+      "query": "capitalization",
+      "params": {
+        "asOf": "2026-06-30",
+        "known": "2026-07-02T23:00:00Z"
+      }
+    },
+    {
+      "q": "How many scheduled options does the service record support?",
+      "query": "service_vesting",
+      "params": {
+        "asOf": "2026-06-30",
+        "known": "2026-07-02T23:00:00Z",
+        "award": "option:7"
+      }
+    },
+    {
+      "q": "How many shares would each financing proposal give the investor?",
+      "query": "planned_purchases",
+      "params": {}
+    },
+    {
+      "q": "Which balances disagree with the provider statement?",
+      "query": "reconcile",
+      "params": {
+        "known": "2026-07-02T23:00:00Z",
+        "source": "export:jun@2"
+      }
+    }
+  ],
+  "search": {
+    "title": "Equity management for finance teams and AI agents",
+    "heading": "Plan grants, maintain the cap table and close a financing",
+    "keywords": [
+      "cap table management",
+      "equity management",
+      "stock ledger",
+      "option pool",
+      "cap table reconciliation",
+      "open cap format",
+      "equity administration",
+      "option exercise",
+      "financing scenarios"
+    ]
+  }
+}

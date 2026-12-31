@@ -1,0 +1,386 @@
+// A missing signature or wire can be ordinary work in progress. The
+// following are contradictions and must be investigated before publication.
+query invalid_offers()
+    @description("Check proposal scope, plan and grant quantity. Each revision describes one award or one round.") {
+    match {
+        $p: Proposal
+        not {
+            $p $x:offers $t
+            $x.units > 0
+            $t exerciseRight $a
+            $a.kind = "option"
+            $a drawsFrom $_
+            not { $p $v:vests $_ $v.units = 0 }
+            not { $p prices $_ }
+            not { $p allots $_ }
+            not { $p increases $_ }
+        }
+        not {
+            $p $f:prices $c
+            $f.preMoneyCents > 0
+            $f.baseUnits > 0
+            $f.known <= $p.recorded
+            not { $p offers $_ }
+            not { $p vests $_ }
+            not { $_ acceptedOffer $p }
+            not { $p $cash:allots $_ $cash.cents = 0 or $cash.shares = 0 }
+            not { $p $inc:increases $b $b.kind != "pool" or $inc.targetBps > 10000 }
+        }
+    }
+    return { $p.slug as proposal }
+}
+
+query schedule_totals()
+    @description("Compare scheduled amounts with the offer. Check missing schedules separately.") {
+    match {
+        $p: Proposal
+        $p $x:offers $t
+        $p $v:vests $_
+    }
+    return { $p.slug as proposal, $x.units as granted, sum($v.units) as scheduled,
+             sum($v.units) != max($x.units) as differs }
+    order { proposal asc }
+}
+
+query invalid_approvals()
+    @description("Find decisions recorded before the proposal they refer to.") {
+    match { $p: Proposal $s $d:decides $p $d.recorded < $p.recorded }
+    return { $p.slug as proposal, $s.slug as source }
+}
+
+query unapproved_postings()
+    @description("Check authority at both dates for every linked grant or reserve change.") {
+    match {
+        $e: Entry
+        $e implements $p
+        not { $_ replaces $e }
+        not {
+            $_ $d:decides $p
+            $d.outcome = "approved"
+            $d.effective <= $e.effective
+            $d.recorded <= $e.recorded
+            not {
+                $_ $next:decides $p
+                $next.effective <= $e.effective
+                $next.recorded <= $e.recorded
+                $next.effective > $d.effective or ($next.effective = $d.effective and $next.recorded > $d.recorded)
+            }
+        }
+    }
+    return { $e.slug as entry, $p.slug as proposal }
+}
+
+query wrong_implementation()
+    @description("Require the approved account, quantity and signed acceptance for grant issues, or the exact planned increase for a reserve.") {
+    match {
+        $e: Entry
+        $e implements $p
+        not { $_ replaces $e }
+        not {
+            $e.kind = "grant"
+            count { $e postsTo $_ } = 2
+            $p $x:offers $t
+            $t exerciseRight $a
+            $e $leg:postsTo $a
+            $leg.delta = $x.units
+            $t.effective = $e.effective
+            $_ $r:acceptedOffer $p
+            $r.accepted <= $e.effective
+            $r.recorded <= $e.recorded
+            $r.recorded >= $p.recorded
+        }
+        not {
+            $e.kind = "reserve"
+            count { $e postsTo $_ } = 1
+            $p $i:increases $pool
+            $e $q:postsTo $pool
+            $pool.kind = "pool"
+            $q.delta = $i.units
+        }
+    }
+    return { $e.slug as entry, $p.slug as proposal }
+}
+
+query duplicate_implementations()
+    @description("Hold two current grants or pool increases against one approved revision.") {
+    match {
+        $p: Proposal
+        $a implements $p
+        $b implements $p
+        $a.slug < $b.slug
+        not { $_ replaces $a }
+        not { $_ replaces $b }
+    }
+    return { $p.slug as proposal, $a.slug as first, $b.slug as second }
+}
+
+query invalid_obligations()
+    @description("Match a purchase to the planned investor and class or an election to the holder, class and service evidence.") {
+    match {
+        $o: Obligation
+        not {
+            $o deliversTo $a
+            $a.kind = "stock"
+            $a registeredTo $h
+            $a forClass $c
+            $o subscribesTo $p
+            $p $f:prices $c
+            $p allots $h
+            $o.currency = $f.currency
+            $o.due >= $o.agreed
+            not { $o exercises $_ }
+            not { $o reliesOnService $_ }
+        }
+        not {
+            $o deliversTo $b
+            $b.kind = "stock"
+            $b registeredTo $owner
+            $b forClass $cls
+            $o exercises $t
+            $t exerciseRight $right
+            $right registeredTo $owner
+            $right forClass $cls
+            $o reliesOnService $s
+            $s $r:reportsService $owner
+            $r.recorded <= $o.recorded
+            $right.kind in ["option", "warrant"]
+            $r.through >= $o.agreed or $r.status = "departed"
+            not { $_ $later:reportsService $owner $later.recorded <= $o.recorded $later.recorded > $r.recorded }
+            not {
+                $p2 offers $t
+                not {
+                    $g implements $p2
+                    $g.kind = "grant"
+                    $g.effective <= $o.agreed
+                    $g.recorded <= $o.recorded
+                    not { $new replaces $g $new.recorded <= $o.recorded }
+                }
+            }
+            $o.currency = $t.currency
+            $o.agreed >= $t.effective
+            $o.agreed <= $t.expires or $t.expires is null
+            $o.agreed <= $t.lastExercise or $t.lastExercise is null
+            $o.recorded >= $t.recorded
+            // Hold a superseded strike or a tie. An unissued offer cannot
+            // displace the terms of an existing right.
+            not {
+                $n exerciseRight $right
+                $n.slug != $t.slug
+                $n.effective <= $o.agreed
+                $n.recorded <= $o.recorded
+                $n.effective > $t.effective or ($n.effective = $t.effective and $n.recorded >= $t.recorded)
+                not {
+                    $q offers $n
+                    not {
+                        $post implements $q
+                        $post.kind = "grant"
+                        $post.effective <= $o.agreed
+                        $post.recorded <= $o.recorded
+                        not { $rev replaces $post $rev.recorded <= $o.recorded }
+                    }
+                }
+            }
+            $o.due >= $o.agreed
+            not { $o subscribesTo $_ }
+        }
+    }
+    return { $o.slug as obligation }
+}
+
+query invalid_allocations()
+    @description("Reject zero allocations and any mismatch between payer, recipient or currency. Never assume an exchange rate.") {
+    match {
+        $r: Receipt
+        $r $x:appliedTo $o
+        $r paidBy $payer
+        $o deliversTo $a
+        $a registeredTo $h
+        $r.currency != $o.currency or $h.slug != $payer.slug or $x.cents = 0
+    }
+    return { $r.slug as receipt, $o.slug as obligation }
+}
+
+query invalid_deliveries()
+    @description("Check the exact certificate, quantity, date and exercise debit against the signed obligation.") {
+    match {
+        $e: Entry
+        $e fulfills $o
+        not { $_ replaces $e }
+        not {
+            $o deliversTo $a
+            $e $x:postsTo $a
+            $x.delta = $o.shares
+            $e.effective >= $o.agreed
+            $e.recorded >= $o.recorded
+            not { $o exercises $_ }
+            $e.kind = "issue"
+            count { $e postsTo $_ } = 1
+        }
+        not {
+            $o deliversTo $b
+            $e $y:postsTo $b
+            $y.delta = $o.shares
+            $e.effective >= $o.agreed
+            $e.recorded >= $o.recorded
+            $o exercises $t
+            $t exerciseRight $a2
+            $e postsTo $a2
+            $e.kind = "exercise"
+            count { $e postsTo $_ } = 2
+        }
+    }
+    return { $e.slug as entry, $o.slug as obligation }
+}
+
+query repeated_deliveries()
+    @description("Find two current issues claiming the same signed tranche or election.") {
+    match {
+        $o: Obligation
+        $a fulfills $o
+        $b fulfills $o
+        $a.slug < $b.slug
+        not { $_ replaces $a }
+        not { $_ replaces $b }
+    }
+    return { $o.slug as obligation, $a.slug as first, $b.slug as second }
+}
+
+query conflicting_dispositions()
+    @description("An instrument cannot be both converted and fully repaid or cancelled.") {
+    match {
+        $i: Convertible
+        $s endsInstrument $i
+        $e converts $i
+        not { $_ replaces $e }
+    }
+    return { $i.slug as instrument, $e.slug as entry, $s.slug as source }
+}
+
+query unapproved_subscriptions()
+    @description("Find signed purchases without the selected financing's approval at the agreement date and recording cutoff.") {
+    match {
+        $o: Obligation
+        $o subscribesTo $p
+        not {
+            $_ $d:decides $p
+            $d.outcome = "approved"
+            $d.effective <= $o.agreed
+            $d.recorded <= $o.recorded
+            not {
+                $_ $next:decides $p
+                $next.effective <= $o.agreed
+                $next.recorded <= $o.recorded
+                $next.effective > $d.effective or ($next.effective = $d.effective and $next.recorded > $d.recorded)
+            }
+        }
+    }
+    return { $o.slug as obligation, $p.slug as proposal }
+}
+
+query subscribed_totals()
+    @description("Compare signed tranches with each investor's allocation. Also check planned_purchases for missing subscribers.") {
+    match {
+        $p: Proposal
+        $p $x:allots $h
+        $o subscribesTo $p
+        $o deliversTo $a
+        $a registeredTo $h
+    }
+    return { $p.slug as proposal, $h.slug as holder, $x.cents as plannedCents, $x.shares as plannedShares,
+             sum($o.cents) as signedCents, sum($o.shares) as signedShares,
+             sum($o.cents) != max($x.cents) as cashDiffers, sum($o.shares) != max($x.shares) as sharesDiffer }
+    order { proposal asc, holder asc }
+}
+
+query invalid_statements()
+    @description("Stop if a statement is empty, uses a later knowledge cutoff or contains another holder's balance or another closing date.") {
+    match {
+        $s: SourceRevision
+        $s $p:preparedFor $h
+        not {
+            $p.known <= $p.prepared
+            $s reportsBalance $_
+            not { $s $line:reportsBalance $_ $line.asOf != $p.asOf }
+            not { $s reportsBalance $a not { $a registeredTo $h } }
+        }
+    }
+    return { $s.slug as statement }
+}
+
+query invalid_restatements()
+    @description("A correction must be a later revision for the same holder and close.") {
+    match {
+        $s: SourceRevision
+        $s restates $old
+        not {
+            $s $x:preparedFor $h
+            $old $y:preparedFor $h
+            $x.prepared > $y.prepared
+            $x.asOf = $y.asOf
+        }
+    }
+    return { $s.slug as statement, $old.slug as original }
+}
+
+query invalid_delivery_receipts()
+    @description("Flag delivery receipts without a prepared statement or dated before it was prepared.") {
+    match {
+        $s: SourceRevision
+        $r $x:confirmsDelivery $s
+        not { $s $p:preparedFor $_ $x.delivered >= $p.prepared }
+    }
+    return { $s.slug as statement, $r.slug as receipt }
+}
+
+query unlinked_grants()
+    @description("An offer on file requires the grant posting to identify which revision it implements.") {
+    match {
+        $e: Entry { kind: "grant" }
+        $e postsTo $a
+        exists { $_ offers $t $t exerciseRight $a }
+        not { $_ replaces $e }
+        not { $e implements $p $p offers $u $u exerciseRight $a }
+    }
+    return { $e.slug as entry, $a.slug as award }
+}
+
+query repeated_grants()
+    @description("Two current awards must have distinct account IDs even if both revisions have approval.") {
+    match {
+        $a: Account
+        $a.kind in ["option", "rsu", "stock"]
+        $e postsTo $a
+        $f postsTo $a
+        $e.kind = "grant"
+        $f.kind = "grant"
+        $e.slug < $f.slug
+        not { $_ replaces $e }
+        not { $_ replaces $f }
+    }
+    return { $a.slug as award, $e.slug as first, $f.slug as second }
+}
+
+query invalid_issuance()
+    @description("Investigate issuance before a known signature or recorded before the instrument itself.") {
+    match {
+        $i: Convertible
+        $s $x:issuedInstrument $i
+        $x.effective < $i.signed or $x.recorded < $i.recorded
+    }
+    return { $i.slug as instrument, $s.slug as source, $x.locator as locator,
+             $x.effective as issued, $i.signed as signed, $x.recorded as recorded }
+}
+
+query invalid_instrument_dates()
+    @description("Find dispositions before a documented issuance or before the instrument was recorded.") {
+    match {
+        $i: Convertible
+        $s $d:endsInstrument $i
+        not {
+            $d.recorded >= $i.recorded
+            ($i.signed is null or $d.effective >= $i.signed)
+            not { $_ $issued:issuedInstrument $i $issued.effective > $d.effective }
+        }
+    }
+    return { $i.slug as instrument, $s.slug as source }
+}

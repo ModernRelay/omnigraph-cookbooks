@@ -1,0 +1,208 @@
+query grant_offers($proposal: String?)
+    @description("Resolve each grant revision to its offered terms, holder, award account and pool before checking approval.") {
+    match {
+        $p: Proposal
+        $p $offer:offers $t
+        $p $ref:proposedIn $s
+        $t exerciseRight $a
+        $a drawsFrom $pool
+        $a registeredTo $h
+        $p.slug = $proposal or $proposal is null
+    }
+    return { $p.slug as proposal, $p.recorded as recorded, $h.slug as holder, $pool.slug as pool,
+             $a.slug as award, $offer.units as units, $t.slug as terms, $t.effective as effective,
+             $t.strikeTrillionths as strikeTrillionths, $t.currency as currency, $t.expires as expires,
+             $t.early as early, $t.lastExercise as lastExercise,
+             $s.slug as source, $ref.locator as locator }
+    order { proposal asc }
+}
+
+query decisions($proposal: String?, $asOf: Date, $known: DateTime)
+    @description("Find the latest decision known about each specific proposal at the close. An absent decision gives no authority.") {
+    match {
+        $p: Proposal
+        $s $d:decides $p
+        $p.slug = $proposal or $proposal is null
+        $p.recorded <= $known
+        $d.effective <= $asOf
+        $d.recorded <= $known
+        not {
+            $_ $next:decides $p
+            $next.effective <= $asOf
+            $next.recorded <= $known
+            $next.effective > $d.effective or ($next.effective = $d.effective and $next.recorded > $d.recorded)
+        }
+    }
+    return { $p.slug as proposal, $d.outcome as outcome, $d.authority as authority, $d.effective as effective,
+             $d.recorded as recorded, $s.slug as source, $d.locator as locator }
+    order { proposal asc }
+}
+
+query pending_grants($asOf: Date, $known: DateTime)
+    @description("Which approved grants still consume hiring capacity before their issue? Sum by pool and subtract once from available_pool.") {
+    match {
+        $p: Proposal
+        $p $offer:offers $t
+        $t exerciseRight $a
+        $a drawsFrom $pool
+        $s $d:decides $p
+        $p.recorded <= $known
+        $d.outcome = "approved"
+        $d.effective <= $asOf
+        $d.recorded <= $known
+        not {
+            $_ $next:decides $p
+            $next.effective <= $asOf
+            $next.recorded <= $known
+            $next.effective > $d.effective or ($next.effective = $d.effective and $next.recorded > $d.recorded)
+        }
+        not {
+            $e implements $p
+            $e.kind = "grant"
+            $e.effective <= $asOf
+            $e.recorded <= $known
+            not { $later replaces $e $later.recorded <= $known }
+        }
+    }
+    return { $pool.slug as pool, $p.slug as proposal, $a.slug as award, $offer.units as committed,
+             $s.slug as approval, $d.locator as locator }
+    order { pool asc, proposal asc }
+}
+
+query acceptances($proposal: String?)
+    @description("Find the recipient's acceptance of the exact offer. Approval and a signature are independent evidence.") {
+    match {
+        $p: Proposal
+        $s $r:acceptedOffer $p
+        $p offers $t
+        $t exerciseRight $a
+        $a registeredTo $h
+        $p.slug = $proposal or $proposal is null
+    }
+    return { $p.slug as proposal, $h.slug as holder, $r.accepted as accepted, $r.recorded as recorded,
+             $s.slug as source, $r.locator as locator }
+    order { proposal asc }
+}
+
+query vesting_schedule($proposal: String)
+    @description("Inspect each installment separately. A due date alone cannot establish performance, service or liquidity.") {
+    match { $p: Proposal { slug: $proposal } $p $v:vests $s }
+    return { $p.slug as proposal, $v.due as due, $v.condition as condition, $v.units as units,
+             $s.slug as source, $v.locator as locator }
+    order { due asc, source asc, locator asc }
+}
+
+query service_records($holder: String?, $known: DateTime)
+    @description("Find the latest HR statement known for each registration, including an end date corrected later.") {
+    match {
+        $h: Holder
+        $s $r:reportsService $h
+        $h.slug = $holder or $holder is null
+        $r.recorded <= $known
+        not { $_ $n:reportsService $h $n.recorded <= $known $n.recorded > $r.recorded }
+    }
+    return { $h.slug as holder, $r.through as through, $r.status as status, $r.reason as reason,
+             $r.recorded as recorded, $s.slug as source, $r.locator as locator }
+    order { holder asc }
+}
+
+query service_vesting($asOf: Date, $known: DateTime, $award: String?)
+    @description("Sum scheduled service units through the evidenced service date on issued grants, before exercises and cancellations.")
+    @instruction("Compare the schedule, service coverage, exercises and remaining balance. Missing evidence produces no row.") {
+    match {
+        $p: Proposal
+        $e: Entry { kind: "grant" }
+        $e implements $p
+        $e.effective <= $asOf
+        $e.recorded <= $known
+        not { $later replaces $e $later.recorded <= $known }
+        $p offers $t
+        $t exerciseRight $a
+        $a registeredTo $h
+        $a.slug = $award or $award is null
+        $s $r:reportsService $h
+        $r.recorded <= $known
+        not { $_ $n:reportsService $h $n.recorded <= $known $n.recorded > $r.recorded }
+        $p $v:vests $_
+        $v.condition = "service"
+        $v.due <= $asOf
+        $v.due <= $r.through
+    }
+    return { $p.slug as proposal, $a.slug as award, $s.slug as service, $r.through as through,
+             sum($v.units) as scheduled }
+    order { award asc, proposal asc }
+}
+
+query exercise_terms($award: String?, $asOf: Date, $known: DateTime)
+    @description("Read the dated strike and expiry for each option or warrant. Proposed grants require an actual grant posting first.") {
+    match {
+        $t: ExerciseTerms
+        $t exerciseRight $a
+        $t $ref:exerciseBasis $s
+        $a.slug = $award or $award is null
+        $t.effective <= $asOf
+        $t.recorded <= $known
+        not {
+            $p offers $t
+            not {
+                $e implements $p
+                $e.kind = "grant"
+                $e.effective <= $asOf
+                $e.recorded <= $known
+                not { $later replaces $e $later.recorded <= $known }
+            }
+        }
+        not {
+            $n exerciseRight $a
+            $n.effective <= $asOf
+            $n.recorded <= $known
+            $n.effective > $t.effective or ($n.effective = $t.effective and $n.recorded > $t.recorded)
+            not {
+                $q offers $n
+                not {
+                    $g implements $q
+                    $g.kind = "grant"
+                    $g.effective <= $asOf
+                    $g.recorded <= $known
+                    not { $u replaces $g $u.recorded <= $known }
+                }
+            }
+        }
+    }
+    return { $a.slug as award, $t.slug as terms, $t.effective as effective, $t.recorded as recorded,
+             $t.strikeTrillionths as strikeTrillionths, $t.currency as currency, $t.expires as expires,
+             $t.early as early, $t.lastExercise as lastExercise,
+             $s.slug as source, $ref.locator as locator }
+    order { award asc, terms asc }
+}
+
+query departure_windows($terms: String, $known: DateTime)
+    @description("Match an award's contractual period to the latest departure reason. Check calendar rules and absolute expiry separately.") {
+    match {
+        $t: ExerciseTerms { slug: $terms }
+        $t exerciseRight $a
+        $a registeredTo $h
+        $t $w:exercisePeriod $basis
+        $s $r:reportsService $h
+        $r.status = "departed"
+        $r.reason = $w.reason
+        $r.recorded <= $known
+        $t.recorded <= $known
+        not { $_ $n:reportsService $h $n.recorded <= $known $n.recorded > $r.recorded }
+    }
+    return { $a.slug as award, $t.slug as terms, $r.through as lastDay, $r.reason as reason, $w.days as days,
+             $t.expires as expires, $t.lastExercise as lastExercise,
+             $s.slug as service, $r.locator as record, $basis.slug as source, $w.locator as clause }
+}
+
+query reported_vesting($source: String?, $award: String?)
+    @description("Which installments and vesting status did the provider report? Compare the snapshot with the award and service record.") {
+    match {
+        $a: Account
+        $s $v:reportsVesting $a
+        ($a.slug = $award or $award is null) and ($s.slug = $source or $source is null)
+    }
+    return { $a.slug as award, $v.due as due, $v.units as units, $v.vested as vested,
+             $s.slug as source, $v.locator as locator }
+    order { award asc, due asc, source asc, locator asc }
+}

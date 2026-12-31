@@ -1,0 +1,370 @@
+// One issuer per graph. IDs are permanent within that issuer.
+node Holder @description("A registered stakeholder. The name is a display label, never a matching rule.") {
+    slug: String @key
+    name: String
+}
+
+node ShareClass @description("One class or series. Keep different conversion and voting terms separate.") {
+    slug: String @key
+    name: String
+}
+
+// One account per certificate, award, warrant or plan pool. Each uses whole
+// shares of one class as its unit. A right to a share is not an issued share.
+node Account {
+    slug: String @key
+    kind: enum(stock, option, rsu, warrant, pool)
+}
+edge ForClass: Account -> ShareClass @card(1..1)
+edge RegisteredTo: Account -> Holder @card(0..1)
+// An option, restricted stock unit or stock award may draw on one pool.
+edge DrawsFrom: Account -> Account @card(0..1)
+
+// A revision is an immutable source ID, e.g. a signed instrument or export.
+// The locator picks a specific transaction or line within that revision.
+node SourceRevision { slug: String @key }
+
+node Entry @description("One complete register event or its correction. Its postings take effect together.") {
+    slug: String @key
+    kind: enum(issue, reserve, grant, transfer, exercise, release, cancel, pool_return, repurchase, convert, split, reclassify, retire)
+    effective: Date @description("The business day on which this change takes effect.")
+    recorded: DateTime @description("When the register first knew this version of the event.")
+}
+edge Cites: Entry -> SourceRevision @card(1..1) {
+    locator: String
+    @unique(@dst, locator)
+}
+edge PostsTo: Entry -> Account @card(1..) {
+    delta: I64 @description("Signed change in this account's units. Combine legs on the same account first.")
+    @unique(@src, @dst)
+}
+edge Replaces: Entry -> Entry @card(0..1) {
+    @unique(@dst)
+}
+edge ReturnsFor: Entry -> Entry @card(0..1)
+
+// An agreement can exist without an issuance. Only the actual shares from
+// a documented conversion enter the cap table. Cash settlement is separate.
+node Convertible @description("One SAFE or note with a principal in a two-decimal currency.") {
+    slug: String @key
+    kind: enum(safe, note)
+    principalCents: I64
+    currency: String
+    signed: Date?
+    recorded: DateTime
+    @range(principalCents, 1..)
+    @check(currency, "^[A-Z]{3}$")
+}
+edge Investor: Convertible -> Holder @card(1..1)
+edge DocumentedBy: Convertible -> SourceRevision @card(1..1) {
+    locator: String
+    @unique(@dst, locator)
+}
+edge Converts: Entry -> Convertible @card(0..1)
+edge IssuedInstrument: SourceRevision -> Convertible {
+    effective: Date
+    recorded: DateTime
+    locator: String
+    @unique(@dst)
+    @unique(@src, locator)
+}
+edge EndsInstrument: SourceRevision -> Convertible {
+    reason: enum(repaid, cancelled, retracted)
+    effective: Date
+    recorded: DateTime
+    locator: String
+    @unique(@dst)
+    @unique(@src, locator)
+}
+
+// Independent observations to check against the journal. None changes
+// a balance. A reported limit applies to the stated date only.
+edge ReportsBalance: SourceRevision -> Account {
+    asOf: Date
+    units: U64
+    locator: String
+    @unique(@src, @dst, asOf)
+    @unique(@src, locator)
+}
+edge ReportsClassTotals: SourceRevision -> ShareClass {
+    asOf: Date
+    outstanding: U64?
+    authorized: U64?
+    locator: String
+    @unique(@src, @dst, asOf)
+    @unique(@src, locator)
+}
+
+// A custodian can report a conversion before it supplies a certificate.
+// Keep the referenced ID as reported until the stock is accounted for.
+edge ReportsConversion: SourceRevision -> Convertible {
+    effective: Date
+    recorded: DateTime
+    certificate: String
+    locator: String
+    @unique(@src, locator)
+}
+edge ReportsVesting: SourceRevision -> Account {
+    due: Date
+    units: U64
+    vested: Bool?
+    locator: String
+    @unique(@src, locator)
+}
+
+// A holder statement uses ReportsBalance for its lines. The commit identifies
+// exactly what the reviewer saw. Delivery requires a separate external receipt.
+edge PreparedFor: SourceRevision -> Holder @card(0..1) {
+    asOf: Date
+    known: DateTime
+    snapshot: String
+    prepared: DateTime
+}
+edge Restates: SourceRevision -> SourceRevision @card(0..1) {
+    @unique(@dst)
+}
+edge ConfirmsDelivery: SourceRevision -> SourceRevision {
+    delivered: DateTime
+    locator: String
+    @unique(@src, locator)
+    @unique(@dst)
+}
+
+// Proposals are immutable. One grant or one priced financing per revision.
+// A decision belongs only to the exact version the decision maker saw.
+node Proposal {
+    slug: String @key
+    recorded: DateTime
+}
+edge ProposedIn: Proposal -> SourceRevision @card(1..1) {
+    locator: String
+    @unique(@dst, locator)
+}
+edge Decides: SourceRevision -> Proposal {
+    outcome: enum(approved, declined, withdrawn)
+    authority: String
+    effective: Date
+    recorded: DateTime
+    locator: String
+    @unique(@src, locator)
+    @unique(@dst, recorded)
+}
+edge Implements: Entry -> Proposal @card(0..1)
+
+// An award or warrant can be repriced without changing the account.
+// Prices in trillionths of a currency unit preserve fractional strikes.
+node ExerciseTerms {
+    slug: String @key
+    effective: Date
+    recorded: DateTime
+    strikeTrillionths: I64
+    currency: String
+    expires: Date?
+    lastExercise: Date? @description("A stated absolute deadline. Check earlier contractual and service limits as well.")
+    early: Bool?
+    @range(strikeTrillionths, 0..)
+    @check(currency, "^[A-Z]{3}$")
+}
+edge ExerciseRight: ExerciseTerms -> Account @card(1..1)
+edge ExerciseBasis: ExerciseTerms -> SourceRevision @card(1..1) {
+    locator: String
+    @unique(@dst, locator)
+}
+edge Offers: Proposal -> ExerciseTerms @card(0..1) {
+    units: U64
+    @unique(@dst)
+}
+edge AcceptedOffer: SourceRevision -> Proposal {
+    accepted: Date
+    recorded: DateTime
+    locator: String
+    @unique(@dst)
+    @unique(@src, locator)
+}
+edge Vests: Proposal -> SourceRevision {
+    due: Date
+    units: U64
+    condition: enum(time, service, performance, liquidity)
+    locator: String
+    @unique(@src, @dst, locator)
+}
+edge ExercisePeriod: ExerciseTerms -> SourceRevision {
+    reason: String
+    days: U32
+    locator: String
+    @unique(@src, reason)
+}
+// A full service statement for one uninterrupted spell. A correction
+// replaces the prior statement in knowledge order, including its end date.
+edge ReportsService: SourceRevision -> Holder {
+    through: Date
+    status: enum(active, departed)
+    reason: String?
+    recorded: DateTime
+    locator: String
+    @unique(@src, @dst)
+    @unique(@dst, recorded)
+    @unique(@src, locator)
+}
+
+// One fixed set of assumptions, including the pre-round share count
+// BEFORE the proposed pool increase. Keep the detailed model at ProposedIn.
+edge Prices: Proposal -> ShareClass @card(0..1) {
+    round: String
+    preMoneyCents: U64
+    currency: String
+    baseUnits: U64
+    asOf: Date
+    known: DateTime
+    basis: String
+    model: String
+}
+edge Increases: Proposal -> Account @card(0..1) {
+    units: U64
+    targetBps: U32?
+}
+edge Allots: Proposal -> Holder {
+    cents: U64
+    shares: U64
+    @unique(@src, @dst)
+}
+
+// One signed purchase tranche or exercise election. A separately evidenced
+// cash receipt can fund multiple obligations. The account identifies the
+// intended certificate and payer even before any stock is issued.
+node Obligation {
+    slug: String @key
+    shares: I64
+    cents: I64
+    currency: String
+    agreed: Date
+    due: Date
+    recorded: DateTime
+    @range(shares, 1..)
+    @range(cents, 1..)
+    @check(currency, "^[A-Z]{3}$")
+}
+edge AgreedIn: Obligation -> SourceRevision @card(1..1) {
+    locator: String
+    @unique(@dst, locator)
+}
+edge DeliversTo: Obligation -> Account @card(1..1)
+edge SubscribesTo: Obligation -> Proposal @card(0..1)
+edge Exercises: Obligation -> ExerciseTerms @card(0..1)
+edge ReliesOnService: Obligation -> SourceRevision @card(0..1)
+edge Fulfills: Entry -> Obligation @card(0..1)
+node Receipt {
+    slug: String @key
+    received: Date
+    recorded: DateTime
+    cents: I64
+    currency: String
+    @range(cents, 1..)
+    @check(currency, "^[A-Z]{3}$")
+}
+edge PaidBy: Receipt -> Holder @card(1..1)
+edge ReceivedIn: Receipt -> SourceRevision @card(1..1) {
+    locator: String
+    @unique(@dst, locator)
+}
+edge AppliedTo: Receipt -> Obligation {
+    cents: U64
+    @unique(@src, @dst)
+}
+
+// Complete dated observations. For a given subject take the latest
+// effective date known at the cutoff, then the latest recording on that day.
+// An absent term is unknown. Rates and multiples use 10,000 for 100% or 1x.
+node ClassTerms {
+    slug: String @key
+    effective: Date
+    recorded: DateTime
+    currency: String
+    effectiveBasis: enum(stated, first_observed)? @description("An observed limit only supports the period from the observation onward.")
+    authorized: U64?
+    votesPerShare: U32?
+    seniority: U32? @description("Larger ranks have priority. Equal ranks share priority.")
+    // Exact currency per share. Some financing models produce nonterminating
+    // ratios with numerators and denominators wider than a 64-bit integer.
+    issuePrice: String? @description("Reduced nonnegative fraction in currency units, e.g. 8/3 or 2/1.")
+    conversionPrice: String? @description("Reduced positive fraction in currency units. Divide issue price by this for the share ratio.")
+    preferenceBps: U32?
+    participation: enum(non_participating, participating, participating_capped)?
+    capBps: U32?
+    antiDilution: enum(none, broad_based, narrow_based, full_ratchet)?
+    antiDilutionBase: enum(preferred, common_options_preferred, common_options_preferred_and_pool)?
+    dividendBps: U32?
+    accrualStart: Date?
+    dividendMethod: enum(noncumulative, simple, compounding)?
+    dividendOnConversion: enum(forfeited, paid)?
+    accretionBps: U32?
+    @check(issuePrice, "^(0|[1-9][0-9]*)/[1-9][0-9]*$")
+    @check(conversionPrice, "^[1-9][0-9]*/[1-9][0-9]*$")
+    @check(currency, "^[A-Z]{3}$")
+}
+edge GovernsClass: ClassTerms -> ShareClass @card(1..1)
+edge CharterBasis: ClassTerms -> SourceRevision @card(1..1) {
+    locator: String
+    @unique(@dst, locator)
+}
+edge ConvertsInto: ClassTerms -> ShareClass @card(0..1)
+node ConversionGroup {
+    slug: String @key
+    thresholdBps: U32?
+    rule: enum(at_least, greater_than)?
+    @range(thresholdBps, 0..10000)
+}
+edge VotesWith: ClassTerms -> ConversionGroup @card(0..1)
+
+node ConversionTerms {
+    slug: String @key
+    effective: Date
+    recorded: DateTime
+    capCents: I64?
+    basis: enum(pre_money, post_money)?
+    capitalization: enum(with_pool, without_pool, common_only)?
+    discountBps: U32? @description("The reduction, so an 80% price means a 2000 bps discount.")
+    mfn: Bool?
+    proRata: Bool?
+    interestBps: U32?
+    interestMethod: enum(simple, compounding)?
+    maturity: Date?
+    repaymentBps: U32?
+    @range(capCents, 1..)
+    @range(discountBps, 0..10000)
+}
+edge GovernsInstrument: ConversionTerms -> Convertible @card(1..1)
+edge ConversionBasis: ConversionTerms -> SourceRevision @card(1..1) {
+    locator: String
+    @unique(@dst, locator)
+}
+edge CashRanksWith: ConversionTerms -> ShareClass @card(0..1)
+
+// A carve-out can pay someone with no shares. Each schedule is one version.
+node CarveOut {
+    slug: String @key
+    currency: String
+    timing: enum(before_preferences, alongside_preferences)
+    @check(currency, "^[A-Z]{3}$")
+}
+edge ProceedsTier: CarveOut -> SourceRevision @card(1..) {
+    fromCents: U64
+    toCents: U64?
+    rateBps: U32
+    locator: String
+    @unique(@src, fromCents)
+}
+edge Allocates: CarveOut -> Holder @card(1..) {
+    shareBps: U32
+    @unique(@src, @dst)
+}
+edge ValuesClass: SourceRevision -> ShareClass {
+    purpose: String
+    currency: String
+    priceTrillionths: U64
+    effective: Date
+    expires: Date?
+    recorded: DateTime
+    locator: String
+    @unique(@src, locator)
+}
