@@ -59,7 +59,8 @@ query incorrect_postings()
     match {
         $e: Entry
         $e $p:postsTo $a
-        $p.delta = 0
+        ($p.delta = 0 and $e.kind != "void")
+        or ($p.delta != 0 and $e.kind = "void")
         or ($e.kind = "issue" and ($p.delta < 0 or $a.kind in ["option", "rsu", "pool"]))
         or ($e.kind = "reserve" and $a.kind != "pool")
         or ($e.kind = "grant" and not (($a.kind = "pool" and $p.delta < 0) or ($a.kind in ["option", "stock", "rsu"] and $p.delta > 0)))
@@ -151,6 +152,12 @@ query invalid_corrections()
     @description("A replacement must be recorded strictly later. This also detects cycles.") {
     match { $new: Entry $new replaces $old $new.recorded <= $old.recorded }
     return { $new.slug as entry, $old.slug as predecessor }
+}
+
+query invalid_voids()
+    @description("A void must replace an entry and name one of the accounts it posted to.") {
+    match { $e: Entry { kind: "void" } not { $e replaces $old $e postsTo $a $old postsTo $a } }
+    return { $e.slug as entry }
 }
 
 query missing_conversion()

@@ -48,6 +48,25 @@ query invalid_approvals()
     return { $p.slug as proposal, $s.slug as source }
 }
 
+query late_terms()
+    @description("Find approved revisions that gained an installment, exercise period, pool increase or allocation after the decision.")
+    @instruction("The approval does not cover the addition. Propose a new revision and obtain a new decision.") {
+    match {
+        $p: Proposal
+        $_ $d:decides $p
+        $d.outcome = "approved"
+        // Keep the revision unless every kind of term predates the decision.
+        not {
+            $_ decides $p
+            not { $p $v:vests $_ $v.recorded > $d.recorded }
+            not { $p offers $t $t $w:exercisePeriod $_ $w.recorded > $d.recorded }
+            not { $p $i:increases $_ $i.recorded > $d.recorded }
+            not { $p $x:allots $_ $x.recorded > $d.recorded }
+        }
+    }
+    return distinct { $p.slug as proposal }
+}
+
 query unapproved_postings()
     @description("Check authority at both dates for every linked grant or reserve change.") {
     match {
@@ -342,6 +361,91 @@ query unlinked_grants()
         not { $e implements $p $p offers $u $u exerciseRight $a }
     }
     return { $e.slug as entry, $a.slug as award }
+}
+
+query unsupported_strikes()
+    @description("Find current option grants priced below the latest grant-pricing value in force, or with no such value on file.")
+    @instruction("Ask counsel before changing an issued strike. A repricing has no grant entry and needs the same comparison by hand.") {
+    match {
+        $e: Entry { kind: "grant" }
+        $e implements $p
+        not { $_ replaces $e }
+        $p offers $t
+        $t exerciseRight $a
+        $a forClass $c
+        not {
+            $_ $v:valuesClass $c
+            $v.purpose = "grant pricing"
+            $v.currency = $t.currency
+            $v.priceTrillionths <= $t.strikeTrillionths
+            $v.effective <= $e.effective
+            $v.recorded <= $e.recorded
+            $v.expires is null or $e.effective < $v.expires
+            not {
+                $_ $n:valuesClass $c
+                $n.purpose = "grant pricing"
+                $n.effective <= $e.effective
+                $n.recorded <= $e.recorded
+                $n.effective > $v.effective or ($n.effective = $v.effective and $n.recorded > $v.recorded)
+            }
+        }
+    }
+    return { $e.slug as entry, $p.slug as proposal }
+}
+
+query unlinked_exercises()
+    @description("With exercise terms on file, each current exercise must fulfil a signed election on that award.") {
+    match {
+        $e: Entry { kind: "exercise" }
+        $e postsTo $a
+        $a.kind in ["option", "warrant"]
+        exists { $_ exerciseRight $a }
+        not { $_ replaces $e }
+        not { $e fulfills $o $o exercises $t $t exerciseRight $a }
+    }
+    return { $e.slug as entry, $a.slug as award }
+}
+
+query elected_units()
+    @description("List each election with the total elected from its award through that day. Pass every row to unvested_elections.") {
+    match {
+        $o: Obligation
+        $o exercises $t
+        $t exerciseRight $a
+        $x exercises $u
+        $u exerciseRight $a
+        $x.agreed <= $o.agreed
+    }
+    return { $o.slug as obligation, $a.slug as award, sum($x.shares) as elected }
+    order { award asc, obligation asc }
+}
+
+query unvested_elections($obligation: String, $elected: I64)
+    @description("Hold an election when vested units on its issued grant fall short of the total from elected_units.")
+    @instruction("Counts calendar installments due and service installments covered by the statement relied on. Verify milestones, liquidity, acceleration and early exercise separately.") {
+    match {
+        $o: Obligation { slug: $obligation }
+        $o exercises $t
+        $t exerciseRight $a
+        $t.early is null or $t.early = false
+        exists { $_ offers $q $q exerciseRight $a }
+        not {
+            $a registeredTo $h
+            sum($v.units) {
+                $p offers $u
+                $u exerciseRight $a
+                $e implements $p
+                $e.kind = "grant"
+                not { $_ replaces $e }
+                $p $v:vests $_
+                $v.due <= $o.agreed
+                $o reliesOnService $s
+                $s $r:reportsService $h
+                $v.condition = "time" or ($v.condition = "service" and $v.due <= $r.through)
+            } >= $elected
+        }
+    }
+    return { $o.slug as obligation, $a.slug as award }
 }
 
 query repeated_grants()

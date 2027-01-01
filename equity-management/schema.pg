@@ -24,9 +24,11 @@ edge DrawsFrom: Account -> Account @card(0..1)
 // The locator picks a specific transaction or line within that revision.
 node SourceRevision { slug: String @key }
 
+// A void removes an entry that should never have existed. It replaces that
+// entry and posts zero to one of its accounts.
 node Entry @description("One complete register event or its correction. Its postings take effect together.") {
     slug: String @key
-    kind: enum(issue, reserve, grant, transfer, exercise, release, cancel, pool_return, repurchase, convert, split, reclassify, retire)
+    kind: enum(issue, reserve, grant, transfer, exercise, release, cancel, pool_return, repurchase, convert, split, reclassify, retire, void)
     effective: Date @description("The business day on which this change takes effect.")
     recorded: DateTime @description("When the register first knew this version of the event.")
 }
@@ -131,7 +133,8 @@ edge ConfirmsDelivery: SourceRevision -> SourceRevision {
 }
 
 // Proposals are immutable. One grant or one priced financing per revision.
-// A decision belongs only to the exact version the decision maker saw.
+// A decision belongs only to the exact version the decision maker saw. Each
+// term has its own recording time, so a later addition stays visible.
 node Proposal {
     slug: String @key
     recorded: DateTime
@@ -185,12 +188,14 @@ edge Vests: Proposal -> SourceRevision {
     due: Date
     units: U64
     condition: enum(time, service, performance, liquidity)
+    recorded: DateTime
     locator: String
     @unique(@src, @dst, locator)
 }
 edge ExercisePeriod: ExerciseTerms -> SourceRevision {
     reason: String
     days: U32
+    recorded: DateTime
     locator: String
     @unique(@src, reason)
 }
@@ -222,10 +227,12 @@ edge Prices: Proposal -> ShareClass @card(0..1) {
 edge Increases: Proposal -> Account @card(0..1) {
     units: U64
     targetBps: U32?
+    recorded: DateTime
 }
 edge Allots: Proposal -> Holder {
     cents: U64
     shares: U64
+    recorded: DateTime
     @unique(@src, @dst)
 }
 
