@@ -74,7 +74,10 @@ and together exceed the budget, even when the branches merge cleanly.
 The [sample policy](policies/graph.policy.yaml) allows writers and
 administrators to change `main`. The agent cannot merge or delete
 branches. Review of the evidence and [business checks](queries/review.gq)
-is a team responsibility. Publishing a graph revision updates the
+is a team responsibility. They flag a term added after approval, a strike
+below the current valuation and an election beyond vested units. The
+guide lists [what they leave open](AGENTS.md#what-empty-checks-leave-open).
+Publishing a graph revision updates the
 internal record. Corporate approval, execution and payment each need
 their own evidence.
 

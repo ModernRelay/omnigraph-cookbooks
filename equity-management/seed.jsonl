@@ -142,20 +142,20 @@
 {"edge":"ExerciseBasis","from":"terms:7","to":"letter:7@1","data":{"locator":"exercise"}}
 {"edge":"ProposedIn","from":"offer:7","to":"letter:7@1","data":{"locator":"offer"}}
 {"edge":"Offers","from":"offer:7","to":"terms:7","data":{"units":60000}}
-{"edge":"Vests","from":"offer:7","to":"letter:7@1","data":{"due":"2026-03-14","units":20000,"condition":"service","locator":"vest:2026-03-14"}}
-{"edge":"Vests","from":"offer:7","to":"letter:7@1","data":{"due":"2026-05-01","units":30000,"condition":"service","locator":"vest:2026-05-01"}}
-{"edge":"Vests","from":"offer:7","to":"letter:7@1","data":{"due":"2026-07-01","units":10000,"condition":"service","locator":"vest:2026-07-01"}}
-{"edge":"ExercisePeriod","from":"terms:7","to":"letter:7@1","data":{"reason":"resigned","days":90,"locator":"clause:resigned"}}
-{"edge":"ExercisePeriod","from":"terms:7","to":"letter:7@1","data":{"reason":"cause","days":1,"locator":"clause:cause"}}
+{"edge":"Vests","from":"offer:7","to":"letter:7@1","data":{"due":"2026-03-14","units":20000,"condition":"service","locator":"vest:2026-03-14","recorded":"2026-02-05T12:00:00Z"}}
+{"edge":"Vests","from":"offer:7","to":"letter:7@1","data":{"due":"2026-05-01","units":30000,"condition":"service","locator":"vest:2026-05-01","recorded":"2026-02-05T12:00:00Z"}}
+{"edge":"Vests","from":"offer:7","to":"letter:7@1","data":{"due":"2026-07-01","units":10000,"condition":"service","locator":"vest:2026-07-01","recorded":"2026-02-05T12:00:00Z"}}
+{"edge":"ExercisePeriod","from":"terms:7","to":"letter:7@1","data":{"reason":"resigned","days":90,"locator":"clause:resigned","recorded":"2026-02-05T12:00:00Z"}}
+{"edge":"ExercisePeriod","from":"terms:7","to":"letter:7@1","data":{"reason":"cause","days":1,"locator":"clause:cause","recorded":"2026-02-05T12:00:00Z"}}
 {"edge":"Decides","from":"minutes:offer:7","to":"offer:7","data":{"outcome":"approved","authority":"Board of directors","effective":"2026-02-10","recorded":"2026-02-10T12:00:00Z","locator":"resolution:1"}}
 {"edge":"ExerciseRight","from":"terms:8","to":"option:8"}
 {"edge":"ExerciseBasis","from":"terms:8","to":"letter:8@1","data":{"locator":"exercise"}}
 {"edge":"ProposedIn","from":"offer:8","to":"letter:8@1","data":{"locator":"offer"}}
 {"edge":"Offers","from":"offer:8","to":"terms:8","data":{"units":60000}}
-{"edge":"Vests","from":"offer:8","to":"letter:8@1","data":{"due":"2026-08-05","units":30000,"condition":"service","locator":"vest:2026-08-05"}}
-{"edge":"Vests","from":"offer:8","to":"letter:8@1","data":{"due":"2026-09-05","units":30000,"condition":"service","locator":"vest:2026-09-05"}}
-{"edge":"ExercisePeriod","from":"terms:8","to":"letter:8@1","data":{"reason":"resigned","days":90,"locator":"clause:resigned"}}
-{"edge":"ExercisePeriod","from":"terms:8","to":"letter:8@1","data":{"reason":"cause","days":1,"locator":"clause:cause"}}
+{"edge":"Vests","from":"offer:8","to":"letter:8@1","data":{"due":"2026-08-05","units":30000,"condition":"service","locator":"vest:2026-08-05","recorded":"2026-06-24T12:00:00Z"}}
+{"edge":"Vests","from":"offer:8","to":"letter:8@1","data":{"due":"2026-09-05","units":30000,"condition":"service","locator":"vest:2026-09-05","recorded":"2026-06-24T12:00:00Z"}}
+{"edge":"ExercisePeriod","from":"terms:8","to":"letter:8@1","data":{"reason":"resigned","days":90,"locator":"clause:resigned","recorded":"2026-06-24T12:00:00Z"}}
+{"edge":"ExercisePeriod","from":"terms:8","to":"letter:8@1","data":{"reason":"cause","days":1,"locator":"clause:cause","recorded":"2026-06-24T12:00:00Z"}}
 {"edge":"Decides","from":"minutes:offer:8","to":"offer:8","data":{"outcome":"approved","authority":"Board of directors","effective":"2026-06-29","recorded":"2026-06-29T12:00:00Z","locator":"resolution:1"}}
 {"edge":"AcceptedOffer","from":"signed:7","to":"offer:7","data":{"accepted":"2026-02-13","recorded":"2026-02-13T12:00:00Z","locator":"signed"}}
 {"edge":"Implements","from":"grant:7","to":"offer:7"}
@@ -171,13 +171,13 @@
 {"edge":"Fulfills","from":"exercise:7","to":"election:7"}
 {"edge":"ProposedIn","from":"seed:base","to":"model:seed@1","data":{"locator":"base"}}
 {"edge":"Prices","from":"seed:base","to":"seed","data":{"round":"seed-round","preMoneyCents":255000000,"currency":"USD","baseUnits":1275000,"asOf":"2026-05-19","known":"2026-05-20T09:00:00Z","basis":"Stock + rights + unissued reserve + 125000 SAFE shares at close. Exclude note.","model":"priced-round@1"}}
-{"edge":"Increases","from":"seed:base","to":"pool:staff","data":{"units":0}}
-{"edge":"Allots","from":"seed:base","to":"holder:04","data":{"cents":50000000,"shares":250000}}
+{"edge":"Increases","from":"seed:base","to":"pool:staff","data":{"units":0,"recorded":"2026-05-20T12:00:00Z"}}
+{"edge":"Allots","from":"seed:base","to":"holder:04","data":{"cents":50000000,"shares":250000,"recorded":"2026-05-20T12:00:00Z"}}
 {"edge":"Decides","from":"minutes:seed:base","to":"seed:base","data":{"outcome":"approved","authority":"Board of directors","effective":"2026-05-25","recorded":"2026-05-25T12:00:00Z","locator":"resolution:1"}}
 {"edge":"ProposedIn","from":"seed:expanded","to":"model:seed@1","data":{"locator":"expanded"}}
 {"edge":"Prices","from":"seed:expanded","to":"seed","data":{"round":"seed-round","preMoneyCents":255000000,"currency":"USD","baseUnits":1275000,"asOf":"2026-05-19","known":"2026-05-20T09:00:00Z","basis":"Stock + rights + unissued reserve + 125000 SAFE shares at close. Exclude note.","model":"priced-round@1"}}
-{"edge":"Increases","from":"seed:expanded","to":"pool:staff","data":{"units":127500}}
-{"edge":"Allots","from":"seed:expanded","to":"holder:04","data":{"cents":50000000,"shares":275000}}
+{"edge":"Increases","from":"seed:expanded","to":"pool:staff","data":{"units":127500,"recorded":"2026-05-20T12:00:00Z"}}
+{"edge":"Allots","from":"seed:expanded","to":"holder:04","data":{"cents":50000000,"shares":275000,"recorded":"2026-05-20T12:00:00Z"}}
 {"edge":"Decides","from":"minutes:seed:expanded","to":"seed:expanded","data":{"outcome":"declined","authority":"Board of directors","effective":"2026-05-25","recorded":"2026-05-25T12:00:00Z","locator":"resolution:1"}}
 {"edge":"AgreedIn","from":"subscription:F","to":"subscription:may","data":{"locator":"signature"}}
 {"edge":"DeliversTo","from":"subscription:F","to":"seed:F"}

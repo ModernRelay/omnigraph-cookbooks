@@ -286,7 +286,7 @@ def qualify(name, graph, stored_query, workspace, env):
             assert request(url, "/readyz")["loading_graph_count"] == 0
             print(f"PASS {name}: lint, seed counts, roles, branches, live schema/query activation"
                   + (f", {len(answers)} README answers" if answers else "")
-                  + (", grants, service, exercise, funding, statements and historical corrections" if name == "equity-management" else "")
+                  + (", grants, service, exercise, funding, statements, late terms and historical corrections" if name == "equity-management" else "")
                   + (", delegation, team transfer and combined plans" if name == "project-tracking" else "")
                   + (", ownership, design, impact, revision review, rollout and incident" if name == "engineering-context-graph" else "")
                   + (", ob client" if name == "beads" else "")
@@ -338,9 +338,12 @@ def equity_journey(env, workspace):
     def violations(branch, known):
         checks = QUERY_START.findall((ROOT / "equity-management/queries/checks.gq").read_text())
         review = QUERY_START.findall((ROOT / "equity-management/queries/review.gq").read_text())
-        checks += [name for name in review if name not in {"schedule_totals", "subscribed_totals"}]
+        checks += [name for name in review if name not in {
+            "schedule_totals", "subscribed_totals", "elected_units", "unvested_elections"}]
         results = {q: deficits(branch, known) if q == "deficits" else read(q, branch) for q in checks}
         results["schedule_totals"] = [r for r in read("schedule_totals", branch) if r["differs"]]
+        results["unvested_elections"] = [x for r in read("elected_units", branch) for x in read(
+            "unvested_elections", branch, obligation=r["obligation"], elected=int(r["elected"]))]
         results["subscribed_totals"] = [r for r in read("subscribed_totals", branch) if r["sharesDiffer"] or r["cashDiffers"]]
         return {q: rows for q, rows in results.items() if rows}
 
@@ -479,6 +482,24 @@ def equity_journey(env, workspace):
     assert read("invalid_corrections", bad) == [{"entry": "issue:A", "predecessor": "transfer:5@2"}]
     assert not read("invalid_corrections")
 
+    # Another import of an issue already on file must leave no trace in any close, including earlier ones.
+    twice = draft("review/twice")
+    write("record_change", twice, entry="import:2", kind="issue", effective="2026-06-01", recorded="2026-07-03T09:00:00Z",
+          account="common:T", delta=20000, source="import:2", locator="1")
+    assert read("holdings", twice, asOf="2026-06-30", known=later, holder="holder:03") != read(
+        "holdings", asOf="2026-06-30", known=later, holder="holder:03")
+    undo = dict(effective="2026-06-01", recorded="2026-07-03T10:00:00Z", source="import:2", original="import:2")
+    write("void_entry", twice, entry="void:2", account="common:T", locator="void", **undo)
+    assert read("capitalization", twice, asOf="2026-06-30", known=later) == read(
+        "capitalization", asOf="2026-06-30", known=later)
+    assert not violations(twice, later)
+    # A void has no amount, and it must name what it removes.
+    write("record_change", twice, entry="void:3", kind="void", effective="2026-06-01", recorded=later,
+          account="common:T", delta=5, source="import:2", locator="amount")
+    assert violations(twice, later) == {
+        "incorrect_postings": [{"entry": "void:3", "account": "common:T", "delta": 5}],
+        "invalid_voids": [{"entry": "void:3"}]}
+
     # The June statement predates the return. The June cut still has one approved but unissued grant.
     equity_awards(call, read, write, draft, violations, cut)
     equity_financing(call, read, write, draft, violations, cut)
@@ -511,9 +532,9 @@ def equity_awards(call, read, write, draft, violations, cut):
               currency="USD", strikeTrillionths=100000000000, effective="2026-07-05", recorded="2026-07-04T09:00:00Z",
               source=branch+"-letter", locator="award")
         write("add_vesting_step", branch, proposal=branch+"-1", due="2027-07-05", units=25000,
-              condition="performance", source=branch+"-letter", locator="milestone")
+              condition="performance", recorded="2026-07-04T09:00:00Z", source=branch+"-letter", locator="milestone")
         write("set_exercise_period", branch, terms=branch+"-terms", reason="resigned", days=30,
-              source=branch+"-letter", locator="termination")
+              recorded="2026-07-04T09:00:00Z", source=branch+"-letter", locator="termination")
         write("record_decision", branch, proposal=branch+"-1", outcome="approved", authority="Board",
               effective="2026-07-04", recorded="2026-07-04T12:00:00Z", source=branch+"-minutes", locator="item")
         assert capacity(branch, **prior) == 15000
@@ -577,9 +598,50 @@ def equity_awards(call, read, write, draft, violations, cut):
     assert read("reported_vesting", hr, award=award)[0]["vested"]
     assert read("service_vesting", hr, award=award, asOf=cut["asOf"], known=change)[0]["scheduled"] == 20000
 
+    # A posting needs an election behind it. An election needs enough vested units behind every one before it.
+    exercise = draft("review/exercise")
+    write("record_exchange", exercise, entry="no-election", kind="exercise", effective="2026-07-05", recorded=change,
+          debitAccount="option:7", debit=-100, creditAccount="common:E", credit=100, source="unsigned", locator="1")
+    assert violations(exercise, change) == {"unlinked_exercises": [{"entry": "no-election", "award": "option:7"}]}
+    elect = dict(terms="terms:7", service="hr:may@1", certificate="common:E", currency="USD", agreed="2026-07-05",
+                 due="2026-07-05", recorded=change)
+    vested = draft("review/vested")
+    write("record_election", vested, obligation="rest", shares=30000, cents=300000, source="rest", locator="1", **elect)
+    assert {r["obligation"]: r["elected"] for r in read("elected_units", vested)} == {"election:7": 20000, "rest": 50000}
+    assert not violations(vested, change)
+    write("record_election", vested, obligation="extra", shares=1, cents=10, source="extra", locator="1", **elect)
+    assert violations(vested, change) == {"unvested_elections": [
+        {"obligation": o, "award": "option:7"} for o in ("extra", "rest")]}
+
+    # An approval covers only what the board saw. A declined proposal has no approval to outgrow.
+    for name, proposal, operation, params in (
+            ("allocation", "seed:base", "plan_purchase", dict(holder="holder:05", cents=50000000, shares=250000)),
+            ("window", "offer:8", "set_exercise_period", dict(reason="retired", days=3650, source="late", locator="1")),
+            ("declined", None, "plan_purchase", dict(proposal="seed:expanded", holder="holder:05", cents=5, shares=2))):
+        added = draft("late/"+name)
+        key = {"terms": "terms:8"} if name == "window" else {"proposal": params.pop("proposal", proposal)}
+        write(operation, added, recorded=change, **key, **params)
+        assert violations(added, change) == ({"late_terms": [{"proposal": proposal}]} if proposal else {})
+    installment = draft("late/installment")
+    write("add_vesting_step", installment, proposal="offer:7", due="2026-04-01", units=5000, condition="service",
+          recorded=change, source="late", locator="1")
+    assert set(violations(installment, change)) == {"late_terms", "schedule_totals"}
+
     branch = draft("review/option")
     write("record_acceptance", branch, proposal="offer:8", accepted="2026-07-04", recorded=prior["known"],
           source="signed:8", locator="signature")
+    # The report behind the offer expires before the issue. A later, higher value would not support the strike either.
+    unpriced = draft("review/unpriced")
+    write("record_acceptance", unpriced, proposal="offer:8", accepted="2026-07-04", recorded=prior["known"],
+          source="signed:8", locator="signature")
+    write("issue_grant", unpriced, proposal="offer:8", entry="grant:8", pool="pool:staff", award="option:8",
+          debit=-60000, units=60000, effective="2026-07-05", recorded="2026-07-05T12:00:00Z",
+          source="awards:jul", locator="8")
+    assert violations(unpriced, change) == {"unsupported_strikes": [{"entry": "grant:8", "proposal": "offer:8"}]}
+    for source, effective, price in (("same", "2026-07-01", 100000000000), ("higher", "2026-07-02", 200000000000)):
+        write("record_valuation", unpriced, shareClass="common", purpose="grant pricing", priceTrillionths=price,
+              currency="USD", effective=effective, recorded="2026-07-03T14:00:00Z", source=source, locator="1")
+        assert bool(read("unsupported_strikes", unpriced)) == (source == "higher")
     pricing = dict(asOf="2026-07-05", known=prior["known"], purpose="grant pricing")
     assert not read("valuations", branch, **pricing)
     write("record_valuation", branch, shareClass="common", purpose="grant pricing", priceTrillionths=100000000000,
@@ -654,8 +716,10 @@ def equity_financing(call, read, write, draft, violations, cut):
     write("propose_financing", branch, proposal="round:a", round="a", shareClass="series-a", currency="USD",
           preMoneyCents=340000000, baseUnits=1530000, **base, basis="All stock, rights and reserve. Exclude note.",
           model="price@1", recorded="2026-09-01T09:00:00Z", source="terms:a", locator="table")
-    write("propose_reserve", branch, proposal="round:a", pool="pool:staff", units=170000)
-    write("plan_purchase", branch, proposal="round:a", holder="holder:04", shares=340000, cents=68000000)
+    write("propose_reserve", branch, proposal="round:a", pool="pool:staff", units=170000,
+          recorded="2026-09-01T09:00:00Z")
+    write("plan_purchase", branch, proposal="round:a", holder="holder:04", shares=340000, cents=68000000,
+          recorded="2026-09-01T09:00:00Z")
     write("record_decision", branch, proposal="round:a", outcome="approved", authority="Board", effective=day,
           recorded="2026-09-02T09:00:00Z", source="minutes:a", locator="1")
     for key, shares in (("a1", 250000), ("a2", 90000)):

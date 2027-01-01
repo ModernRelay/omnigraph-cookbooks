@@ -84,16 +84,19 @@ Record each installment with `add_vesting_step` and the relevant clauses
 with `set_exercise_period`. Check `grant_offers`, `vesting_schedule` and
 `schedule_totals` against the actual letter. Confirm the class, purpose
 and validity of a valuation before using it. Use `record_valuation` to
-index a dated report. Review ties and missing expiry dates with its owner.
+index a dated report. Use the exact purpose `grant pricing` for the value
+behind option strikes, or `unsupported_strikes` will not find it. Review
+ties and missing expiry dates with its owner.
 
 Bind `record_decision` to the exact proposal reviewed by the authorized
 party. Require a new proposal and decision if any approved fact changes,
 including an installment or financing allocation. Never add terms to an
-approved version. Check `acceptances` before using `record_acceptance`.
-With evidence of issuance, `issue_grant` credits the award and debits
-the plan together. The pending commitment then disappears. Verify both
-sides in `journal` and recompute capacity. A decline or withdrawal
-cannot reverse an earlier issuance.
+approved version. Record when each term was first known. `late_terms`
+finds additions after an approval. Check `acceptances` before using
+`record_acceptance`. With evidence of issuance, `issue_grant` credits the
+award and debits the plan together. The pending commitment then
+disappears. Verify both sides in `journal` and recompute capacity.
+A decline or withdrawal cannot reverse an earlier issuance.
 
 ## Review a departure or exercise
 
@@ -120,9 +123,12 @@ cannot reverse an earlier issuance.
   Leave settled payments and issued shares intact pending a decision.
 - On a verified election, open the intended stock account and use
   `record_election` with the terms and service revision relied on. Check
-  funding as below. Use `settle_exercise` for documented one-for-one
-  issuance. Reread both balances. A cancellation and an authorized pool
-  return are separate events. Check `pending_returns` and `pool_returns`.
+  funding as below. For each row of `elected_units` run
+  `unvested_elections` with its `obligation` and `elected` total as an
+  integer. Settle only when it is empty or an authorized exception applies.
+  Use `settle_exercise` for documented one-for-one issuance. Reread both
+  balances. A cancellation and an authorized pool return are separate
+  events. Check `pending_returns` and `pool_returns`.
 
 ## Compare proposals and close a financing
 
@@ -187,12 +193,16 @@ the independent pre-split account list, ratio and closing statement.
    without a posting can have no computed row. Zero is a known quantity.
    For a correction use `replace_entry` to link a new, complete entry
    recorded later to its predecessor on the same branch. Retain every
-   applicable obligation, approval, return and conversion link.
+   applicable obligation, approval, return and conversion link. Use
+   `void_entry` only for an entry that should never have existed, such as
+   a second import. Keep its effective date. A close read at a later
+   knowledge cutoff then leaves it out. Review anything that relied on the original.
 2. Run the [register checks](queries/checks.gq) on the combined candidate.
    For `deficits` check each `debit_days` result at the same knowledge
    cutoff and commit. Repeat at the latest cutoff. Run the
    [review checks](queries/review.gq). Compare both totals queries with
-   their source populations. Investigate every other returned row.
+   their source populations. Run `unvested_elections` for each row of
+   `elected_units`. Investigate every other returned row.
    These reads never veto a merge themselves.
 3. A writer or administrator checks the diff, governing evidence and merge
    preview. If either head moves, combine the new changes on a review
@@ -209,6 +219,24 @@ the independent pre-split account list, ratio and closing statement.
    Check `statement_deliveries` before any handoff. Only an authorized
    channel can deliver a statement. Verify the exact revision, recipient
    and external receipt before `confirm_delivery`.
+
+### What empty checks leave open
+
+Empty results show that the records agree with each other. Before you
+report a candidate as ready, work through these by hand and record
+the result of each one.
+
+| Question | How to answer it |
+|---|---|
+| Was an exercise in time? | Add the days in `departure_windows` to the last service day. Compare the earliest applicable deadline with the election date. |
+| Did the holder owe the right amount? | Multiply elected shares by the strike in `exercise_terms` and compare with the cents on the election. `funding` only compares cash with the recorded amount. |
+| Do all approved grants fit the pool? | Subtract `pending_grants` from `available_pool`. `deficits` counts posted grants only. |
+| Do new exercise terms keep their departure windows? | Compare the clauses on the old and new terms. An empty `departure_windows` can mean nobody copied them. |
+| Was a repricing supported? | Compare the new strike with the valuation in force that day. `unsupported_strikes` covers grants only. |
+| Do older awards have their paperwork? | `unlinked_exercises` needs exercise terms on file and `unvested_elections` needs an offer. List awards without them. |
+
+The register cannot record a bounced or refunded payment, or a rescinded
+election or subscription. Stop and take these to the controller.
 
 ## Try the sample
 

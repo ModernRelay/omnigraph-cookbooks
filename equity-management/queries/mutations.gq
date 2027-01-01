@@ -89,6 +89,17 @@ query replace_entry($replacement: String, $original: String)
     insert Replaces { from: $replacement, to: $original }
 }
 
+query void_entry($entry: String, $original: String, $account: String, $effective: Date, $recorded: DateTime,
+                 $source: String, $locator: String)
+    @description("Remove an entry that should never have existed, such as a second import of one event.")
+    @instruction("Name one account the original posted to and keep its effective date. Use replace_entry when the event happened with different facts.") {
+    insert SourceRevision { slug: $source }
+    insert Entry { slug: $entry, kind: "void", effective: $effective, recorded: $recorded }
+    insert Cites { from: $entry, to: $source, locator: $locator }
+    insert PostsTo { from: $entry, to: $account, delta: 0 }
+    insert Replaces { from: $entry, to: $original }
+}
+
 query record_balance($source: String, $locator: String, $account: String, $asOf: Date, $units: U64)
     @description("Keep a provider's statement line separate from the journal it checks.") {
     insert SourceRevision { slug: $source }
@@ -151,16 +162,18 @@ query propose_grant($proposal: String, $terms: String, $award: String, $units: U
 }
 
 query add_vesting_step($proposal: String, $due: Date, $units: U64, $condition: String,
-                       $source: String, $locator: String)
+                       $recorded: DateTime, $source: String, $locator: String)
     @description("Add one evidenced installment before approval. Verify total units and review any non-service conditions separately.") {
     insert SourceRevision { slug: $source }
-    insert Vests { from: $proposal, to: $source, due: $due, units: $units, condition: $condition, locator: $locator }
+    insert Vests { from: $proposal, to: $source, due: $due, units: $units, condition: $condition,
+                   recorded: $recorded, locator: $locator }
 }
 
-query set_exercise_period($terms: String, $reason: String, $days: U32, $source: String, $locator: String)
+query set_exercise_period($terms: String, $reason: String, $days: U32, $recorded: DateTime,
+                          $source: String, $locator: String)
     @description("Record the period specified by one clause for one kind of departure.") {
     insert SourceRevision { slug: $source }
-    insert ExercisePeriod { from: $terms, to: $source, reason: $reason, days: $days, locator: $locator }
+    insert ExercisePeriod { from: $terms, to: $source, reason: $reason, days: $days, recorded: $recorded, locator: $locator }
 }
 
 query record_decision($proposal: String, $outcome: String, $authority: String, $effective: Date,
@@ -251,14 +264,14 @@ query propose_financing($proposal: String, $round: String, $shareClass: String, 
                     baseUnits: $baseUnits, asOf: $asOf, known: $known, basis: $basis, model: $model }
 }
 
-query propose_reserve($proposal: String, $pool: String, $units: U64, $targetBps: U32?)
+query propose_reserve($proposal: String, $pool: String, $units: U64, $targetBps: U32?, $recorded: DateTime)
     @description("Specify the proposed pre-money increase, including an explicit zero, before seeking approval.") {
-    insert Increases { from: $proposal, to: $pool, units: $units, targetBps: $targetBps }
+    insert Increases { from: $proposal, to: $pool, units: $units, targetBps: $targetBps, recorded: $recorded }
 }
 
-query plan_purchase($proposal: String, $holder: String, $cents: U64, $shares: U64)
+query plan_purchase($proposal: String, $holder: String, $cents: U64, $shares: U64, $recorded: DateTime)
     @description("Record one investor's modeled new money and shares under the proposed terms.") {
-    insert Allots { from: $proposal, to: $holder, cents: $cents, shares: $shares }
+    insert Allots { from: $proposal, to: $holder, cents: $cents, shares: $shares, recorded: $recorded }
 }
 
 query record_subscription($obligation: String, $proposal: String, $certificate: String, $shares: I64, $cents: I64,
