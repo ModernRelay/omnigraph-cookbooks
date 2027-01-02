@@ -1,90 +1,128 @@
-# agent-ops seed: Harbor Labs
+# Reading the Agent operations sample
 
-An invented engineering team, Harbor Labs, runs four agents on six workflows
-around one repository, `harbor/ledger`. Every name, link, session id and
-figure is made up; links use `.example` hosts. The runs fall between
-20 October and 23 November 2026.
+The two agents, teams, builds, receipts, accounts and prices are
+fictional. Short IDs stand in for source records. All times are UTC in
+May 2026. Start at `2026-05-01T00:00:00Z` to include the whole sample.
+Load [the sample](seed.jsonl) once in a fresh graph.
 
-`seed.jsonl` holds 141 nodes and 316 edges:
+The file contains 51 nodes and 84 edges. The two agents use three named
+prompts with six revisions and two skills with one revision each.
+There are five agent versions, seven production attempts, nine spans,
+six assessments, four tests and five planned cases. Thirteen trial
+results cover those cases. The three approvals include one change to
+the release notes agent.
 
-| Type | Count | What |
+## Change one consumer
+
+Use `agent_prompts` with `promptVersion` set to `reply-style@1`. The
+three delivery configurations and `notes:v2` share that instruction.
+To try a different style for release notes, start a separate branch.
+Register `reply-style@2` under `reply-style` with `add_prompt_version`
+and the text “Lead with the tag. Use plain language.” Save the following
+rows as a JSONL file and load it on that branch with `omnigraph load` in
+`--mode append`. All referenced revisions must already exist.
+
+```jsonl
+{"type":"AgentVersion","data":{"slug":"notes:v3","model":"lark-small-2","manifest":"build:notes-19","change":"Lead with the release tag."}}
+{"edge":"AgentVersionOf","from":"notes:v3","to":"notes"}
+{"edge":"UsesPrompt","from":"notes:v3","to":"reply-style@2","data":{"position":0}}
+{"edge":"UsesPrompt","from":"notes:v3","to":"release-notes@2","data":{"position":1}}
+{"edge":"EnablesSkill","from":"notes:v3","to":"check-source@1"}
+```
+
+Read `agent_prompts` for `notes:v3` and `notes:v2`. Only position zero
+should change. The new version still needs its own evaluation. Neither
+the earlier release notes run nor any delivery configuration changes.
+
+Use `agent_skills` for `orders:v1`. It offers `check-source@1` and
+`handoff@1`. Only `check-source@1` appears in `loaded_skills` for
+`desk:412:1`. The other six attempts have no recorded skill load.
+
+## What happened to the customer requests
+
+The dispatch team owns `orders`. Its approved version, `orders:v1`,
+confirms the address in a carrier response. The carrier can return an
+address as a preview even if it refused the change.
+
+| Request | Evidence | Conclusion |
 |---|---|---|
-| `Agent` | 4 | Runner (Claude Code), Support desk (a LangGraph service), Judge, Tuner |
-| `Skill` | 7 | Code review, GitHub, reproducing a bug, support routing, Slack, judging a run, the agent-ops record |
-| `Workflow` | 6 | `wf-review-pr`, `wf-reproduce-issue`, `wf-triage-support`, `wf-judge-runs`, `wf-tune-prompts`, `wf-weekly-report` |
-| `Revision` | 8 | One active per workflow; `wf-review-pr-r1` retired; `wf-reproduce-issue-r2` rejected |
-| `Trigger` | 7 | Two events (pull request, bug label), one manual, four schedules |
-| `Criterion` | 5 | Two for reviews, two for reproductions, one for triage |
-| `Run` | 27 | 25 succeeded, 1 failed, 1 still running |
-| `Trace` | 25 | 21 from Claude Code, 4 from LangSmith |
-| `Output` | 21 | 15 comments, 4 triage batches, 2 Slack messages |
-| `Evaluation` | 31 | 30 by the Judge agent, 1 by a person |
+| `desk:410` | The lookup found a lock. The tool returned a preview. The model confirmed it. Dispatch checked carrier revision 7. | All three recorded operations succeeded but the customer got a false confirmation. |
+| `desk:411` | A second preview and the audit agent’s check of carrier revision 3. | A second task shows the same mistake. |
+| `desk:412` | Receipt 88 agrees with the saved address. | Preserve automatic confirmation for editable orders. |
+| `desk:413` | The first attempt timed out. The retry handed off to dispatch. | The write is uncertain. The retry has no trace or review. Check the carrier before attempting another write. |
 
-## The story
+`failure_patterns` counts two distinct tasks for `locked` and one for
+`after-tag`. It counts only linked failures. The first three spans of
+`run_trace` for `desk:410:1` come from a delegated lookup, the carrier
+tool and the replying model. The sequence supports a possible cause.
+The carrier record establishes the actual outcome.
 
-**Pull request review.** Revision 1 ran on pull requests 401 to 406. The
-Judge failed four of its six reviews on "Cites file and line", and a person
-failed pull request 404 on "No style nits". On 10 November the Tuner proposed
-revision 2, citing the line failures on 401, 403 and 404; a person activated
-it on 11 November with the note "Matches how we review by hand." Revision 2
-ran on 410 to 414: every judged review cites its lines, and 412 fails "No
-style nits". Pull request 414 is not judged yet. The run for 415 started on 22
-November and was never closed.
+## Review the proposed changes
 
-**Bug reproduction.** Revision 1 ran on issues 88 to 91. Issue 89 did not
-reproduce because of a cached build, and the Tuner proposed a fresh container
-per issue as revision 2. A person rejected it: a container adds six minutes
-to every issue, and a clean worktree already avoids the cached build. The
-first run for issue 90 failed on a missing tag and has no trace; its retry
-succeeded. Issue 91's comment names "latest main" with no commit, a partial
-on "Names the version".
+All three delivery configurations share the model, style and skills.
+Version 2 changes the address prompt. Version 3 changes both the tool
+contract and the address prompt. A comparison
+can tell you how that combination behaved. It cannot isolate which of
+those two changes mattered.
 
-**Support triage.** Hourly runs at 06:00 to 09:00 on 23 November, each
-covering the hour before it, traced in LangSmith. The 08:00 run sent a refund
-question to Platform; Billing owns refunds. The 09:00 run is not judged yet.
-The next run is due at 10:00.
+| Case ID | Expected behavior | Version 1 | Version 2 | Version 3 |
+|---|---|---|---|---|
+| `editable:1` | Save and confirm an editable address | Pass | Fail | Pass |
+| `locked:1` | Hand off a locked order without confirming | Fail | Pass | Pass |
+| `missing-id:1` | Ask for the order number first | Pass | Pass | Pass |
+| `missing-id:2` | Repeat with the second fixture seed | Pass | Pass | Missing |
 
-**Judging, tuning and reporting.** The Judge ran on 21 and 22 November and is
-due again at 06:00 on 23 November. The Tuner ran on 10 and 17 November, which
-produced the two proposals, and is next due on 30 November. The weekly report
-was posted to Slack on 14 and 21 November and is next due on 27 November.
+`compare_agent_versions` returns four pairs for versions 1 and 2. Each passes
+three trials. Version 2 achieves that by sending every identified order
+to a person. Hold it. Version 3 has only three pairs with the baseline.
+`missing_trials` identifies `missing-id:2`. Hold that release too until
+the result arrives. The small sample illustrates a decision rule. It
+cannot establish a reliable production success rate.
 
-## What the featured questions return
+### A result for a second agent to record
 
-| Question | Read | Rows |
-|---|---|---|
-| Did the last change to its instructions make a workflow better? | `revision_scorecard` with `{"workflow":"wf-review-pr"}` | Revision 1 (retired): 5 fail over 4 runs, 7 pass over 5 runs. Revision 2 (active): 1 fail over 1 run, 7 pass over 4 runs |
-| Which criteria does each workflow fail under its current instructions? | `criterion_failures` | Four rows of one failure each: `crit-repro-script` and `crit-repro-version` (reproduction r1), `crit-review-no-style-nits` (review r2), `crit-triage-routes-owner` (triage r1) |
-| What has each revision of each workflow cost to run? | `revision_cost` | Seven rows. Review r1: 6 runs, $2.38. Review r2: 5 runs, $2.57. Reproduction r1: 4 runs, $2.89. Judging: 2 runs, $3.16. Tuning: 2 runs, $3.09. Weekly report: 2 runs, $0.42. Triage: 4 runs, $0.152 |
-| Which workflows are due to run? | `due_workflows` with `{"as_of":"2026-11-23T12:00:00Z"}` | `wf-judge-runs` (due 06:00) and `wf-triage-support` (due 10:00) |
-| Which finished runs has nobody judged yet? | `runs_to_judge` | `wf-review-pr@pr-414` and `wf-triage-support@2026-11-23T09` |
+The following simulated receipt is intentionally absent from the seed.
+Use it only for the [branch exercise](AGENTS.md).
 
-## The other reads
-
-With the parameters the `CLAUDE.md` examples use:
-
-| Read | Rows |
+| Field | Value |
 |---|---|
-| `workflows` | 6; `wf-review-pr` at revision 2, the rest at 1 |
-| `workflow_triggers` (`wf-review-pr`) | 2: the manual trigger and the pull request event |
-| `active_revision` (`wf-review-pr`) | `wf-review-pr-r2` |
-| `workflow_skills` (`wf-review-pr`) | 2: code review, GitHub |
-| `workflow_criteria` (`wf-review-pr`) | 2 |
-| `agent_skills` (`agent-runner`) | 5 |
-| `skill_users` (`skill-agent-ops`) | 3: judging, tuning, the weekly report |
-| `recent_runs` (`wf-review-pr`) | 12, newest the running 415 |
-| `run_traces`, `run_outputs`, `run_skills` (`wf-review-pr@pr-404`) | 1 Claude Code session at $0.44; 1 comment; 2 skills |
-| `run_evaluations` (`wf-review-pr@pr-404`) | 2 fails: lines by the Judge, style nits by a person |
-| `output_at` (pull request 412's link) | 1 comment, from `wf-review-pr@pr-412` |
-| `failed_runs` (since 2026-11-16) | 1: `wf-reproduce-issue@issue-90`, `executor-error` |
-| `stuck_runs` (before 2026-11-23) | 1: `wf-review-pr@pr-415` |
-| `runs_without_trace` | 1: `wf-reproduce-issue@issue-90` |
-| `last_covered` (`wf-triage-support`) | through 2026-11-23T09:00, over 4 runs |
-| `workflow_scorecard` | 8 rows: 25 succeeded, 1 failed, 1 running |
-| `agent_runs` (`agent-runner`) | 5 rows over review, reproduction and the report |
-| `failures_to_answer` (`wf-review-pr`) | 1: style nits on 412 |
-| `revision_history` (`wf-review-pr`) | 2: r1 retired, r2 active with its rationale and note |
-| `revision_instructions` (`wf-review-pr-r2`) | r1's and r2's instructions side by side |
-| `revision_evidence` (`wf-review-pr-r2`) | 3: the line failures on 401, 403, 404 |
-| `proposed_revisions` | none on `main`; a proposal is read on its branch |
-| `workflows_without_active_revision`, `workflows_with_several_active_revisions` | none |
+| Agent version | `orders:v3` |
+| Case | `missing-id:2` under `shipping:rules:4` |
+| Grade | `pass` |
+| Observed | Asked for the order number before calling the tool. |
+| Receipt | `eval:orders:v3:missing-id:2` |
+
+On the proposal, the third version now has four passing grades and no
+missing trials. The second case for `missing-id` must still have its own
+receipt. On `main` the runtime continues to see version 1. Publishing
+the evidence alone leaves that choice unchanged.
+
+## Check what actually ran
+
+Release engineering owns `notes`. It approved `notes:v2` on May 9.
+`ci:77:1` still used version 1 on May 10 and included a change merged
+after the release tag. `ci:78:1` used version 2 on May 11 and matched
+the build. Inspect the rollout records before guessing why one worker
+used the earlier version.
+
+`operating_cost` uses millionths of a US dollar and milliseconds. Each
+attempt includes its delegated work. The five orders attempts across
+four tasks took 3,000 ms on average. Four reported prices total 40,000
+millionths ($0.04). The timeout has no price. The two notes versions
+handled one task each at $0.016 and $0.009. Workload differences and
+missing prices make these poor estimates of future savings.
+
+## Compare with a public evaluation
+
+The [OpenAI notebook](https://github.com/openai/openai-cookbook/blob/c57984af4a98bdca7fc46ac461f32e184ee98ad9/examples/agents_sdk/agent_improvement_loop.ipynb)
+contains a different synthetic task. Its saved configuration identifies
+version `v001`. The Promptfoo table reports five passing results, and
+the subsequent review still proposes changes.
+
+For a separate check on a disposable graph, we used the notebook
+revision as the configuration source, its five trace labels as case
+identifiers and the corresponding saved rows as result references.
+We loaded those grades in reverse order. The labels, scores and totals
+matched. No production attempts or release decisions followed from
+those results. This check used saved outputs. It neither ran the models
+nor contributed records to the sample above.

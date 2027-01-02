@@ -1,205 +1,188 @@
-# Agent operations: prompt changes judged by the runs that follow
+# Agent operations
 
-A control plane for the agents you run in production, where every prompt change
-is judged by the runs that follow it. It holds what each workflow runs and
-when, and every run with the revision of the instructions it used, its trace in
-Claude Code or LangSmith, what it did and how it was judged, so a scorecard
-compares revisions on their own runs. A judging agent scores runs and a tuning
-agent proposes new instructions from the failures; a person reviews each
-proposal on a branch before agents run it.
+Use Omnigraph as the system of record for operating and improving AI
+agents. Track which tasks agents complete correctly, where people have to
+intervene and what the work costs. Agents can use that history to
+investigate failures, turn them into regression tests and propose changes
+to their own prompts, tools and models. The people accountable for the
+work define success and decide which changes to release.
 
-Most teams keep a workflow's schedule in a cron file, its prompt in code, its
-traces and scores in a tracing tool and what it did in GitHub or Slack. Asking
-whether a prompt change helped means joining those by hand. This cookbook sets
-Omnigraph up as the one place where agents read what to run and write down what
-happened.
+An engineer can change a shared prompt for one agent, test it against
+production mistakes and roll it out without changing other agents.
+A reviewer can recover the exact instructions and tools available on an
+earlier run. When a trace records a skill load, the reviewer can also see
+which revision the agent consulted.
 
-- **Instructions with a history.** Every revision of a workflow's instructions
-  is kept, with why it was written, the runs that showed the problem and the
-  person who approved it.
-- **Evaluation tied to the change.** Judgments by people, models and rules sit
-  on the run they judge, against criteria the workflow names.
-- **A loop that improves itself.** One agent judges runs, another proposes new
-  instructions from the failures, and nothing reaches the agents until a person
-  merges it.
+To make this routine, have your scheduler start a review after a batch
+of work or a user correction. Give the reviewer access to the evidence,
+a test environment and a branch for proposed changes. After a release,
+use the same process to check whether the problem recurs.
 
-> If you are an agent: the commands, roles and workflows are in
-> [AGENTS.md](AGENTS.md). Read that file before running anything.
+The [agent guide](AGENTS.md) walks through a release review. Your runtime
+still executes the work, and your evaluation runner exercises proposed
+changes in isolation.
 
 ## The data model
 
 ```mermaid
-graph LR
-  Revision -- revision of --> Workflow
-  Revision -- written from --> Revision
-  Revision -- proposed by --> Agent
-  Revision -- cites --> Evaluation
-  Trigger -- starts --> Workflow
-  Workflow -- judged by --> Criterion
-  Workflow -- uses --> Skill
-  Agent -- holds --> Skill
-  Run -- ran --> Revision
-  Run -- executed by --> Agent
-  Run -- triggered by --> Trigger
-  Run -- loaded --> Skill
-  Run -- retry of --> Run
-  Trace -- session of --> Run
-  Output -- action of --> Run
-  Evaluation -- judges --> Run
-  Evaluation -- against --> Criterion
-  Evaluation -- by --> Agent
+flowchart LR
+  Agent -- Approved --> AgentVersion
+  AgentVersion -- UsesPrompt --> PromptVersion
+  AgentVersion -- EnablesSkill --> SkillVersion
+  Run -- RanAgentVersion --> AgentVersion
+  Span -- InRun --> Run
+  Span -- LoadedSkill --> SkillVersion
+  Feedback -- Reviews --> Run
+  Feedback -- Illustrates --> Test
+  TestCase -- CaseOf --> Test
+  AgentVersion -- Trial --> TestCase
 ```
 
-| Area | Types | Holds |
-|---|---|---|
-| Who and how | `Agent`, `Skill` | The agents that run, judge and tune work, and the procedures they load |
-| The job | `Workflow`, `Revision`, `Trigger`, `Criterion` | What a job is for, its instructions over time, what makes it due and what a good run does |
-| What happened | `Run`, `Trace`, `Output`, `Evaluation` | Each attempt, its agent sessions, what it did in other tools and how it was judged |
+**Configure the agent.** An `Agent` has a continuing job, an owner and a
+standard for success. An `AgentVersion` selects a model, an immutable
+build manifest, ordered system instructions and any skills the runtime
+can load. The manifest identifies the tools, routing and runtime settings.
 
-- **The goal is the workflow; the prompt is the revision.** A `Workflow` holds
-  what the job is for and what it delivers. Its instructions live on a
-  `Revision`, and exactly one revision is active. Changing the goal makes a new
-  workflow; changing how it is done makes a new revision.
-- **A run names its revision.** A run reaches its workflow through the revision
-  it ran, so the two cannot disagree, and every comparison of prompts is a read
-  over runs.
-- **The tracing tool keeps the spans.** A `Trace` is one agent session: its
-  link in Claude Code, LangSmith or Langfuse and the totals runs are compared
-  on, such as tokens and cost. Spans and tool calls stay in the tool that
-  recorded them.
-- **Records are written once.** Starting a run for an occurrence that already
-  has one, proposing a revision number that exists or judging a run twice
-  against the same criterion is refused and changes nothing. The run's slug
-  names the occurrence, so two dispatchers cannot both start it.
-- **Skills and rules are held once.** A workflow names the skills it uses and
-  the criteria it is judged by, so a change to a skill reaches every workflow
-  and every agent that loads it.
+**Share instructions.** Each `Prompt` groups revisions of the same
+instruction. The text lives on `PromptVersion`. A `Skill` groups
+revisions of an on-demand procedure. A `SkillVersion` holds its
+instructions and a reference to any supporting files. Each agent version
+chooses exact revisions. Publishing a new prompt or skill leaves every
+existing configuration intact.
+
+**Run the service.** Each approval records a choice and its evidence.
+A rollback selects a previous agent version again. A `Run` records the
+configuration the runtime actually used, even during a partial rollout.
+Retrying the same task creates another attempt with its own cost.
+
+**Check the outcome.** A `Span` captures a relevant operation from the
+trace. `LoadedSkill` identifies a revision the runtime reports loading.
+An absent span leaves that question open. A `Feedback` record says
+whether the work met the goal and cites evidence such as the resulting
+order or a human correction. Several people or agents can assess the
+same run. Keep disagreements visible.
+
+**Improve the system.** A `Test` states the behavior to protect and the
+grading rule. Each `TestCase` supplies one fixed input or repetition.
+A `Trial` records one version’s result on that case. Keeping the plan
+separate exposes missing results even when both versions skipped a case.
+The owner can retire a faulty case with a reason. The original grade
+stays available for review. A replacement needs its own result.
 
 ## Branching and merging
 
-Agents read the instructions on `main`. A change to them is made on a branch,
-and agents run it once a person merges.
+An agent can draft a prompt change on one branch while another records
+new production evidence on a second. Both start from the accepted
+versions on `main`. The [policy](policies/graph.policy.yaml) lets
+`act-agent` create and change unprotected branches. It cannot write to
+`main`, merge or delete a branch. The runtime role, `act-executor`, can
+read all of `main`, including candidates, and cannot read drafts on
+other branches. It must use `approved_agent_versions` to select a build,
+then `agent_prompts` and `agent_skills` to resolve its instructions.
 
-- **A proposed revision is a branch.** The tuning agent writes a new revision
-  and the judgments it answers on its own branch. A person reads the change
-  beside the instructions it replaces, activates or rejects it there, and
-  merges. A rejected revision is merged too, so its reason stays on record and
-  the same idea is not proposed again.
-- **Judgments wait for review.** The judging agent writes evaluations on a
-  branch as well, so a person can check a batch before it counts.
-- **Runs go straight to `main`.** Starting a run claims an occurrence, and the
-  next dispatcher has to see that claim at once. The executor role writes runs,
-  traces and outputs on `main`; it cannot merge a branch.
-- **`main` keeps moving while a proposal waits.** Runs land on `main` the whole
-  time a branch is open. The merge is three-way, so it brings in the new
-  revision without losing the runs recorded since the branch began.
+A writer or administrator checks the diff and the three-way merge
+preview. Two decisions with the same number for one agent conflict at
+merge. Adding a test on one branch and a candidate on another can merge
+cleanly. Check the combined plan for missing results before approving.
+
+Merging a candidate makes it available for evaluation. A separate
+`approve_agent_version` decision on `main` tells the runtime which
+configuration to use. Agents can draft that decision on a branch.
+Verify the owner’s approval before merging it. Check the runtime’s
+deployment receipt to see when the change took effect.
 
 ## Agents and workflows
 
-Agents run, judge and tune the work; people decide which instructions agents
-run.
-
-| Kind | Workflow | What it does | Stored queries |
+| Kind | Workflow | Assignment | Stored queries |
 |---|---|---|---|
-| Capture | Record a run | The executor claims an occurrence, then records its result, the window it read and what it did in other tools | `start_run`, `finish_run`, `record_output` |
-| Capture | Attach traces | Links each agent session from Claude Code, Codex, LangSmith or Langfuse to its run, with tokens and cost | `attach_trace`, `record_loaded_skill`, `runs_without_trace` |
-| Capture | Human feedback | A person judges a run against a criterion, as in an annotation queue | `record_human_evaluation`, `run_evaluations` |
-| Maintain | Judge runs | Reads each finished run's trace and outputs and records a verdict for every criterion | `runs_to_judge`, `workflow_criteria`, `run_traces`, `record_evaluation` |
-| Maintain | Propose a revision | Reads the failures no revision answers and what was rejected before, and proposes new instructions citing them | `failures_to_answer`, `revision_history`, `propose_revision`, `cite_evaluation` |
-| Maintain | Check a change | Compares revisions on their own runs and costs, and proposes going back when a change made things worse | `revision_scorecard`, `revision_cost`, `criterion_failures` |
-| Maintain | Close stuck runs | Finds runs whose agent stopped without closing them and marks them unknown | `stuck_runs`, `finish_run` |
-| Maintain | Check the instructions | Finds a workflow with no active revision, or with two | `workflows_without_active_revision`, `workflows_with_several_active_revisions` |
-| Act | Dispatch due work | Picks the workflows a schedule makes due, loads their instructions and skills, and runs them | `due_workflows`, `active_revision`, `workflow_skills`, `start_run` |
-| Act | Review queue | Tells the owner which proposed revisions wait for a decision, with their evidence | `proposed_revisions`, `revision_evidence`, `revision_instructions` |
-| Act | Failure alert | Posts the runs that failed or ended unknown since the last alert | `failed_runs`, `last_covered`, `record_output` |
-| Act | Weekly report | Posts runs by outcome, failures and cost by revision to the team's channel | `workflow_scorecard`, `revision_cost`, `record_output` |
+| Act | Set up an agent | Agree on an outcome with the owner. Register the instructions and build, then check what a worker would receive. | `define_agent`, `add_prompt_version`, `add_agent_version`, `agent_prompts` |
+| Maintain | Revise shared instructions | Find every configuration using the old revision. Register new text or supporting files and propose which agents should adopt them. | `agent_prompts`, `agent_skills`, `add_prompt_version`, `add_skill_version` |
+| Capture | Check skill use | Compare available skills with the loads in the trace. Link only a successful load with an exact revision ID. | `agent_skills`, `run_trace`, `record_skill_load`, `loaded_skills` |
+| Capture | Account for production work | Match each attempt to the observed build. Record retries, costs and selected tool or subagent calls. | `production_runs`, `record_run`, `record_span`, `operating_cost` |
+| Maintain | Check the work | Find unreviewed runs. Compare the response with the resulting state and cite any correction or uncertainty. | `awaiting_review`, `run_trace`, `record_feedback`, `feedback` |
+| Maintain | Investigate recurring mistakes | Group reports by behavior. Check independent tasks and identify the first point where the agent could have acted differently. | `failure_patterns`, `test_evidence`, `run_trace`, `agent_versions` |
+| Act | Build a regression test | Agree on the expected behavior, preserve the examples and add a case that should still work after the fix. | `add_test`, `link_feedback`, `add_case`, `test_plan` |
+| Maintain | Correct the test plan | Replace a faulty input, document why the old case was retired and check which versions need another evaluation. | `add_case`, `retire_case`, `missing_trials`, `trial_results` |
+| Act | Test a change | Propose a version and name its intended effect. With permission, run both versions in the evaluation harness and attach each result. | `add_agent_version`, `target_test`, `record_trial`, `trial_results` |
+| Maintain | Review a release | Check coverage on both versions, inspect regressions and hand the owner the results and any unresolved risks. | `change_targets`, `missing_trials`, `compare_agent_versions`, `trial_results` |
+| Act | Release or roll back | Record the owner’s choice. After an authorized rollout, reconcile the runtime’s receipts and the versions serving real tasks. | `approval_history`, `approve_agent_version`, `approved_agent_versions`, `production_runs` |
 
-Every workflow follows the same loop:
+To improve an agent that confirms changes to customer records, give a
+reviewing agent the failed outcomes and access to the relevant traces.
+It can check whether the tool saved the change or only returned a preview.
+If the tool never reports which happened, a more emphatic prompt leaves
+the agent guessing. The engineer can change the tool to return a receipt.
 
-1. A trigger makes it due, an event arrives, or a person asks.
-2. The agent reads the active revision, the skills it names and its criteria.
-3. It claims the occurrence with `start_run`, does the work and records each
-   action outside the record as an `Output` as soon as it is taken.
-4. It closes the run with what it did and, for a stream, the window it read.
-   The next run starts where that window ends.
-5. Judging and tuning agents write to a branch, and a person merges.
-
-- **An agent cannot change what agents run.** The tuning and judging agent
-  writes only on branches and cannot merge. Activating a revision is a
-  person's step on the branch before the merge.
-- **The record does not hold back what a run does outside it.** A review
-  comment, a message or a pull request is sent by the agent's own tools, and
-  the policy cannot stop it. Keep those workflows to commenting and notifying.
-  An `Output` with the link shows the action was taken, and `output_at` finds
-  it before the same thing is done twice.
-- **The executor's reach is a practice.** The executor role writes `main` so
-  that its claims count at once. Nothing in the policy limits it to runs;
-  every commit records its actor, and a workflow or revision change by the
-  executor is a defect to look for.
-- **Bring your own agent.** Claude Code, Codex or a LangGraph service connects
-  through the CLI or `omnigraph mcp`, with its own target per role. The
-  cookbook ships no skill of its own; the workflows' skills live in the record.
+The reviewing agent can now propose instructions that require that
+receipt, test an ordinary edit alongside a blocked one and leave the
+comparison on its branch. A second agent can use the case IDs to find
+the grader, inputs and receipts and verify both results. The owner
+decides whether the change is worth any extra handoffs. Once a writer
+publishes the decision, the next worker can read the approved configuration
+directly and check subsequent user feedback for the same failure.
 
 ## Data sources
 
-The record connects the tools a team already runs agents with; each tool stays
-the authority for its own data.
+Omnigraph can own the prompt and skill registry, regression cases and
+release history. People and agents write those records directly. If
+[Langfuse](https://langfuse.com/docs/prompt-management/overview) already
+publishes prompts or [skills](https://langfuse.com/docs/skill-management/overview),
+the registry owner can import exact revisions under their source IDs.
+Choose one publisher per record. For an [Agent Skills](https://agentskills.io/specification)
+bundle, pin the supporting files alongside the instructions. Keep the
+files in your artifact store.
 
-| Source | Examples | Feeds |
-|---|---|---|
-| Agent harnesses | Claude Code, Codex, Cursor | `Trace`, `Run` |
-| Tracing and evaluation tools | LangSmith, Langfuse, Braintrust, Arize Phoenix | `Trace`, `Evaluation` |
-| Agent frameworks | LangGraph, OpenAI Agents SDK, Claude Agent SDK | `Run`, `Trace` |
-| Code hosting | GitHub, GitLab | `Trigger`, `Output` |
-| Chat and help desks | Slack, Zendesk, Intercom | `Trigger`, `Output` |
-| Skill libraries | Agent Skills folders in a repository | `Skill` |
+| Source | What to keep and who connects it |
+|---|---|
+| Agent runtime and build system | The platform team supplies build references and attempt receipts. The runtime loads the approved configuration, runs the agent and reports what actually ran. |
+| [Langfuse traces](https://langfuse.com/docs/observability/overview) or another trace store | The instrumentation owner maps trace and span IDs to attempts and selects redacted evidence. Retain full payloads and timing trees at the source. |
+| Support desk, operational database or reviewer | The service owner links the user’s correction or the saved result to the attempt. A finished trace alone cannot establish success. |
+| Evaluation runner | The evaluator maintains fixtures, pinned graders and individual results. [OpenAI’s worked example](https://developers.openai.com/cookbook/examples/agents_sdk/agent_improvement_loop) shows how to build tests from traces. [Podium](https://www.langchain.com/blog/customers-podium) describes using production feedback to compare models. |
 
-The cookbook has no connectors. The executor writes runs, traces and outputs
-through the stored writes as it works, and an import of traces from a tracing
-tool uses the same `attach_trace`.
+Start with one agent and a batch of attempts you can check with the
+service owner. Your team maintains the [instrumentation](https://langfuse.com/integrations)
+and any synchronization. For a correction, keep the source revision,
+link the new assessment to the same attempt and verify both records
+before retrying an import. The cookbook includes no connectors, job
+scheduler or deployment service.
 
 ## Questions you can ask
 
-Nobody keeps a scorecard by hand for these; each is read from the runs.
-
 | Question | Stored query |
 |---|---|
-| Did the last change to its instructions make a workflow better? | `revision_scorecard` |
-| Which criteria does each workflow fail under its current instructions? | `criterion_failures` |
-| What has each revision of each workflow cost to run? | `revision_cost` |
-| Which workflows are due to run? | `due_workflows` |
-| Which finished runs has nobody judged yet? | `runs_to_judge` |
+| Which mistakes affected the most tasks in production? | `failure_patterns` |
+| What did the agent see before it confirmed the address change? | `run_trace` |
+| What did the new prompt fix and what did it break? | `compare_agent_versions` |
+| Which tests still need to run before release? | `missing_trials` |
+| How much work did each version handle and what did it cost? | `operating_cost` |
 
 ## Sample data
 
-Harbor Labs, an invented engineering team, runs four agents on six workflows:
-pull request review, bug reproduction, hourly support triage, daily judging,
-weekly tuning and a weekly report. The seed holds 27 runs from 20 October to
-23 November 2026, with 25 traces, 21 outputs and 31 evaluations. Revision 2 of
-the pull request review came from the tuning agent; revision 2 of the bug
-reproduction was rejected. On a fresh load, the questions above return:
+Two fictional agents handle delivery changes and draft release notes.
+The [sample](seed.md) covers five agent versions, six prompt revisions,
+two skill revisions, seven production attempts, nine trace spans, six
+reviews and 13 trial results across five cases.
 
-- Pull request review, revision 1: 5 failing and 7 passing judgments over 6
-  runs. Revision 2: 1 failing and 7 passing over 4 runs.
-- Four criteria fail under the active revisions, once each: no style nits
-  (pull request review), the failing script and the version (bug
-  reproduction), and routing to the owner (support triage).
-- Revision 1 of the review cost $2.38 over 6 runs; revision 2 cost $2.57 over
-  5. Judging cost $3.16 over 2 runs, the most of any workflow.
-- At 12:00 on 23 November, support triage (due 10:00) and judging (due 06:00)
-  are due.
-- Two runs wait to be judged: pull request 414 and the 09:00 support triage.
-
-[seed.md](seed.md) describes it and what each stored read returns on it.
+- Four configurations share a writing prompt. The delivery agent can
+  load two skills. Only one load appears in the selected traces.
+- The delivery agent falsely confirmed two changes. The release notes
+  agent included one unshipped change. On the first delivery request,
+  the tool returned a preview without a receipt and the model reported
+  success.
+- The original and revised prompts each pass three of four cases.
+  The revision fixes locked shipments but sends editable orders to a
+  person. A third version passes three cases and still needs the second
+  trial with a missing order number.
+- Four delivery requests took five attempts. The four reported costs
+  total $0.04. A timeout has no recorded price. Each version of the
+  release notes agent handled one task, at $0.016 and $0.009 respectively.
 
 ## Run it
 
-Paste this prompt into a coding agent such as Claude Code or Codex:
-
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the agent-ops cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/agent-ops
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Agent operations cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/agent-ops
 ```
 
-To do it by hand, follow the shared [local setup](../docs/local-setup.md)
-using folder `agent-ops` and Graph ID `agents`. [AGENTS.md](AGENTS.md) has the
-exact command for each question and workflow on this page.
+For [local setup](../docs/local-setup.md), use graph `agents`. Follow
+the [agent guide](AGENTS.md) to complete the missing trial on a branch
+and verify that the runtime still sees the accepted version.

@@ -1,0 +1,100 @@
+query test_plan($agent: String)
+    @description("Inspect every planned input, expected behavior and grading rule before running a comparison.") {
+    match { $a: Agent { slug: $agent } $t testsAgent $a $c caseOf $t $c.retiredBecause is null }
+    return { $t.slug as test, $c.slug as case, $c.input as input, $t.expected as expected, $t.grader as grader }
+    order { test asc, case asc }
+}
+
+query test_evidence($test: String)
+    @description("Which production examples illustrate this behavior? Check the reviews, version and trace for each one.") {
+    match {
+        $c: Test { slug: $test }
+        $f illustrates $c
+        $f reviews $r
+        $r ranAgentVersion $v
+    }
+    return { $f.slug as feedback, $f.verdict as verdict, $f.finding as finding, $f.evidence as evidence,
+             $r.slug as run, $r.task as task, $v.slug as agentVersion, $r.trace as trace }
+    order { run asc, feedback asc }
+}
+
+query change_targets($agentVersion: String)
+    @description("Which behaviors is the proposed change meant to improve? Check the whole test plan for side effects.") {
+    match { $v: AgentVersion { slug: $agentVersion } $v targets $c }
+    return { $v.change as change, $c.slug as test, $c.expected as expected }
+    order { test asc }
+}
+
+query trial_results($agentVersion: String)
+    @description("Inspect all grades and receipts for one version, including inconclusive results and retired cases.") {
+    match { $v: AgentVersion { slug: $agentVersion } $v $r:trial $c $c caseOf $t }
+    return { $t.slug as test, $c.slug as case, $r.grade as grade, $r.observed as observed,
+             $r.receipt as receipt, $c.retiredBecause as retiredBecause }
+    order { test asc, case asc }
+}
+
+query compare_agent_versions($baseline: String, $candidate: String)
+    @description("Compare the two grades for each shared case, with both original results available for review.")
+    @instruction("Check missing_trials for both versions. Only pairs for the same current case appear here.") {
+    match {
+        $b: AgentVersion { slug: $baseline }
+        $v: AgentVersion { slug: $candidate }
+        $b agentVersionOf $a
+        $v agentVersionOf $a
+        $t testsAgent $a
+        $c caseOf $t
+        $c.retiredBecause is null
+        $b $old:trial $c
+        $v $new:trial $c
+    }
+    return { $t.slug as test, $c.slug as case, $old.grade as baseline, $new.grade as candidate,
+             $old.receipt as baselineReceipt, $new.receipt as candidateReceipt }
+    order { test asc, case asc }
+}
+
+query missing_trials($agentVersion: String)
+    @description("Which planned inputs still lack a result for this version, even if nobody ran them yet?") {
+    match {
+        $v: AgentVersion { slug: $agentVersion }
+        $v agentVersionOf $a
+        $t testsAgent $a
+        $c caseOf $t
+        $c.retiredBecause is null
+        not { $v trial $c }
+    }
+    return { $t.slug as test, $c.slug as case, $c.input as input, $t.expected as expected, $t.grader as grader }
+    order { test asc, case asc }
+}
+
+query invalid_trials()
+    @description("Block release for results recorded against a different agent's test plan.") {
+    match {
+        $v: AgentVersion
+        $v agentVersionOf $a
+        $v $r:trial $c
+        $c caseOf $t
+        $t testsAgent $owner
+        $a.slug != $owner.slug
+    }
+    return { $v.slug as agentVersion, $c.slug as case, $r.receipt as receipt }
+}
+
+query invalid_targets()
+    @description("Check whether a proposed change targets another agent's test.") {
+    match { $v: AgentVersion $v targets $c $v agentVersionOf $a $c testsAgent $other $a.slug != $other.slug }
+    return { $v.slug as agentVersion, $c.slug as test }
+}
+
+query invalid_feedback_links()
+    @description("Find production examples from the wrong agent for the test.") {
+    match {
+        $f: Feedback
+        $f illustrates $c
+        $c testsAgent $a
+        $f reviews $r
+        $r ranAgentVersion $v
+        $v agentVersionOf $other
+        $a.slug != $other.slug
+    }
+    return { $f.slug as feedback, $c.slug as test }
+}
