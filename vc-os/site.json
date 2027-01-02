@@ -2,8 +2,8 @@
   "order": 7,
   "name": "Venture firm",
   "category": "Investing",
-  "blurb": "A venture firm's deals, portfolio, people and investment theses, with every signal tied to the beliefs it supports or contradicts.",
-  "about": "A venture firm can use Omnigraph to prepare for investment committee, track commitments to founders and revisit the assumptions behind an investment. Agents can connect call notes to deals, find a colleague who knows a founder and flag evidence that challenges a thesis. Partners decide how that evidence changes the investment case.",
+  "blurb": "Track deals, find introductions to founders and check the evidence behind an investment thesis. Bring recent portfolio updates to the next board meeting.",
+  "about": "Venture firms use Omnigraph for deal flow management and portfolio monitoring. An agent can find a colleague who knows a founder and prepare an investment committee brief. Partners can check the evidence behind an investment thesis, review updates from portfolio companies and follow up on commitments to founders.",
   "sample": "Quito Capital, a fictional AI-infrastructure fund",
   "questions": [
     {
@@ -30,13 +30,25 @@
     }
   ],
   "search": {
-    "title": "Venture firm context graph: deals, theses, portfolio",
-    "heading": "A context graph for a venture firm's deals, theses and portfolio",
+    "title": "Venture firm workflows for deal flow and portfolio review",
+    "heading": "Prepare investment committee briefs and review portfolio updates",
     "keywords": [
-      "context graph",
-      "world model",
-      "knowledge graph",
-      "ontology"
+      "deal flow management",
+      "venture capital crm",
+      "vc deal flow",
+      "investment thesis",
+      "portfolio monitoring"
     ]
-  }
+  },
+  "use_case": "usecase:venture-investing",
+  "capabilities": [
+    {
+      "capability": "cap:graph-traversal",
+      "shown_in": "Questions you can ask"
+    },
+    {
+      "capability": "cap:branching",
+      "shown_in": "Branching and merging"
+    }
+  ]
 }

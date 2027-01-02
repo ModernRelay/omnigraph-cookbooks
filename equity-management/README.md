@@ -1,15 +1,16 @@
 # Equity management
 
-Private companies can use Omnigraph to manage equity with AI agents.
-Finance and people teams can plan grants, administer options and maintain
-the cap table. Founders can compare how financing terms dilute existing
-holders. At closing, an agent can match each investor’s commitment to the
-cash received and the shares issued.
+Private companies can use Omnigraph for cap table management and employee
+equity administration. Finance and people teams can plan grants, track
+vesting and record option exercises. Founders can compare how financing
+terms dilute existing holders. At closing, an agent can match each
+investor’s commitment to the cash received and the shares issued.
 
 The CFO needs an accurate account of what the company has issued and
-what it can still promise. The equity administrator can give an agent
-responsibility for reconciling the register, preparing grants or tracking
-a close. Counsel checks the governing documents and any exceptions.
+what it can still promise. For stock option management, an agent can
+check which approved grants still need to come out of the option pool
+before the team budgets for new hires. For a financing, it can flag
+missing payments. Counsel checks the documents and any exceptions.
 The board or its delegate makes the decisions that require approval.
 
 This cookbook can replace an internal stock ledger, grant tracker and
@@ -17,7 +18,8 @@ closing spreadsheet. If a provider maintains the official register,
 use the same model to check its records and prepare corrections. Keep
 signatures, payments and private delivery in the systems that perform
 them. The [agent guide](AGENTS.md) gives the checks and handoffs for
-each job.
+each job. For the investor’s side of a financing, from sourcing a deal
+to monitoring the portfolio, see [Venture firm](../vc-os/).
 
 ## The data model
 

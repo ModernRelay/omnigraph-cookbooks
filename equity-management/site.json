@@ -3,7 +3,7 @@
   "name": "Equity management",
   "category": "Company",
   "blurb": "Manage a private company’s cap table, budget employee grants, track exercises and reconcile financing commitments with payments and issued shares.",
-  "about": "Private companies can use Omnigraph to manage equity with AI agents. Finance and people teams can plan grants, administer options and maintain the cap table. Founders can compare how financing terms dilute existing holders. At closing, an agent can match each investor’s commitment to the cash received and the shares issued.",
+  "about": "Private companies can use Omnigraph for cap table management and employee equity administration. Finance and people teams can plan grants, track vesting and record option exercises. Founders can compare how financing terms dilute existing holders. At closing, an agent can match each investor’s commitment to the cash received and the shares issued.",
   "sample": "Five holders, two share classes, an issued grant, a pending offer and two financing proposals. A late plan return changes the hiring budget.",
   "questions": [
     {
@@ -46,18 +46,27 @@
     }
   ],
   "search": {
-    "title": "Equity management for finance teams and AI agents",
-    "heading": "Plan grants, maintain the cap table and close a financing",
+    "title": "Equity management for private companies",
+    "heading": "See how option grants and financing change ownership",
     "keywords": [
       "cap table management",
       "equity management",
+      "stock option management",
       "stock ledger",
       "option pool",
       "cap table reconciliation",
-      "open cap format",
-      "equity administration",
-      "option exercise",
-      "financing scenarios"
+      "open cap format"
     ]
-  }
+  },
+  "use_case": "usecase:equity-management",
+  "capabilities": [
+    {
+      "capability": "cap:typed-schema",
+      "shown_in": "The data model"
+    },
+    {
+      "capability": "cap:branching",
+      "shown_in": "Branching and merging"
+    }
+  ]
 }

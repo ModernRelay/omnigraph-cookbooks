@@ -1,10 +1,10 @@
 # Personal health record
 
-A personal health record helps you prepare for a visit, compare results
-over time and keep track of follow-ups. An agent can organize reports
-and device readings, flag results outside the targets you recorded and
-draft questions for your clinician. You can check each proposed entry
-against the source before accepting it.
+A personal health record brings lab results, medications and vaccinations
+together for your next visit. For biomarker tracking, an agent can organize
+readings by date and unit, flag results outside your own targets and draft
+questions for your clinician. You can check each entry against the original
+report before accepting it.
 
 A report, a wearable and a patient portal may use different names or units
 for the same measurement. Keep the original documents and values. The
@@ -197,7 +197,7 @@ returns.
 Paste this prompt into a coding agent such as Claude Code or Codex:
 
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the personal health record cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/health-record
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Personal health record cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/health-record
 ```
 
 The agent installs Omnigraph if needed, creates the graph, loads Noa Brandt

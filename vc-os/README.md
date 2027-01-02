@@ -1,15 +1,16 @@
 # Venture firm
 
-A venture firm can use Omnigraph to prepare for investment committee,
-track commitments to founders and revisit the assumptions behind an
-investment. Agents can connect call notes to deals, find a colleague
-who knows a founder and flag evidence that challenges a thesis. Partners
-decide how that evidence changes the investment case.
+Venture firms use Omnigraph for deal flow management and portfolio
+monitoring. An agent can find a colleague who knows a founder and prepare
+an investment committee brief. Partners can check the evidence behind an
+investment thesis, review updates from portfolio companies and follow up on
+commitments to founders.
 
-A CRM can tell the team who met a founder. Preparing for a decision also
-requires the assumptions in the last memo and the evidence gathered
-since then. Keep the deal, the firm’s reasoning and the sources together
-so the next person can review the case.
+A venture capital CRM can tell the team who met a founder. Preparing
+for a decision also requires the assumptions in the last memo and the
+evidence gathered since then. Keep both with the deal. For the company
+issuing shares and maintaining its cap table, see
+[Equity management](../equity-management/).
 
 - **Source a deal.** Find a path to the founder through the team’s
   recorded relationships.
@@ -205,7 +206,7 @@ return:
 Paste this prompt into a coding agent such as Claude Code or Codex:
 
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the venture firm cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/vc-os
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Venture firm cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/vc-os
 ```
 
 To do it by hand, follow the shared [local setup](../docs/local-setup.md)

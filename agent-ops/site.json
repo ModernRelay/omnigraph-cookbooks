@@ -34,14 +34,17 @@
     }
   ],
   "search": {
-    "title": "Agent memory graph: workflows, runs, traces, prompts",
-    "heading": "Agent workflows, runs and prompts that improve, in one record",
+    "title": "Agent operations and continuous improvement",
+    "heading": "Run AI agents and improve them from production feedback",
     "keywords": [
       "agent memory",
-      "ai agent memory"
+      "ai agent memory",
+      "ai agent evaluation",
+      "prompt versioning",
+      "agent traces"
     ]
   },
-  "use_case": "usecase:agent-memory",
+  "use_case": "usecase:agent-operations",
   "needs": [
     {
       "need": "need:agent-state-held-once",

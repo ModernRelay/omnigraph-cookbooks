@@ -2,8 +2,8 @@
   "order": 1,
   "name": "Company brain",
   "category": "Company",
-  "blurb": "A company's people, projects, claims, decisions and commitments, each tied to the exact words it rests on, shared by its people and agents.",
-  "about": "A company brain your people and agents share, with every decision tied to the exact words it rests on. Who is on which team, what each project is, what was said, what was decided and who owes what are held once. A claim that disputes an older one is linked to it, so the decisions resting on the older one come to the surface. Agents propose changes on their own branches, and a person reviews and merges them.",
+  "blurb": "Track decisions and commitments across teams. Agents can link each one to its source and flag decisions that depend on a disputed claim.",
+  "about": "A company brain gives people and AI agents a shared record of teams, projects, decisions and commitments. The decision log links each decision to the conversations and documents behind it. When someone disputes a claim, an agent can show which decisions relied on it. A reviewer checks the evidence before accepting a change.",
   "sample": "Lanternworks, a fictional software company",
   "questions": [
     {
@@ -40,6 +40,17 @@
       "shown_in": "Data sources"
     }
   ],
+  "search": {
+    "title": "Company brain for shared decisions and commitments",
+    "heading": "Keep a decision log linked to the conversations behind it",
+    "keywords": [
+      "company brain",
+      "decision log",
+      "enterprise knowledge graph",
+      "context graph",
+      "company canon"
+    ]
+  },
   "capabilities": [
     {
       "capability": "cap:typed-schema",
@@ -49,18 +60,5 @@
       "capability": "cap:graph-traversal",
       "shown_in": "Questions you can ask"
     }
-  ],
-  "search": {
-    "title": "Company brain: a context graph for people and agents",
-    "heading": "A context graph of a company's decisions, claims and commitments",
-    "keywords": [
-      "company brain",
-      "context graph",
-      "world model",
-      "company canon",
-      "llm wiki",
-      "knowledge graph",
-      "ontology"
-    ]
-  }
+  ]
 }

@@ -1,15 +1,14 @@
-# Research across experiments, findings and decisions
+# Research
 
-A shared research record for teams testing a hypothesis across experiments.
-Ask an AI agent to find results that earlier claims left out and show the
-exact source for each one. Researchers review what the evidence means and
-record which decisions they made on that basis.
+Research teams use Omnigraph for experiment tracking and evidence review
+across studies. An agent can find every recorded test of a hypothesis, flag
+results a report left out and trace each finding to its source. Reviewers
+can explain where they disagree and which findings informed their decision.
 
-An experiment tracker holds the runs. A project report usually cites a few
-of them. When a team repeats a test under different conditions, the next
-reviewer needs to know whether the conclusion still holds. This cookbook
-sets Omnigraph up to keep the question, the results and the reviewers'
-reasoning together across studies.
+When a team repeats a test under different conditions, a reviewer needs
+to know whether the conclusion still holds. Keep the question, the
+reported results and each reviewer’s interpretation together so another
+researcher can revisit the decision.
 
 - **Study coverage.** Start from the hypothesis to find every recorded
   test, including experiments that have yet to report a result.

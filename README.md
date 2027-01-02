@@ -13,15 +13,15 @@ supplies and which connections you need to build.
 
 | Cookbook | What it keeps | A question it answers |
 |---|---|---|
-| [Company brain](company-brain/) | A company's people, projects, claims, decisions and commitments, each tied to the exact words it rests on, shared by its people and agents. | Which decisions are current, project by project? |
+| [Company brain](company-brain/) | Track decisions and commitments across teams. Agents can link each one to its source and flag decisions that depend on a disputed claim. | Which decisions are current, project by project? |
 | [Engineering Context Graph](engineering-context-graph/) | Connect teams and services to design decisions, code changes, deployments and incidents so engineers and agents can assess impact and verify rollouts. | Which teams own the services and how do I reach them? |
-| [Agent work queue](beads/) | A dependency-aware issue queue for coding agents, in the style of beads: file work, link what waits on what, claim what is ready, close it. | What can an agent claim now? |
-| [Hardware program](hardware-program/) | Requirements, budgets, interfaces and verification for a hardware program, with "verified" and "over budget" worked out from the evidence on every read. | Does each budget still close? |
-| [Industry intelligence](industry-intel/) | Signals, patterns and insights about an industry, linked to the products and technologies they concern, with hybrid search over the sources. | Which patterns does new evidence contradict? |
-| [Pharma intelligence](pharma-intel/) | Competitive intelligence for a biotech program: the compounds, trials and deals around it, the program's own assumptions, and which signals contradict them. | Which signals contradict an assumption the program relies on? |
-| [Venture firm](vc-os/) | A venture firm's deals, portfolio, people and investment theses, with every signal tied to the beliefs it supports or contradicts. | Which active theses has new evidence contradicted? |
-| [Second brain](second-brain/) | One person's people, projects, notes, tasks, habits and reading, with where each piece came from. | What do I still owe this person? |
-| [Personal health record](health-record/) | One person's lab results, readings, targets, hypotheses, medication and vaccine doses, with "off target", "overdue" and "incomplete" worked out on every read. | Which results are outside my own targets? |
+| [Agent work queue](beads/) | Coordinate coding agents with a shared task queue modeled on Beads. Agents can find unblocked issues, claim work and record what they finish. | What can an agent claim now? |
+| [Hardware program](hardware-program/) | Link hardware requirements to designs, budgets and test runs. When a design changes, find the tests to repeat and the budgets at risk. | Does each budget still close? |
+| [Industry intelligence](industry-intel/) | Track companies, products and technologies across an industry. Review new evidence with an agent and decide whether to revise your market outlook. | Which patterns does new evidence contradict? |
+| [Pharma intelligence](pharma-intel/) | Follow competitors’ drug pipelines and check which trial results, regulatory decisions or deals challenge the assumptions behind your program. | Which signals contradict an assumption the program relies on? |
+| [Venture firm](vc-os/) | Track deals, find introductions to founders and check the evidence behind an investment thesis. Bring recent portfolio updates to the next board meeting. | Which active theses has new evidence contradicted? |
+| [Second brain](second-brain/) | Keep notes, projects and commitments in a personal knowledge graph. Ask an agent to prepare a meeting brief or find the people you owe a reply. | What do I still owe this person? |
+| [Personal health record](health-record/) | Keep lab results, medication history and vaccination records together. Compare readings with your own targets and prepare questions for a visit. | Which results are outside my own targets? |
 | [Code graph](code-graph/) | A repository's definitions and the references between them, resolved by the TypeScript compiler, with one graph state per commit for reviewing pull requests. | Who calls this function? |
 | [Agent operations](agent-ops/) | A control plane for production agents: each run with its prompt revision, trace, outputs and judgments, so you can see whether a prompt change helped. | Did the last change to its instructions make a workflow better? |
 | [Biology R&D](biology-rd/) | A biology R&D system of record for scientists and AI agents. Maintain a registry, track inventory, document experiments and run computational analyses. | Which projects used this finding in a report? |

@@ -1,12 +1,11 @@
-# Biology R&D: a system of record for scientists working with AI agents
+# Biology R&D
 
-Omnigraph gives biology labs a system of record for research with AI
-agents. Scientists use it to plan studies, maintain a biological registry,
-manage sample inventory and keep lab notebooks. An agent can find the
-samples and data behind an earlier experiment, run a new analysis in the
-lab’s computing environment and propose an update with the code and
-results. A scientist reviews the changes before they enter the shared
-record.
+Omnigraph gives biology labs a system of record for research with AI agents.
+Scientists can plan studies, maintain a biological registry, track sample
+inventory and link electronic lab notebook entries to experiments. An agent
+can find the samples behind a result, run an analysis in the lab’s computing
+environment and propose an update with the data and code. A scientist
+reviews the findings and decides what to investigate next.
 
 To repeat an experiment, you may need to match a protein accession in
 the registry to a tube barcode in the freezer log and a sample ID in an
@@ -111,8 +110,8 @@ the result.
 | Capture | Plan a study | From our agreed plan, record the question, hypothesis, comparison groups and what we’ll count as one subject. | `record_experiment`, `record_hypothesis`, `test_hypothesis`, `record_group` |
 | Capture | Register a biological entity | Check this accession against the issuing database. Link the source edition to the lab identity I confirm. | `record_by_accession`, `register_biological_record`, `record_edition`, `identify_entity` |
 | Maintain | Reconcile a database release | Which accessions now point to a new sequence version? Which labels changed? List experiments that used the previous versions. | `record_editions`, `edition_sequences`, `record_sequence_revision`, `sequence_experiments` |
-| Capture | Receive a sample | Match the shipment to a material and, where documented, a sequence version. Register the lot and barcode at the storage location. | `record_material`, `link_material_revision`, `record_container`, `record_sample` |
-| Maintain | Reconcile stock | Compare today’s count with receipts, transfers and use. Flag discrepancies for the writer who posts the changes. | `inventory`, `stock_history`, `record_stock_event`, `record_transfer` |
+| Capture | Sample tracking | Match the shipment to a material and, where documented, a sequence version. Register the lot and barcode at the storage location. | `record_material`, `link_material_revision`, `record_container`, `record_sample` |
+| Maintain | Lab inventory management | Compare today’s count with receipts, transfers and use. Flag discrepancies for the writer who posts the changes. | `inventory`, `stock_history`, `record_stock_event`, `record_transfer` |
 | Capture | Keep the lab notebook | File today’s entry, including deviations from the plan. Link the experiment, samples and instruments we used. | `record_document`, `link_document_experiment`, `link_used_sample`, `link_used_instrument` |
 | Capture | Import results | Match this export to the experiment. Retain each value, unit, source row and measured lot where known. | `record_artifact`, `record_observation`, `record_measurement`, `link_measured_sample` |
 | Maintain | Check data quality | Before analysis, flag repeated observations, groups from another experiment and comparisons with only one side recorded. | `observed_units`, `group_observations`, `misplaced_observations`, `incomplete_comparisons` |

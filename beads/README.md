@@ -1,21 +1,20 @@
-# Agent work queue: one plan that several coding agents share
+# Agent work queue
 
-A work queue for coding agents, where each agent asks what is ready, claims it
-so no other agent can, and closes it when done. Issues, what waits on what,
-parent and child work, comments and project memories are linked, and readiness
-is worked out from those links on every read. Agents file and re-plan work, and
-a person reviews the plans they put on a branch.
+Coding agents share a task queue modeled on the Beads issue tracker. An
+agent can find an unblocked issue, claim it and record new dependencies as
+it works. When it closes the issue, other agents can see which tasks are
+ready. A maintainer reviews changes to the plan.
 
-When several coding agents work on one codebase, the plan usually lives in
-markdown files or a tracker built for people. Agents lose track of what is
-blocked, two of them pick up the same task, and nobody can say who changed
-what. This cookbook sets Omnigraph up as the one place the plan is held, in the
-style of [beads](https://github.com/gastownhall/beads) (`bd`).
+Two agents can see the same issue at the top of the queue. Only one can
+claim it. If that agent stops before finishing, a maintainer can reclaim
+an expired lease. Teams using [Beads](https://github.com/gastownhall/beads)
+can start with a `bd` export. For planning cycles and assigning a person
+to review delegated work, see [Project and issue tracking](../project-tracking/).
 
 - **Ready work on every read.** An agent asks what it can claim and gets issues
   that are open, not deferred, and not waiting on anything unfinished.
-- **No double claims.** Of several agents racing for one issue, exactly one
-  gets it.
+- **New dependencies.** When an agent finds a blocker, it can link the
+  issues so the next agent sees which work needs to happen first.
 - **A history of every change.** Each command is one commit that records which
   actor made it.
 
@@ -176,7 +175,7 @@ questions above return:
 Paste this prompt into a coding agent such as Claude Code or Codex:
 
 ```text
-Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the beads cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/beads
+Read https://www.omnigraph.dev/onboarding.md and set up Omnigraph for me with the Agent work queue cookbook: https://github.com/ModernRelay/omnigraph-cookbooks/tree/main/beads
 ```
 
 To do it by hand, follow the shared [local setup](../docs/local-setup.md)

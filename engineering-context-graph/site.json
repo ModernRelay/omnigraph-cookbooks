@@ -42,21 +42,15 @@
   ],
   "search": {
     "title": "Engineering Context Graph for the software lifecycle",
-    "heading": "Trace service ownership, changes and production incidents",
+    "heading": "Check service ownership and trace a rollout across deployments",
     "keywords": [
       "engineering context graph",
-      "ai context graph",
-      "context graph for the software lifecycle",
-      "software factory",
-      "ai software factory",
-      "code graph",
-      "ai bill of materials",
-      "context graph",
-      "knowledge graph",
-      "coding agents",
       "service catalog",
+      "service ownership",
       "software development lifecycle",
-      "service ownership"
+      "software factory",
+      "ai context graph",
+      "context graph"
     ]
   },
   "use_case": "usecase:dev-graph",

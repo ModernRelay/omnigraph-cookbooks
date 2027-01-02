@@ -2,8 +2,8 @@
   "order": 4,
   "name": "Hardware program",
   "category": "Hardware",
-  "blurb": "Requirements, budgets, interfaces and verification for a hardware program, with \"verified\" and \"over budget\" worked out from the evidence on every read.",
-  "about": "A living system of record for a hardware program, so you know what a design change breaks before the design review. Requirements, the architecture they are allocated to, design values, budgets and test evidence are linked, and whether a requirement is verified or a budget closes is worked out from the current data each time you ask. Agents re-check the program on every change, on branches an engineer reviews before anything reaches the baseline.",
+  "blurb": "Link hardware requirements to designs, budgets and test runs. When a design changes, find the tests to repeat and the budgets at risk.",
+  "about": "Hardware teams use requirements traceability to decide which tests to repeat after a design change. Omnigraph connects each requirement to the components, interfaces, budgets and test results it depends on. An agent can check which requirements still have evidence and flag budget overruns before an engineer approves a new baseline.",
   "sample": "Petrel, a fictional 150 kg Earth-observation satellite",
   "questions": [
     {
@@ -74,13 +74,13 @@
     }
   ],
   "search": {
-    "title": "Hardware program graph: requirements to verification",
-    "heading": "A hardware program from requirements to verification, as one graph",
+    "title": "Hardware program requirements and verification",
+    "heading": "Check whether a design is ready for review",
     "keywords": [
-      "systems graph",
-      "digital twin",
-      "knowledge graph",
-      "ontology"
+      "requirements traceability",
+      "requirements management",
+      "requirements verification",
+      "systems graph"
     ]
   }
 }

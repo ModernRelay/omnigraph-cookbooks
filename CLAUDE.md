@@ -295,10 +295,53 @@ mr-ops when the user authorizes that work.
   description serves as a caption. Put empty-on-success checks in workflows.
 - For a linked `use_case`, include only needs and capabilities both linked
   in mr-ops and demonstrated by the README. Point each `shown_in` at the
-  relevant heading. Preserve search keywords unless the source vocabulary
-  changes. Report missing links rather than guessing.
+  relevant heading. Report missing links rather than guessing.
 - [Site refresh](.github/workflows/refresh-site.yml) lists which paths
   trigger a rebuild on main. Do not promise that every edit republishes.
+
+### Help people find the right use case
+
+Write down what someone would search for to do the work. Compare the
+closest cookbook and decide which question each page answers. A founder
+managing a cap table and an investor reviewing deal flow can be looking
+at the same financing. They need different records and different pages.
+
+1. Check the phrases and variants in mr-ops. Follow `KeywordForUseCase`
+   and `KeywordNamesNeed` for the specific case. Prefer terms that name
+   it. Use adjacent terms only for work the cookbook demonstrates. Omit
+   opposing terms. Check `KeywordTargetedBy` for an existing destination.
+   If a link is missing, use the workflow's own language and report the
+   gap separately.
+2. Compare plausible phrases in Ahrefs Keywords Explorer. Check the
+   measurement date and market before reusing data. Check the allowance
+   and price before spending units. Batch only the terms that could
+   change the choice. Prefer a faithful description over a larger search
+   volume. An absent estimate is unknown. Keep dated measurements and
+   rejected terms in the review, outside the public cookbook.
+
+Keep the cookbook name stable. Someone who finds a page in search should
+recognize the same cookbook in the directory, on GitHub and in the setup
+prompt. A new search phrase alone is no reason to rename a cookbook,
+move its folder or change its graph ID.
+
+| Where | What belongs there |
+|---|---|
+| `site.json` name, README H1 and setup prompt | Use the exact product name. The directory and the website use it too. The folder belongs in the URL, even when it differs from the name. |
+| README opening and `about` | Describe who does the work and use the terms they would use for it. For example, explain what cap table management involves for a private company. |
+| README workflows and data sources | Give a specific task its familiar name where you explain how to do it. Link a related cookbook when it owns a different part of the work. |
+| `search.title` | Start with the exact name. Add a short description if it helps a reader choose the page. The site adds the brand. |
+| `search.heading` and `blurb` | Say what someone can do and what they get. Check how these read together under the name and on the Markdown page for agents. |
+| `search.keywords` | Use specific tasks and useful synonyms for structured data. Leave lists of search terms out of the prose. |
+
+Read the page without its keyword list. Can someone tell which job it
+helps them do? For example, [Agent work queue](beads/) covers claiming
+ready tasks. [Project and issue tracking](project-tracking/) covers issue
+triage and cycle planning. Both involve coding agents. Use the distinction
+to help someone choose, even if they find the README first.
+
+In mr-ops, distinguish the terms a page targets from words observed on
+the published page. Ground the use case in a source people can inspect.
+Keep the publication URL stable as copy changes.
 
 ## Operational rules
 
